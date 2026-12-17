@@ -1,0 +1,185 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Light Theme Palette */
+  --color-light-surface: #F4F4F1;
+  --color-light-on-surface: #1E2022;
+  --color-light-surface-container: #E8E8E3;
+  --color-light-surface-container-hover: #DFDFD9;
+  --color-light-on-surface-variant: #5C6166;
+  --color-light-outline: #D6D6CE;
+  --color-light-primary: #1E2022;
+  --color-light-on-primary: #F4F4F1;
+  --color-light-accent: #3B627E;
+  --color-light-on-accent: #F4F4F1;
+  --color-light-accent-tint: #DCE4EA;
+  --color-light-on-accent-tint: #1E2022;
+  --color-light-success: #3D6B58;
+  --color-light-on-success: #F4F4F1;
+  --color-light-success-tint: #DCE6E1;
+  --color-light-on-success-tint: #1E2022;
+  --color-light-warning: #B57B38;
+  --color-light-on-warning: #1E2022;
+  --color-light-warning-tint: #EFE4D6;
+  --color-light-on-warning-tint: #1E2022;
+  --color-light-error: #B84A4A;
+  --color-light-on-error: #F4F4F1;
+  --color-light-error-tint: #EFE0DF;
+  --color-light-on-error-tint: #1E2022;
+
+  /* Dark Theme Palette */
+  --color-dark-surface: #141516;
+  --color-dark-on-surface: #F4F4F1;
+  --color-dark-surface-container: #1F2123;
+  --color-dark-surface-container-hover: #292C2F;
+  --color-dark-on-surface-variant: #9BA1A6;
+  --color-dark-outline: #2E3135;
+  --color-dark-primary: #F4F4F1;
+  --color-dark-on-primary: #141516;
+  --color-dark-accent: #6899BD;
+  --color-dark-on-accent: #141516;
+  --color-dark-accent-tint: #24313B;
+  --color-dark-on-accent-tint: #F4F4F1;
+  --color-dark-success: #6CA38B;
+  --color-dark-on-success: #141516;
+  --color-dark-success-tint: #21302A;
+  --color-dark-on-success-tint: #F4F4F1;
+  --color-dark-warning: #DDA35D;
+  --color-dark-on-warning: #141516;
+  --color-dark-warning-tint: #332A1F;
+  --color-dark-on-warning-tint: #F4F4F1;
+  --color-dark-error: #D97373;
+  --color-dark-on-error: #141516;
+  --color-dark-error-tint: #332222;
+  --color-dark-on-error-tint: #F4F4F1;
+
+  /* Radius Scale */
+  --radius-sm: 4px;
+  --radius: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  /* Spacing Gutters */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 24px;
+
+  /* Font Families */
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-headline: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-title: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-label: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Typography Scale */
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 44px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 600;
+
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 34px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 600;
+
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 32px;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-md: 20px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--letter-spacing: -0.15px;
+  --text-headline-md--font-weight: 600;
+
+  --text-headline-sm: 16px;
+  --text-headline-sm--line-height: 24px;
+  --text-headline-sm--letter-spacing: 0px;
+  --text-headline-sm--font-weight: 600;
+
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 26px;
+  --text-title-lg--letter-spacing: 0px;
+  --text-title-lg--font-weight: 500;
+
+  --text-title-md: 15px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 500;
+
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0px;
+  --text-label-lg--font-weight: 500;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.1px;
+  --text-label-md--font-weight: 500;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 500;
+
+  --text-mono-lg: 20px;
+  --text-mono-lg--line-height: 28px;
+  --text-mono-lg--letter-spacing: 0px;
+  --text-mono-lg--font-weight: 600;
+
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-md--letter-spacing: 0px;
+  --text-mono-md--font-weight: 500;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--letter-spacing: 0px;
+  --text-mono-sm--font-weight: 500;
+
+  /* Motion Durations */
+  --transition-duration-state-change: 120ms;
+  --transition-duration-surface-enter: 200ms;
+  --transition-duration-surface-exit: 150ms;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

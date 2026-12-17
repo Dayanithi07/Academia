@@ -1,0 +1,251 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Management — Academia (Mobile)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="b30e8a09371def5e===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-surface': '#F4F4F1',
+        'light-on-surface': '#1E2022',
+        'light-surface-container': '#E8E8E3',
+        'light-surface-container-hover': '#DFDFD9',
+        'light-on-surface-variant': '#5C6166',
+        'light-outline': '#D6D6CE',
+        'light-primary': '#1E2022',
+        'light-on-primary': '#F4F4F1',
+        'light-accent': '#3B627E',
+        'light-on-accent': '#F4F4F1',
+        'light-accent-tint': '#DCE4EA',
+        'light-on-accent-tint': '#1E2022',
+        'light-success': '#3D6B58',
+        'light-on-success': '#F4F4F1',
+        'light-success-tint': '#DCE6E1',
+        'light-on-success-tint': '#1E2022',
+        'light-warning': '#B57B38',
+        'light-on-warning': '#1E2022',
+        'light-warning-tint': '#EFE4D6',
+        'light-on-warning-tint': '#1E2022',
+        'light-error': '#B84A4A',
+        'light-on-error': '#F4F4F1',
+        'light-error-tint': '#EFE0DF',
+        'light-on-error-tint': '#1E2022',
+        'dark-surface': '#141516',
+        'dark-on-surface': '#F4F4F1',
+        'dark-surface-container': '#1F2123',
+        'dark-surface-container-hover': '#292C2F',
+        'dark-on-surface-variant': '#9BA1A6',
+        'dark-outline': '#2E3135',
+        'dark-primary': '#F4F4F1',
+        'dark-on-primary': '#141516',
+        'dark-accent': '#6899BD',
+        'dark-on-accent': '#141516',
+        'dark-accent-tint': '#24313B',
+        'dark-on-accent-tint': '#F4F4F1',
+        'dark-success': '#6CA38B',
+        'dark-on-success': '#141516',
+        'dark-success-tint': '#21302A',
+        'dark-on-success-tint': '#F4F4F1',
+        'dark-warning': '#DDA35D',
+        'dark-on-warning': '#141516',
+        'dark-warning-tint': '#332A1F',
+        'dark-on-warning-tint': '#F4F4F1',
+        'dark-error': '#D97373',
+        'dark-on-error': '#141516',
+        'dark-error-tint': '#332222',
+        'dark-on-error-tint': '#F4F4F1',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen w-full flex flex-col">
+    <header class="h-14 px-gutter-md border-b border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm sticky top-0 z-20">
+      <div class="flex items-center gap-gutter-sm">
+        <button id="menu-open-btn" type="button" aria-label="Open navigation menu" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">menu</span>
+        </button>
+        <div class="flex flex-col">
+          <span data-design-text-token="headline-sm" class="font-headline text-headline-sm leading-tight">User Management</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Academia · 842 / 1,000</span>
+        </div>
+      </div>
+      <button id="mobile-theme-toggle" type="button" aria-label="Toggle dark mode" class="inline-flex items-center justify-center w-9 h-9 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dark_mode</span>
+      </button>
+    </header>
+
+    <div id="mobile-drawer" hidden class="fixed inset-0 z-30 flex">
+      <div id="drawer-backdrop" class="fixed inset-0 bg-light-primary/40"></div>
+      <aside class="relative w-[260px] max-w-[80vw] min-h-screen bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline dark:border-dark-outline p-gutter-md flex flex-col justify-between z-10">
+        <div class="flex flex-col gap-gutter-lg">
+          <div class="flex items-center justify-between pb-gutter-md border-b border-light-outline dark:border-dark-outline">
+            <span data-design-text-token="headline-sm" class="font-headline text-headline-sm">Academia</span>
+            <button id="menu-close-btn" type="button" aria-label="Close navigation menu" class="w-8 h-8 rounded flex items-center justify-center">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <nav aria-label="Mobile Admin Navigation" class="flex flex-col gap-gutter-xs">
+            <a href="#admin-dashboard" class="px-gutter-md py-gutter-sm rounded font-label text-label-lg text-light-on-surface-variant">Admin Dashboard</a>
+            <a href="#schools" class="px-gutter-md py-gutter-sm rounded font-label text-label-lg text-light-on-surface-variant">School Management</a>
+            <a href="#users" class="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">User Management</a>
+            <a href="#content" class="px-gutter-md py-gutter-sm rounded font-label text-label-lg text-light-on-surface-variant">Content &amp; Grants</a>
+            <a href="#monitoring" class="px-gutter-md py-gutter-sm rounded font-label text-label-lg text-light-on-surface-variant">Platform Monitoring</a>
+          </nav>
+        </div>
+        <button type="button" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-lg">Logout</button>
+      </aside>
+    </div>
+
+    <main class="p-gutter-md flex flex-col gap-gutter-md">
+      <div class="grid grid-cols-2 gap-gutter-sm">
+        <button type="button" class="px-gutter-sm py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline font-label text-label-md">Bulk Import CSV</button>
+        <button type="button" class="px-gutter-sm py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md">+ Create User</button>
+      </div>
+
+      <!-- Filter Bar -->
+      <section class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-sm flex flex-col gap-gutter-sm">
+        <input type="search" placeholder="Search by name or email..." class="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-sm">
+        <div class="grid grid-cols-2 gap-gutter-xs">
+          <select aria-label="Assign School" class="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-sm">
+            <option>All 5 Schools</option>
+            <option>Delhi Public Academy</option>
+          </select>
+          <select aria-label="Assign Role" class="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-sm">
+            <option>All Roles</option>
+            <option>HOD</option>
+            <option>Teacher</option>
+            <option>Student</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- User Cards -->
+      <section class="flex flex-col gap-gutter-sm">
+        <article class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="title-md" class="font-title text-title-md">Dr. Meera Nair</span>
+            <span class="px-2 py-0.5 rounded-full bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint font-label text-label-md">Active</span>
+          </div>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">m.nair@dpa-cbse.edu.in · HOD · Delhi Public Academy</span>
+          <div class="flex items-center justify-between pt-gutter-xs border-t border-light-outline dark:border-dark-outline">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Last login: 12m ago</span>
+            <div class="flex gap-gutter-md">
+              <button type="button" class="font-label text-label-md text-light-accent dark:text-dark-accent">Edit</button>
+              <button type="button" class="font-label text-label-md text-light-on-surface-variant">Suspend</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="title-md" class="font-title text-title-md">Kabir Malhotra</span>
+            <span class="px-2 py-0.5 rounded-full bg-light-error-tint dark:bg-dark-error-tint text-light-on-error-tint dark:text-dark-on-error-tint font-label text-label-md">Suspended</span>
+          </div>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">k.malhotra@nps.edu.in · Teacher · National Public</span>
+          <div class="flex items-center justify-between pt-gutter-xs border-t border-light-outline dark:border-dark-outline">
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">Last login: 5d ago</span>
+            <div class="flex gap-gutter-md">
+              <button type="button" class="font-label text-label-md text-light-accent dark:text-dark-accent">Edit</button>
+              <button type="button" class="font-label text-label-md text-light-success dark:text-dark-success">Activate</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Create / Edit User Form -->
+      <section class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm border-b border-light-outline dark:border-dark-outline pb-gutter-xs">Create / Edit User</h2>
+        <form class="flex flex-col gap-gutter-sm" onsubmit="event.preventDefault();">
+          <input type="text" placeholder="Full Name" class="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-sm">
+          <input type="email" placeholder="Email Address" class="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-sm">
+          <div class="grid grid-cols-2 gap-gutter-xs">
+            <select aria-label="Assign School" class="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"><option>Delhi Public Academy</option></select>
+            <select aria-label="Assign Role" class="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"><option>Teacher</option><option>HOD</option><option>Student</option></select>
+          </div>
+          <button type="submit" class="w-full px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">Save User</button>
+        </form>
+      </section>
+    </main>
+  </div>
+  <script>
+    (function () {
+      const openBtn = document.getElementById('menu-open-btn'), closeBtn = document.getElementById('menu-close-btn'), backdrop = document.getElementById('drawer-backdrop'), drawer = document.getElementById('mobile-drawer');
+      if (openBtn && drawer) openBtn.addEventListener('click', () => { drawer.hidden = false; });
+      if (closeBtn && drawer) closeBtn.addEventListener('click', () => { drawer.hidden = true; });
+      if (backdrop && drawer) backdrop.addEventListener('click', () => { drawer.hidden = true; });
+      const toggle = document.getElementById('mobile-theme-toggle');
+      if (toggle) toggle.addEventListener('click', () => { document.documentElement.classList.toggle('dark'); });
+    })();
+  </script>
+
+
+</body></html>
