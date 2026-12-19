@@ -10,8 +10,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - run: npm ci
@@ -23,16 +23,11 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - run: npm ci
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
-      - run: pip install -r requirements.txt pytest
-      - run: pip install -r requirements.txt pytest aiosqlite
+      - run: pip install -r requirements.txt pytest aiosqlite httpx2
       - run: pytest tests
         env:
           # `.` is backend (`app`); `..` is the repo root (`ai_engine`).
@@ -70,13 +65,13 @@ jobs:
         ports:
           - 6379:6379
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
       - run: npm ci
         working-directory: frontend
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install -r backend/requirements.txt
@@ -99,9 +94,17 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: git push --force https://huggingface.co main
+      - uses: actions/checkout@v5
+      - name: Push a snapshot to the Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        # The Space is public, so send one history-free commit. docs/ is left
+        # out: it isn't needed to run, and Hugging Face rejects its binary file.
+        run: |
+          : "${HF_TOKEN:?Add the HF_TOKEN repository secret}"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan space
+          git rm -r -q --cached docs
+          git commit -q -m "Deploy $GITHUB_SHA"
+          git push --force "https://Dayanithi07:${HF_TOKEN}@huggingface.co/spaces/Dayanithi07/Academia" space:main
