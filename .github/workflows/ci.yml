@@ -35,7 +35,6 @@ jobs:
       - run: pip install -r requirements.txt pytest aiosqlite
       - run: pytest tests
         env:
-          PYTHONPATH: .
           # `.` is backend (`app`); `..` is the repo root (`ai_engine`).
           PYTHONPATH: ..:.
           DATABASE_URL: sqlite+aiosqlite:///./test.db
