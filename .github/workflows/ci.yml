@@ -24,6 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
+
+[26 lines collapsed]
+
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
@@ -35,12 +38,17 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -r requirements.txt pytest
+      - run: pip install -r requirements.txt pytest aiosqlite
       - run: pytest tests
         env:
           PYTHONPATH: .
+          # `.` is backend (`app`); `..` is the repo root (`ai_engine`).
+          PYTHONPATH: ..:.
           DATABASE_URL: sqlite+aiosqlite:///./test.db
           REDIS_URL: redis://localhost:6379/0
           JWT_SECRET_KEY: ci-test-secret
+
+[1 line collapsed]
 
   e2e:
     name: Playwright E2E
@@ -51,58 +59,30 @@ jobs:
     services:
       postgres:
         image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: academia
-        options: >-
-          --health-cmd "pg_isready -U postgres -d academia"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-      redis:
-        image: redis:7-alpine
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 6379:6379
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+
+[23 lines collapsed]
+
         with:
           node-version: "22"
       - run: npm ci
+        working-directory: frontend
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r backend/requirements.txt
         working-directory: .
       - run: npx playwright install --with-deps chromium
+        working-directory: frontend
       - run: alembic upgrade head
         working-directory: backend
         env:
-          PYTHONPATH: .
+
+[1 line collapsed]
+
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/academia
           REDIS_URL: redis://localhost:6379/0
       - run: npx playwright test
+        working-directory: frontend
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/academia
           REDIS_URL: redis://localhost:6379/0
-
-  deploy-hf:
-    needs: [frontend, backend, e2e]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: git push --force https://huggingface.co main
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-
