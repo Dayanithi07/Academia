@@ -30,8 +30,8 @@ jobs:
       - run: pip install -r requirements.txt pytest aiosqlite httpx2
       - run: pytest tests
         env:
-          # `.` is backend (`app`); `..` is the repo root (`ai_engine`).
-          PYTHONPATH: ..:.
+          # `.` (backend) must come first, or the root app.py shadows the `app` package.
+          PYTHONPATH: .:..
           DATABASE_URL: sqlite+aiosqlite:///./test.db
           REDIS_URL: redis://localhost:6379/0
           JWT_SECRET_KEY: ci-test-secret
