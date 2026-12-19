@@ -1,0 +1,5 @@
+-r backend/requirements.txt
+-r worker/requirements.txt
+sentence-transformers
+pydantic-settings
+psycopg[binary]

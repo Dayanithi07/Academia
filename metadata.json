@@ -1,6 +1,0 @@
-{
-  "name": "Academia Admin Console",
-  "description": "Multi-school board-pattern question bank administration, tenant governance, cross-school content sharing, and immutable audit monitoring platform.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

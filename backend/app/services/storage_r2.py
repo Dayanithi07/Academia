@@ -1,0 +1,58 @@
+import uuid
+import boto3
+from fastapi import HTTPException, status
+
+from app.core.config import settings
+
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
+
+ALLOWED_MAGIC_PREFIXES: dict[bytes, str] = {
+    b"%PDF": "application/pdf",
+    b"\x89PNG\r\n\x1a\n": "image/png",
+    b"\xff\xd8\xff": "image/jpeg",
+}
+
+
+def validate_file_signature_and_size(content: bytes) -> str:
+    """Validate file size (<= 25 MB) and magic-byte signature (PDF, PNG, JPG)."""
+    if len(content) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty",
+        )
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds 25 MB maximum upload limit",
+        )
+    for prefix, mime in ALLOWED_MAGIC_PREFIXES.items():
+        if content.startswith(prefix):
+            return mime
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Invalid file signature. Only PDF, PNG, and JPG files are allowed.",
+    )
+
+
+def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
+    """Upload validated paper bytes to private Cloudflare R2 bucket and return object key."""
+    mime = validate_file_signature_and_size(content)
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
+    object_key = f"schools/{school_id}/papers/{uuid.uuid4()}.{ext}"
+
+    if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID:
+        return object_key
+
+    client = boto3.client(
+        "s3",
+        endpoint_url=settings.R2_ENDPOINT_URL,
+        aws_access_key_id=settings.R2_ACCESS_KEY_ID,
+        aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+    )
+    client.put_object(
+        Bucket=settings.R2_BUCKET_NAME,
+        Key=object_key,
+        Body=content,
+        ContentType=mime,
+    )
+    return object_key

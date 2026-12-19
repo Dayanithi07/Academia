@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.git/
+package-lock.json
+.env*
+.venv/
+__pycache__/
+docs/workflows/stitch-design/
+docs/Presentation/

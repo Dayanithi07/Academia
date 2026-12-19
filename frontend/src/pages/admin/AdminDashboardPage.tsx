@@ -1,0 +1,374 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Building2, Flag, Search, Users } from 'lucide-react';
+import { MAX_SCHOOLS_CAP, MAX_USERS_CAP } from '../../data/mockData';
+import type {
+  ActivityEvent,
+  AuditLogEntry,
+  School,
+  SystemHealthMetrics,
+} from '../../types/academia';
+import { DataTable, type DataTableColumn } from '../../components/common/DataTable';
+import { StatCard } from '../../components/dashboard/StatCard';
+import { StatusBadge, type BadgeTone } from '../../components/common/StatusBadge';
+
+interface AdminDashboardPageProps {
+  schools: School[];
+  totalUsersCount: number;
+  pendingTakedownsCount: number;
+  systemHealth: SystemHealthMetrics;
+  activities: ActivityEvent[];
+  auditLogs: AuditLogEntry[];
+}
+
+const ACTION_TONE: Record<string, BadgeTone> = {
+  PAPER_APPROVE: 'success',
+  GRANT_CREATE: 'accent',
+  TAKEDOWN_FLAG: 'error',
+  TAKEDOWN_APPROVE: 'error',
+  CROSS_TENANT_READ: 'error',
+  GRANT_REVOKE: 'warning',
+  TAKEDOWN_DISMISS: 'neutral',
+  EXAM_SUBMIT: 'neutral',
+};
+
+export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
+  schools,
+  totalUsersCount,
+  pendingTakedownsCount,
+  systemHealth,
+  activities,
+  auditLogs,
+}) => {
+  const navigate = useNavigate();
+  const [mobileSearch, setMobileSearch] = useState('');
+
+  const filteredLogs = mobileSearch.trim()
+    ? auditLogs.filter(
+        (l) =>
+          l.actor.toLowerCase().includes(mobileSearch.toLowerCase()) ||
+          l.school.toLowerCase().includes(mobileSearch.toLowerCase()) ||
+          l.action.toLowerCase().includes(mobileSearch.toLowerCase()) ||
+          l.id.toLowerCase().includes(mobileSearch.toLowerCase())
+      )
+    : auditLogs;
+
+  const visibleLogs = filteredLogs.slice(0, 4);
+
+  const auditColumns: DataTableColumn<AuditLogEntry>[] = [
+    {
+      key: 'timestamp',
+      header: 'Timestamp',
+      render: (row) => (
+        <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+          {row.timestamp}
+        </span>
+      ),
+    },
+    {
+      key: 'actor',
+      header: 'Actor',
+      render: (row) => (
+        <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+          {row.actor}
+        </span>
+      ),
+    },
+    {
+      key: 'school',
+      header: 'School',
+      render: (row) => (
+        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {row.school}
+        </span>
+      ),
+    },
+    {
+      key: 'action',
+      header: 'Action',
+      render: (row) => {
+        const tone = ACTION_TONE[row.action] ?? 'neutral';
+        const colorClass =
+          tone === 'success'
+            ? 'text-light-success dark:text-dark-success'
+            : tone === 'accent'
+              ? 'text-light-accent dark:text-dark-accent'
+              : tone === 'error'
+                ? 'text-light-error dark:text-dark-error'
+                : tone === 'warning'
+                  ? 'text-light-warning dark:text-dark-warning'
+                  : 'text-light-on-surface dark:text-dark-on-surface';
+        return (
+          <span className={`font-mono text-mono-sm ${colorClass}`}>{row.action}</span>
+        );
+      },
+    },
+  ];
+
+  const progressPct = Math.min(100, Math.round((schools.length / MAX_SCHOOLS_CAP) * 100));
+
+  return (
+    <>
+      {/* Mobile Quick Search (< lg) */}
+      <div className="lg:hidden relative flex items-center w-full">
+        <Search
+          className="w-[18px] h-[18px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 pointer-events-none"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={mobileSearch}
+          onChange={(e) => setMobileSearch(e.target.value)}
+          placeholder="Search schools, users, audit IDs..."
+          aria-label="Quick search"
+          className="w-full rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline pl-9 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:outline-none focus:border-light-accent focus-visible:ring-2 focus-visible:ring-light-accent"
+        />
+      </div>
+
+      {/* Top KPI Row (4 cards) */}
+      <section
+        aria-label="Platform Key Metrics"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-stretch gap-gutter-sm lg:gap-gutter-md"
+      >
+        <StatCard
+          title="Registered Schools"
+          value={`${schools.length} / ${MAX_SCHOOLS_CAP}`}
+          subtitle="5-school platform cap"
+          progressPercent={progressPct}
+          icon={
+            <Building2
+              className="w-[18px] h-[18px] text-light-accent dark:text-dark-accent"
+              aria-hidden="true"
+            />
+          }
+          onClick={() => navigate('/admin/schools')}
+        />
+
+        <StatCard
+          title="Total Active Users"
+          value={`${totalUsersCount.toLocaleString()} / ${MAX_USERS_CAP.toLocaleString()}`}
+          subtitle="12 Admins/HODs · 68 Teachers · 762 Students"
+          icon={
+            <Users
+              className="w-[18px] h-[18px] text-light-accent dark:text-dark-accent"
+              aria-hidden="true"
+            />
+          }
+          onClick={() => navigate('/admin/users')}
+        />
+
+        <StatCard
+          title="Active Concurrent Exams"
+          value={`${systemHealth.activeConcurrentExams} Live`}
+          subtitle={`${systemHealth.activeExamTakers} / ${systemHealth.concurrentTakersCap} active takers`}
+          badge={<StatusBadge label="Live" tone="success" dot />}
+          onClick={() => navigate('/admin/monitoring')}
+        />
+
+        <StatCard
+          title="Pending Takedown Requests"
+          value={`${pendingTakedownsCount} Flagged`}
+          subtitle="Awaiting content governance review"
+          icon={
+            <Flag
+              className="w-[18px] h-[18px] text-light-error dark:text-dark-error"
+              aria-hidden="true"
+            />
+          }
+          onClick={() => navigate('/admin/content')}
+        />
+      </section>
+
+      {/* Quick Action Cards / Navigation Grid (4 cards) */}
+      <section
+        aria-label="Administration Modules"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-stretch gap-gutter-sm lg:gap-gutter-md"
+      >
+        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <header className="flex flex-col gap-gutter-xs">
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+              School Management
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Register schools, configure CBSE boards, and toggle Class 10 &amp; 12 access.
+            </p>
+          </header>
+          <footer className="pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/schools')}
+              className="w-full inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg whitespace-nowrap cursor-pointer"
+            >
+              Manage Schools
+            </button>
+          </footer>
+        </article>
+
+        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <header className="flex flex-col gap-gutter-xs">
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+              User Management
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Provision HOD, Teacher, and Student accounts or import CSV rosters.
+            </p>
+          </header>
+          <footer className="pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/users')}
+              className="w-full inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg whitespace-nowrap cursor-pointer"
+            >
+              Manage Users
+            </button>
+          </footer>
+        </article>
+
+        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <header className="flex flex-col gap-gutter-xs">
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+              Content &amp; Cross-School Sharing
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Review takedown flags and manage cross-school question bank grants.
+            </p>
+          </header>
+          <footer className="pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/content')}
+              className="w-full inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg whitespace-nowrap cursor-pointer"
+            >
+              Content &amp; Grants
+            </button>
+          </footer>
+        </article>
+
+        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-md">
+          <header className="flex flex-col gap-gutter-xs">
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+              System Health &amp; Audit Logs
+            </h2>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Inspect API latency, Celery worker queues, and immutable RLS audit trails.
+            </p>
+          </header>
+          <footer className="pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
+            <button
+              type="button"
+              onClick={() => navigate('/admin/monitoring')}
+              className="w-full inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg whitespace-nowrap cursor-pointer"
+            >
+              Platform Monitoring
+            </button>
+          </footer>
+        </article>
+      </section>
+
+      {/* Bottom Section (12-column responsive split) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-stretch">
+        {/* Left: Recent School Activity & System Health */}
+        <article className="lg:col-span-5 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md">
+          <header className="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+              Recent School Activity &amp; System Health
+            </h2>
+            <StatusBadge label="Healthy" tone="success" dot />
+          </header>
+
+          <div className="grid grid-cols-3 gap-gutter-xs sm:gap-gutter-sm">
+            <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                API Latency
+              </span>
+              <span className="font-mono text-mono-md sm:text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                {systemHealth.apiLatencyMs}ms
+              </span>
+            </div>
+            <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Celery Workers
+              </span>
+              <span className="font-mono text-mono-md sm:text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+                {systemHealth.celeryWorkersOnline}/{systemHealth.celeryWorkersTotal} Online
+              </span>
+            </div>
+            <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                PostgreSQL RLS
+              </span>
+              <span className="font-mono text-mono-md sm:text-mono-lg text-light-success dark:text-dark-success">
+                {systemHealth.postgresRlsStatus}
+              </span>
+            </div>
+          </div>
+
+          <ul className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
+            {activities.slice(0, 4).map((act) => (
+              <li
+                key={act.id}
+                className="py-gutter-sm flex items-center justify-between gap-gutter-sm"
+              >
+                <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                  {act.description}
+                </span>
+                <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums shrink-0">
+                  {act.timeAgo}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </article>
+
+        {/* Right: Recent Audit Events */}
+        <article className="lg:col-span-7 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md">
+          <header className="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
+            <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+              Recent Audit Events
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate('/admin/monitoring')}
+              className="font-label text-label-md text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
+            >
+              Immutable Log
+            </button>
+          </header>
+
+          {/* Desktop / Tablet Table */}
+          <div className="hidden sm:block">
+            <DataTable
+              columns={auditColumns}
+              rows={visibleLogs}
+              getRowKey={(r) => r.id}
+            />
+          </div>
+
+          {/* Mobile Compact List (< sm) */}
+          <ul className="sm:hidden flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
+            {visibleLogs.map((row) => (
+              <li
+                key={row.id}
+                className="py-gutter-sm flex items-center justify-between gap-gutter-sm"
+              >
+                <div className="flex flex-col min-w-0">
+                  <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                    {row.actor.replace(/\s*\(.*?\)/, '')} · {row.school}
+                  </span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    {row.timestamp}
+                  </span>
+                </div>
+                <StatusBadge
+                  label={row.action}
+                  tone={ACTION_TONE[row.action] ?? 'neutral'}
+                  mono
+                />
+              </li>
+            ))}
+          </ul>
+        </article>
+      </section>
+    </>
+  );
+};

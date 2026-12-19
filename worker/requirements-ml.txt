@@ -1,0 +1,7 @@
+# Heavy ML / OCR runtime — install only in Docker / Cloud GPU/CPU worker containers
+-r requirements.txt
+sentence-transformers>=3.3.0
+scikit-learn>=1.6.0
+paddleocr>=2.9.0
+pytesseract>=0.3.13
+joblib>=1.4.2

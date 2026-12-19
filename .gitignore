@@ -1,8 +1,22 @@
+# Node / Frontend
 node_modules/
-build/
 dist/
+build/
 coverage/
-.DS_Store
-*.log
-.env*
+
+# Python / Backend & AI Worker
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+.env.*
 !.env.example
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
