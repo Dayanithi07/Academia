@@ -36,6 +36,11 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements.txt pytest
       - run: pytest tests
+        env:
+          PYTHONPATH: .
+          DATABASE_URL: sqlite+aiosqlite:///./test.db
+          REDIS_URL: redis://localhost:6379/0
+          JWT_SECRET_KEY: ci-test-secret
 
   e2e:
     name: Playwright E2E
@@ -81,9 +86,23 @@ jobs:
       - run: alembic upgrade head
         working-directory: backend
         env:
+          PYTHONPATH: .
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/academia
+          REDIS_URL: redis://localhost:6379/0
       - run: npx playwright test
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/academia
           REDIS_URL: redis://localhost:6379/0
+
+  deploy-hf:
+    needs: [frontend, backend, e2e]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git push --force https://huggingface.co main
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
 

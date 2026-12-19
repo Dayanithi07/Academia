@@ -19,9 +19,9 @@ export default defineConfig({
       ? "uvicorn app.main:app --host 0.0.0.0 --port 7860"
       : ".\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 7860",
     cwd: "../backend",
-    env: {
-      PYTHONPATH: "..",
-    },
+      env: {
+        PYTHONPATH: process.platform === "win32" ? "..;." : "..:.",
+      },
     port: 7860,
     timeout: 120 * 1000,
     reuseExistingServer: !process.env.CI,
