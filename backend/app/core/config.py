@@ -1,4 +1,5 @@
 from pathlib import Path
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
@@ -26,6 +27,15 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     SENTRY_DSN: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:5173"]
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _use_asyncpg_driver(cls, url: str) -> str:
+        """Accept the postgres:// form that hosts such as Aiven hand out."""
+        scheme, sep, rest = url.strip().partition("://")
+        if scheme in ("postgres", "postgresql"):
+            scheme = "postgresql+asyncpg"
+        return f"{scheme}{sep}{rest}"
 
     model_config = SettingsConfigDict(env_file=str(_ROOT_ENV), extra="ignore")
 
