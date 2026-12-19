@@ -23,12 +23,10 @@
 - [x] `frontend/` (`npm run lint` & `npm run build` passed)
 
 > **Next Orchestrator Onboarding Note:**
-> Phases 1–6 backend (`backend/`), AI (`ai_engine/`, `worker/`), CI (`.github/workflows/ci.yml`), and tests (`pytest` 3/3 passing, `AI_EVAL_OK`) are implemented and verified.
-> **Immediate Next Steps:**
-> 1. Verify `docker compose ps` (`postgres`, `redis`, `rabbitmq` healthy).
-> 2. Run `cd backend; ..\.venv\Scripts\alembic.exe upgrade head` (or `.\.venv\Scripts\alembic.exe upgrade head`) and `.\backend\.venv\Scripts\python.exe scripts\seed.py`.
-> 3. Wire `frontend/src/` to live FastAPI endpoints (replacing `mockApi.ts`) and run `pytest` RLS/workflow integration tests against live Postgres.
-> 4. Always ask user permission with package/image details before starting any new local download.
+> Phases 1–6 have code on disk (`pytest` 3/3, `AI_EVAL_OK`). That is not a security sign-off.
+> **Immediate next work is `docs/architecture/DEFECT_REGISTER.md`.** Close Critical C1–C7 before replacing `mockApi.ts` or starting new features. High exam and ingest bugs (H1–H15) come next. Each closed row needs a regression test.
+>
+> Do not treat the old "wire the frontend and deploy" list as the current queue. Deploy and the root image are themselves defects (C6, C7). Re-verify C7 against `.github/workflows/ci.yml` before editing it: this tree already puts `HF_TOKEN` in the Space push URL and already has a root `README.md` with Space YAML.
 
 ---
 

@@ -7,7 +7,7 @@ description: Delegate heavy multi-file coding sub-tasks to Kilo CLI free models 
 Follow these exact 4 steps whenever implementing a feature or module in **Academia**:
 
 ## Step 1: Plan
-1. Read `docs/architecture/IMPLEMENTATION_CHECKLIST.md` and `docs/architecture/BACKEND_BUILD_PLAN.md` to confirm the next uncompleted item.
+1. Read `docs/architecture/DEFECT_REGISTER.md` first. If any **Critical** row is still open, that row is the next task. Otherwise read `docs/architecture/IMPLEMENTATION_CHECKLIST.md` and `docs/architecture/BACKEND_BUILD_PLAN.md`.
 2. Break the work into isolated sub-tasks with **explicit target file paths** and clear acceptance criteria (e.g., exact models, endpoints, or React components).
 3. Ensure no secrets or `.env*` paths are referenced in prompts.
 

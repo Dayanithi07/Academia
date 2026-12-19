@@ -1,6 +1,8 @@
 # Academia — Backend & AI Multi-Agent Build Plan (Orchestrator Runbook)
 
 > **Purpose:** Self-contained orchestration playbook for building, integrating, and verifying the complete **Academia** backend (`backend/`), AI engine (`ai_engine/`), Celery worker (`worker/`), and test suite using **Codex**, **Kilo Code**, and **Cline** under an Orchestrator agent.
+>
+> **Current queue:** `docs/architecture/DEFECT_REGISTER.md`. The phase checklists below describe what was built. They do not clear the open auth, exam, tenant, ingest, image, and deploy defects.
 
 ---
 

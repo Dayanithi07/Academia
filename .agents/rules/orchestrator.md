@@ -27,3 +27,8 @@ description: Master Orchestrator protocol for delegating multi-file coding to Ki
    - Never expose `.env*` secrets or real API keys to free-tier workers (`.kilocodeignore` must remain active).
    - Never send answer keys (`correct_option`, `model_answer`) in live student exam responses.
    - Duplicate detection flags pairs for HOD review only—never auto-delete questions.
+
+5. **Open Defects Before New Features:**
+   - Read `docs/architecture/DEFECT_REGISTER.md` at the start of every session.
+   - Close **Critical** items (C1–C7) before frontend wiring or new phase work. Checklist `[x]` means the files exist, not that those defects are fixed.
+   - One defect (or one coupled cluster) per worker task. Name the register ID and the target files in the prompt. Add a regression test before marking the row done.
