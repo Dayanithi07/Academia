@@ -20,7 +20,7 @@ import { StudentDashboardPage } from './pages/student/StudentDashboardPage';
 import { StudentExamsPage } from './pages/student/StudentExamsPage';
 import { LiveExamRoute } from './pages/student/LiveExamRoute';
 import { StudentPerformancePage } from './pages/student/StudentPerformancePage';
-import { StudentQuestionBankPage } from './pages/student/StudentQuestionBankPage';
+import { StudentBankPage } from './pages/workflow/StudentBankPage';
 import { StudentResultsPage } from './pages/student/StudentResultsPage';
 import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage';
 import { TeacherEvaluationPage } from './pages/teacher/TeacherEvaluationPage';
@@ -748,13 +748,7 @@ function AcademiaRoutes() {
               hideMobileThemeToggle: true,
               mobileHeaderBadge: 'Student',
             },
-            <StudentQuestionBankPage
-              questions={appState.studentPracticeQuestions}
-              onRecordPractice={async (input) => {
-                await mockApi.recordStudentPracticeCheck(input);
-                await refreshSnapshot();
-              }}
-            />
+            <StudentBankPage />
           ))}
         />
 
