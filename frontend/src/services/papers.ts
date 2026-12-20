@@ -23,6 +23,7 @@ export const papersApi = {
       method: 'PATCH',
       body: JSON.stringify({ stem: q.stem, chapter: q.chapter, marks: q.marks, difficulty: q.difficulty, options: q.options, correct_option: q.correct_option }),
     }),
+  remove: (questionId: string) => apiRequest<unknown>(`/teacher/questions/${questionId}`, { method: 'DELETE' }),
   add: (paperId: string, q: Omit<Question, 'id' | 'paper_id'> & { board: string }) =>
     post<Question>(`/teacher/papers/${paperId}/questions`, q),
   submit: (paperId: string) => post<Paper>(`/teacher/papers/${paperId}/submit`),

@@ -133,6 +133,21 @@ async def update_extracted_question(
     return await PaperService(db).update_question(question_id, body)
 
 
+@router.delete("/questions/{question_id}")
+async def remove_extracted_question(
+    question_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    question = await PaperRepository(db).get_question(question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    await own_paper(question.paper_id, current_user, db, editing=True)
+    await db.delete(question)
+    await db.commit()
+    return {"removed": str(question_id)}
+
+
 @router.post("/papers/{paper_id}/questions", response_model=QuestionOut)
 async def add_missing_question(
     paper_id: UUID,
@@ -154,7 +169,11 @@ async def submit_paper_to_hod(
 ):
     await own_paper(paper_id, current_user, db, editing=True)
     questions = await PaperRepository(db).list_paper_questions(paper_id)
-    missing = sum(1 for q in questions if q.options and q.correct_option is None)
+    ordered = sorted(questions, key=lambda q: (q.created_at, str(q.id)))
+    missing = [str(n) for n, q in enumerate(ordered, 1) if q.options and q.correct_option is None]
     if missing:
-        raise HTTPException(status_code=409, detail=f"Set the correct answer for {missing} question(s) first")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Set the correct answer for {len(missing)} question(s) first: question {', '.join(missing)}",
+        )
     return await PaperService(db).submit_paper(paper_id)

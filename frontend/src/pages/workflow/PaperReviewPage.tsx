@@ -52,6 +52,12 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
       setQuestions((all) => [...all, added]);
     });
 
+  const removeQuestion = (id: string) =>
+    run(async () => {
+      await papersApi.remove(id);
+      setQuestions((all) => all.filter((q) => q.id !== id));
+    });
+
   return (
     <Page title={paper.title} back={home}>
       <p className="text-body-md">
@@ -73,6 +79,9 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
           ))}
           {q.options && q.correct_option === null && <p className="text-body-sm">⚠ Select the correct answer.</p>}
           {!q.options && <p className="text-body-sm">Written answer: not scored automatically.</p>}
+          {editable && (
+            <button type="button" className={`${plain} self-end`} disabled={busy} aria-label={`Remove question ${i + 1}`} onClick={() => removeQuestion(q.id)}>Remove</button>
+          )}
           <div className="grid grid-cols-3 gap-gutter-sm">
             <Field label="Marks"><input className={input} type="number" min={1} max={20} value={q.marks} disabled={!editable} onChange={(e) => change(q.id, { marks: Number(e.target.value) })} /></Field>
             <Field label="Chapter"><input className={input} value={q.chapter} disabled={!editable} onChange={(e) => change(q.id, { chapter: e.target.value })} /></Field>

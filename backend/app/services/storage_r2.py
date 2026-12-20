@@ -1,9 +1,12 @@
+import logging
 import uuid
 import boto3
+from botocore.config import Config
 from fastapi import HTTPException, status
 
 from app.core.config import settings
 
+log = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
 
 ALLOWED_MAGIC_PREFIXES: dict[bytes, str] = {
@@ -43,16 +46,20 @@ def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
     if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID:
         return object_key
 
-    client = boto3.client(
-        "s3",
-        endpoint_url=settings.R2_ENDPOINT_URL,
-        aws_access_key_id=settings.R2_ACCESS_KEY_ID,
-        aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
-    )
-    client.put_object(
-        Bucket=settings.R2_BUCKET_NAME,
-        Key=object_key,
-        Body=content,
-        ContentType=mime,
-    )
+    try:
+        client = boto3.client(
+            "s3",
+            endpoint_url=settings.R2_ENDPOINT_URL,
+            aws_access_key_id=settings.R2_ACCESS_KEY_ID,
+            aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+            config=Config(connect_timeout=10, read_timeout=30, retries={"max_attempts": 2}),
+        )
+        client.put_object(
+            Bucket=settings.R2_BUCKET_NAME,
+            Key=object_key,
+            Body=content,
+            ContentType=mime,
+        )
+    except Exception as exc:  # storage is optional: the questions are already extracted
+        log.warning("R2 upload failed (%s); the PDF was not stored", type(exc).__name__)
     return object_key
