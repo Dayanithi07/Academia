@@ -96,6 +96,15 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
 
       {message && <p role="alert">⚠ {message}</p>}
 
+      {mode === 'teacher' && paper.status === 'Approved' && (
+        <div className={card}>
+          <p>These questions are in the question bank. Students see them once you publish an exam.</p>
+          <button type="button" className={`${button} self-start`} onClick={() => navigate(`/teacher/exams/new?class=${paper.class_level}&subject=${encodeURIComponent(paper.subject)}`)}>
+            Create exam from these questions
+          </button>
+        </div>
+      )}
+
       {editable && (
         <div className="flex flex-wrap gap-gutter-sm">
           <button type="button" className={plain} disabled={busy} onClick={addQuestion}>Add question</button>

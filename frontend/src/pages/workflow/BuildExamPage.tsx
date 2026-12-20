@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { papersApi, type Question } from '../../services/papers';
 import { button, card, Field, input, Page } from './ui';
 
 export const BuildExamPage: React.FC = () => {
-  const [title, setTitle] = useState('Class 12 Physics Test');
-  const [classLevel, setClassLevel] = useState(12);
-  const [subject, setSubject] = useState('Physics');
+  const [params] = useSearchParams(); // set when arriving from an approved paper
+  const [classLevel, setClassLevel] = useState(Number(params.get('class')) || 12);
+  const [subject, setSubject] = useState(params.get('subject') || 'Physics');
+  const [title, setTitle] = useState(`Class ${classLevel} ${subject} Test`);
   const [minutes, setMinutes] = useState(30);
   const [bank, setBank] = useState<Question[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
