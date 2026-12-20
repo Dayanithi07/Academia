@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, status
 from jose import JWTError, jwt
@@ -31,7 +32,8 @@ class AuthService:
 
     async def login(self, email: str, password: str) -> TokenResponse:
         user = await self.users.get_by_email(email)
-        if not user or not verify_password(password, user.password_hash):
+        # Hashing is slow by design; keep it off the event loop so logins do not queue.
+        if not user or not await asyncio.to_thread(verify_password, password, user.password_hash):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",

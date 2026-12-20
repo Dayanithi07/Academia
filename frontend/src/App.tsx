@@ -20,7 +20,7 @@ import { HodSubmissionsPage } from './pages/hod/HodSubmissionsPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { StudentDashboardPage } from './pages/student/StudentDashboardPage';
 import { StudentExamsPage } from './pages/student/StudentExamsPage';
-import { StudentLiveExamPage } from './pages/student/StudentLiveExamPage';
+import { LiveExamRoute } from './pages/student/LiveExamRoute';
 import { StudentPerformancePage } from './pages/student/StudentPerformancePage';
 import { StudentQuestionBankPage } from './pages/student/StudentQuestionBankPage';
 import { StudentResultsPage } from './pages/student/StudentResultsPage';
@@ -31,6 +31,8 @@ import { TeacherExtractionPage } from './pages/teacher/TeacherExtractionPage';
 import { TeacherQuestionBankPage } from './pages/teacher/TeacherQuestionBankPage';
 import { TeacherUploadPage } from './pages/teacher/TeacherUploadPage';
 import { mockApi, type PersistedState } from './services/mockApi';
+import { clearAuthTokens, getAccessToken } from './services/apiClient';
+import { loadStudentData, publishExam } from './services/liveExam';
 import type {
   BoardType,
   TopicGapRecord,
@@ -90,7 +92,17 @@ function AcademiaRoutes() {
 
   const refreshSnapshot = async () => {
     const res = await mockApi.getSnapshot();
-    setAppState(res.state);
+    let state = res.state;
+    if (getAccessToken() && localStorage.getItem(ROLE_STORAGE_KEY) === 'Student') {
+      // Never show mock exams to a signed-in student, even if the server call fails.
+      state = { ...state, studentExams: [], studentAttempts: [] };
+      try {
+        state = { ...state, ...(await loadStudentData()) };
+      } catch (err) {
+        showToast(`Could not load exams: ${(err as Error).message}`);
+      }
+    }
+    setAppState(state);
     setTotalUsersCount(res.totalUsersCount);
     setPendingTakedownsCount(res.pendingTakedownsCount);
     setPendingSubmissionsCount(res.pendingSubmissionsCount);
@@ -133,6 +145,7 @@ function AcademiaRoutes() {
   };
 
   const handleLogout = () => {
+    clearAuthTokens();
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(ROLE_STORAGE_KEY);
     setIsAuthenticated(false);
@@ -718,6 +731,13 @@ function AcademiaRoutes() {
                   isDark={isDark}
                   onToggleTheme={() => setIsDark((prev) => !prev)}
                   onSaveOrPublishExam={async (input) => {
+                    if (input.publish) {
+                      try {
+                        await publishExam(input);
+                      } catch (err) {
+                        return { ok: false, examId: '', error: (err as Error).message };
+                      }
+                    }
                     const res = await mockApi.saveOrPublishTeacherExam(input);
                     if (res.ok) {
                       await refreshSnapshot();
@@ -818,24 +838,15 @@ function AcademiaRoutes() {
               !isAuthenticated ? (
                 <Navigate to="/login" replace />
               ) : (
-                <StudentLiveExamPage
+                <LiveExamRoute
                   exams={appState.studentExams}
-                  savedAnswersByExam={appState.studentLiveAnswers}
-                  savedMarkedByExam={appState.studentLiveMarked}
                   isDark={isDark}
                   onToggleTheme={() => setIsDark((prev) => !prev)}
-                  onAutosaveProgress={async (input) => {
-                    await mockApi.saveLiveExamProgress(input);
+                  onSubmitted={async () => {
                     await refreshSnapshot();
+                    showToast('Examination submitted and evaluated');
                   }}
-                  onSubmitExam={async (input) => {
-                    const res = await mockApi.submitStudentExamAttempt(input);
-                    if (res.ok) {
-                      await refreshSnapshot();
-                      showToast('Examination submitted and evaluated');
-                    }
-                    return { ok: res.ok, attemptId: res.attemptId };
-                  }}
+                  onError={showToast}
                 />
               )
             ))

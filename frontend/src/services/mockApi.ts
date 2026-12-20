@@ -363,77 +363,14 @@ export const mockApi = {
     identifier: string,
     password: string
   ): Promise<{ ok: boolean; email: string; role?: UserRole; error?: string }> {
-    const cleanId = identifier.trim().toLowerCase();
-    if (!cleanId || password.trim().length < 6) {
-      return {
-        ok: false,
-        email: identifier,
-        error: 'Invalid credentials. Please check your email and password.',
-      };
+    const email = identifier.trim().toLowerCase();
+    try {
+      const data = await backendApi.login(email, password);
+      return { ok: true, email, role: data.role };
+    } catch (err) {
+      const message = err instanceof TypeError ? 'Cannot reach the server.' : (err as Error).message;
+      return { ok: false, email: identifier, error: message };
     }
-
-    const isAdmin =
-      cleanId === 'admin@dpa-cbse.edu.in' ||
-      cleanId === 'arjun.kulkarni' ||
-      cleanId === 'admin';
-    const isHod =
-      cleanId === 'm.nair@sxh.edu.in' ||
-      cleanId === 'm.nair@dpa-cbse.edu.in' ||
-      cleanId === 'hod@sxh.edu.in' ||
-      cleanId === 'meera.nair' ||
-      cleanId === 'hod';
-    const isTeacher =
-      cleanId === 'r.verma@sxh.edu.in' ||
-      cleanId === 'teacher@sxh.edu.in' ||
-      cleanId === 'rohan.verma' ||
-      cleanId === 'teacher';
-    const isStudent =
-      cleanId === 'a.iyer@sxh.edu.in' ||
-      cleanId === 'student@sxh.edu.in' ||
-      cleanId === 'ananya.iyer' ||
-      cleanId === 'student';
-
-    if (!isAdmin && !isHod && !isTeacher && !isStudent) {
-      return {
-        ok: false,
-        email: identifier,
-        error: 'Invalid credentials. Please check your email and password.',
-      };
-    }
-
-    const role: UserRole = isStudent
-      ? 'Student'
-      : isTeacher
-        ? 'Teacher'
-        : isHod
-          ? 'HOD'
-          : 'Admin';
-    const state = loadState();
-    appendAudit(state, {
-      actor: isStudent
-        ? 'Ananya Iyer (Student)'
-        : isTeacher
-          ? 'Rohan Verma (Teacher)'
-          : isHod
-            ? 'Dr. Meera Nair (HOD)'
-            : 'Arjun Kulkarni (Admin)',
-      actorRole: role,
-      school:
-        isHod || isTeacher || isStudent
-          ? "St. Xavier's High School"
-          : 'Delhi Public Academy',
-      action: 'LOGIN',
-      targetResource: isStudent
-        ? 'student_portal_session'
-        : isTeacher
-          ? 'teacher_portal_session'
-          : isHod
-            ? 'hod_portal_session'
-            : 'admin_console_session',
-    });
-    saveState(state);
-
-    return { ok: true, email: identifier.trim(), role };
   },
 
   async getSnapshot(): Promise<{

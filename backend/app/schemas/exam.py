@@ -52,6 +52,8 @@ class ExamStartResponse(BaseModel):
     exam_id: UUID
     server_deadline: datetime
     questions: list[LiveExamQuestionOut]
+    saved_answers: dict[str, str] = {}
+    saved_marked_ids: list[str] = []
 
 
 class AutosaveRequest(BaseModel):

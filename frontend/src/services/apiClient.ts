@@ -31,14 +31,24 @@ export async function apiRequest<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
+  const send = () =>
+    fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
+  let res = await send();
+
+  // Access tokens last 10 minutes, shorter than an exam: renew once and retry.
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    const renewed = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    if (renewed.ok) {
+      const data = await renewed.json();
+      setAuthTokens(data.access_token, data.refresh_token);
+      headers.set('Authorization', `Bearer ${data.access_token}`);
+      res = await send();
+    }
+  }
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));
-    throw new Error(errBody.detail || `API error (${res.status})`);
+    throw new Error(typeof errBody.detail === 'string' ? errBody.detail : `API error (${res.status})`);
   }
   return res.json() as Promise<T>;
 }

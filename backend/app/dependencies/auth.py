@@ -36,7 +36,7 @@ async def get_current_user(
         user_id = payload.get("sub")
         role = payload.get("role")
         school_id = payload.get("school_id")
-        if not user_id or not role or not school_id:
+        if not user_id or not role or not school_id or payload.get("type") == "refresh":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token payload",
