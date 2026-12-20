@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     R2_BUCKET_NAME: str = "academia-papers"
 
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-flash-latest"
+    GEMINI_MODEL: str = "gemini-2.5-flash"
     SENTRY_DSN: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 

@@ -8,6 +8,9 @@ from app.core.config import settings
 
 log = logging.getLogger(__name__)
 
+# Tried in turn when the configured model is missing, busy or out of quota.
+FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-2.5-flash-lite")
+
 OPTION = re.compile(r"(?:^|\s)\(?([A-Da-d])[\).]\s+")
 START = re.compile(r"^\s*(?:Q\.?\s*)?(\d{1,3})\s*[\).:]\s+(.*)")
 ANSWER = re.compile(r"^\s*(?:Ans(?:wer)?|Correct(?: option)?)\s*[:\-]\s*\(?([A-Da-d])\b", re.I)
@@ -71,7 +74,10 @@ def parse_with_gemini(content: bytes) -> list[dict]:
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    client = genai.Client(
+        api_key=settings.GEMINI_API_KEY,
+        http_options=types.HttpOptions(timeout=60_000),  # milliseconds
+    )
     prompt = (
         "Extract every question from this exam paper. Return a JSON array of objects with: "
         "stem (string, without the question number or marks), options (array of option texts "
@@ -79,11 +85,19 @@ def parse_with_gemini(content: bytes) -> list[dict]:
         "the paper states the answer, else null), marks (integer 1-20), chapter (string), "
         "difficulty (Easy, Medium or Hard). Do not invent questions or answers."
     )
-    response = client.models.generate_content(
-        model=settings.GEMINI_MODEL,
-        contents=[types.Part.from_bytes(data=content, mime_type="application/pdf"), prompt],
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
+    models = list(dict.fromkeys([settings.GEMINI_MODEL, *FALLBACK_MODELS]))
+    for model in models:
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=[types.Part.from_bytes(data=content, mime_type="application/pdf"), prompt],
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
+            break
+        except Exception as exc:
+            if model == models[-1]:
+                raise
+            log.warning("Gemini model %s failed (%s); trying the next one", model, type(exc).__name__)
     questions = []
     for item in json.loads(response.text):
         stem = str(item.get("stem") or "").strip()
