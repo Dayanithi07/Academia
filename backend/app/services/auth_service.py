@@ -1,84 +1,92 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
+from uuid import UUID, uuid4
+
 from fastapi import HTTPException, status
 from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, hash_password, verify_password
+from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.auth import TokenResponse
+from app.services import session_store
+
+# Checked when the email is unknown, so response time does not reveal which emails exist.
+_DUMMY_HASH = hash_password("no-such-account")
 
 
-def _create_refresh_token(subject: str, role: str, school_id: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(
-        days=settings.REFRESH_TOKEN_EXPIRE_DAYS
+def _create_refresh_token(user_id: str, session_id: str) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    payload = {"sub": user_id, "sid": session_id, "type": "refresh", "exp": expire}
+    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+
+
+def _read_refresh_token(token: str) -> dict:
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+    except JWTError as exc:
+        raise _unauthorized("Invalid or expired refresh token") from exc
+    if payload.get("type") != "refresh" or not payload.get("sub") or not payload.get("sid"):
+        raise _unauthorized("Invalid refresh token")
+    return payload
+
+
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+
+
+def _issue(user: User, session_id: str) -> tuple[TokenResponse, str]:
+    uid, school_id = str(user.id), str(user.school_id)
+    response = TokenResponse(
+        access_token=create_access_token(uid, user.role, school_id),
+        role=user.role,
+        school_id=school_id,
+        user_id=uid,
     )
-    payload = {
-        "sub": subject,
-        "role": role,
-        "school_id": school_id,
-        "type": "refresh",
-        "exp": expire,
-    }
-    return jwt.encode(
-        payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM
-    )
+    return response, _create_refresh_token(uid, session_id)
 
 
 class AuthService:
     def __init__(self, db: AsyncSession) -> None:
         self.users = UserRepository(db)
 
-    async def login(self, email: str, password: str) -> TokenResponse:
+    async def login(self, email: str, password: str, ip: str) -> tuple[TokenResponse, str]:
+        if not await session_store.register_login_attempt(email, ip):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed sign-ins. Try again in 15 minutes.",
+            )
         user = await self.users.get_by_email(email)
         # Hashing is slow by design; keep it off the event loop so logins do not queue.
-        if not user or not await asyncio.to_thread(verify_password, password, user.password_hash):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password",
-            )
+        valid = await asyncio.to_thread(
+            verify_password, password, user.password_hash if user else _DUMMY_HASH
+        )
+        if not user or not valid:
+            raise _unauthorized("Invalid email or password")
+        await session_store.clear_login_attempt(email, ip)
         if user.status != "Active":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Account is suspended",
-            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is suspended")
         user.last_login = datetime.now(timezone.utc)
         await self.users.save(user)
-        uid = str(user.id)
-        sid = str(user.school_id)
-        return TokenResponse(
-            access_token=create_access_token(uid, user.role, sid),
-            refresh_token=_create_refresh_token(uid, user.role, sid),
-            role=user.role,
-            school_id=sid,
-            user_id=uid,
-        )
+        return _issue(user, uuid4().hex)
 
-    async def refresh(self, refresh_token: str) -> TokenResponse:
+    async def refresh(self, refresh_token: str) -> tuple[TokenResponse, str]:
+        payload = _read_refresh_token(refresh_token)
+        if await session_store.is_session_revoked(payload["sid"]):
+            raise _unauthorized("Session has ended")
+        # Role, school and status come from the database, never from the old token.
+        user = await self.users.get_by_id(UUID(payload["sub"]))
+        if not user or user.status != "Active":
+            raise _unauthorized("Account is not active")
+        return _issue(user, payload["sid"])
+
+    @staticmethod
+    async def logout(refresh_token: str) -> None:
         try:
-            payload = jwt.decode(
-                refresh_token,
-                settings.JWT_SECRET_KEY,
-                algorithms=[settings.JWT_ALGORITHM],
-            )
-            if payload.get("type") != "refresh":
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid refresh token",
-                )
-            uid = payload["sub"]
-            role = payload["role"]
-            sid = payload["school_id"]
-            return TokenResponse(
-                access_token=create_access_token(uid, role, sid),
-                refresh_token=_create_refresh_token(uid, role, sid),
-                role=role,
-                school_id=sid,
-                user_id=uid,
-            )
-        except JWTError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired refresh token",
-            ) from exc
+            payload = _read_refresh_token(refresh_token)
+        except HTTPException:
+            return  # already unusable
+        ttl = int(payload["exp"] - datetime.now(timezone.utc).timestamp())
+        await session_store.revoke_session(payload["sid"], ttl)

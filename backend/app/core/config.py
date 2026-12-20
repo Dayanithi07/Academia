@@ -1,5 +1,5 @@
 from pathlib import Path
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
@@ -36,6 +36,14 @@ class Settings(BaseSettings):
         if scheme in ("postgres", "postgresql"):
             scheme = "postgresql+asyncpg"
         return f"{scheme}{sep}{rest}"
+
+    @model_validator(mode="after")
+    def _require_real_secret_in_production(self):
+        secret = self.JWT_SECRET_KEY
+        placeholder = any(word in secret.lower() for word in ("change", "replace", "ci-test"))
+        if self.ENVIRONMENT == "production" and (placeholder or len(secret) < 32):
+            raise ValueError("Set JWT_SECRET_KEY to a random value of at least 32 characters")
+        return self
 
     model_config = SettingsConfigDict(env_file=str(_ROOT_ENV), extra="ignore")
 

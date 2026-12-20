@@ -3,7 +3,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.database import get_db
-from app.dependencies.auth import CurrentUser, get_current_user
 from app.schemas.auth import LoginRequest, TokenResponse
 from app.services.auth_service import AuthService
 
@@ -26,11 +25,13 @@ def _set_refresh_cookie(response: Response, token: str) -> None:
 @router.post("/login", response_model=TokenResponse)
 async def login(
     body: LoginRequest,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
-    token = await AuthService(db).login(body.email, body.password)
-    _set_refresh_cookie(response, token.refresh_token)
+    ip = request.client.host if request.client else "unknown"
+    token, refresh_token = await AuthService(db).login(body.email, body.password, ip)
+    _set_refresh_cookie(response, refresh_token)
     return token
 
 
@@ -46,15 +47,16 @@ async def refresh(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing refresh token",
         )
-    token = await AuthService(db).refresh(refresh_token)
-    _set_refresh_cookie(response, token.refresh_token)
+    token, new_refresh_token = await AuthService(db).refresh(refresh_token)
+    _set_refresh_cookie(response, new_refresh_token)
     return token
 
 
 @router.post("/logout")
-async def logout(
-    response: Response,
-    current_user: CurrentUser = Depends(get_current_user),
-) -> dict[str, str]:
+async def logout(request: Request, response: Response) -> dict[str, str]:
+    """Works with an expired access token: the refresh cookie identifies the session."""
+    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    if refresh_token:
+        await AuthService.logout(refresh_token)
     response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/")
-    return {"status": "logged_out", "user_id": current_user.user_id}
+    return {"status": "logged_out"}

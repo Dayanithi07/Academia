@@ -2,48 +2,68 @@ const API_BASE =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
 
 const ACCESS_KEY = 'academia_access_token_v1';
-const REFRESH_KEY = 'academia_refresh_token_v1';
+// Older builds kept the refresh token here; it now lives only in an HttpOnly cookie.
+const LEGACY_REFRESH_KEY = 'academia_refresh_token_v1';
+export const SESSION_EXPIRED_EVENT = 'academia:session-expired';
 
 export function getAccessToken(): string | null {
   return localStorage.getItem(ACCESS_KEY);
 }
 
-export function setAuthTokens(accessToken: string, refreshToken: string): void {
+export function setAccessToken(accessToken: string): void {
   localStorage.setItem(ACCESS_KEY, accessToken);
-  localStorage.setItem(REFRESH_KEY, refreshToken);
+  localStorage.removeItem(LEGACY_REFRESH_KEY);
 }
 
 export function clearAuthTokens(): void {
   localStorage.removeItem(ACCESS_KEY);
-  localStorage.removeItem(REFRESH_KEY);
+  localStorage.removeItem(LEGACY_REFRESH_KEY);
+}
+
+type Role = 'Admin' | 'HOD' | 'Teacher' | 'Student';
+let renewing: Promise<Role | null> | null = null;
+
+/**
+ * Renews the access token from the cookie. Resolves to null when the session is over.
+ * Parallel callers share one request.
+ */
+export function renewSession(): Promise<Role | null> {
+  renewing ??= (async () => {
+    const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    if (res.status === 401) {
+      clearAuthTokens();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      return null;
+    }
+    if (!res.ok) throw new Error(`API error (${res.status})`);
+    const data = await res.json();
+    setAccessToken(data.access_token);
+    return data.role as Role;
+  })().finally(() => {
+    renewing = null;
+  });
+  return renewing;
 }
 
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = getAccessToken();
   const headers = new Headers(options.headers);
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
-  }
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const send = () =>
-    fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
+  const send = () => {
+    const token = getAccessToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    return fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
+  };
   let res = await send();
 
   // Access tokens last 10 minutes, shorter than an exam: renew once and retry.
-  if (res.status === 401 && !path.startsWith('/auth/')) {
-    const renewed = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
-    if (renewed.ok) {
-      const data = await renewed.json();
-      setAuthTokens(data.access_token, data.refresh_token);
-      headers.set('Authorization', `Bearer ${data.access_token}`);
-      res = await send();
-    }
+  if (res.status === 401 && !path.startsWith('/auth/') && (await renewSession())) {
+    res = await send();
   }
 
   if (!res.ok) {
@@ -57,7 +77,6 @@ export const backendApi = {
   async login(email: string, password: string) {
     const data = await apiRequest<{
       access_token: string;
-      refresh_token: string;
       role: 'Admin' | 'HOD' | 'Teacher' | 'Student';
       school_id: string;
       user_id: string;
@@ -65,7 +84,7 @@ export const backendApi = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    setAuthTokens(data.access_token, data.refresh_token);
+    setAccessToken(data.access_token);
     return data;
   },
 

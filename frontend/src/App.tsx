@@ -31,7 +31,7 @@ import { TeacherExtractionPage } from './pages/teacher/TeacherExtractionPage';
 import { TeacherQuestionBankPage } from './pages/teacher/TeacherQuestionBankPage';
 import { TeacherUploadPage } from './pages/teacher/TeacherUploadPage';
 import { mockApi, type PersistedState } from './services/mockApi';
-import { clearAuthTokens, getAccessToken } from './services/apiClient';
+import { backendApi, getAccessToken, renewSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
 import { loadStudentData, publishExam } from './services/liveExam';
 import type {
   BoardType,
@@ -48,7 +48,7 @@ function AcademiaRoutes() {
   const navigate = useNavigate();
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem(AUTH_STORAGE_KEY) !== null;
+    return localStorage.getItem(AUTH_STORAGE_KEY) !== null && getAccessToken() !== null;
   });
   const [userEmail, setUserEmail] = useState<string>(() => {
     return localStorage.getItem(AUTH_STORAGE_KEY) ?? 'admin@dpa-cbse.edu.in';
@@ -144,13 +144,34 @@ function AcademiaRoutes() {
     );
   };
 
-  const handleLogout = () => {
-    clearAuthTokens();
+  const endSession = () => {
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(ROLE_STORAGE_KEY);
     setIsAuthenticated(false);
     navigate('/login', { replace: true });
   };
+
+  const handleLogout = () => {
+    // Revokes the session on the server; the screen does not wait for it.
+    backendApi.logout().catch(() => undefined);
+    endSession();
+  };
+
+  useEffect(() => {
+    window.addEventListener(SESSION_EXPIRED_EVENT, endSession);
+    // A stored login may be stale or edited: confirm it, and take the role from the server.
+    if (isAuthenticated) {
+      renewSession()
+        .then((role) => {
+          if (role) {
+            localStorage.setItem(ROLE_STORAGE_KEY, role);
+            setAuthRole(role);
+          }
+        })
+        .catch(() => undefined); // server unreachable: keep the screen as it is
+    }
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, endSession);
+  }, []);
 
   if (!appState) {
     return (
