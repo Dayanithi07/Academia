@@ -6,11 +6,9 @@ $backend = Join-Path (Split-Path $PSScriptRoot -Parent) 'backend'
 Set-Location $backend
 
 $python = Join-Path $backend '.venv\Scripts\python.exe'
-if (-not (Test-Path $python)) {
-    python -m venv .venv
-    & $python -m pip install -q -r requirements.txt
-    if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
-}
+if (-not (Test-Path $python)) { python -m venv .venv }
+& $python -m pip install -q -r requirements.txt
+if ($LASTEXITCODE -ne 0) { throw 'Dependency install failed' }
 
 # These override .env for this window only.
 $env:ENVIRONMENT = 'development'

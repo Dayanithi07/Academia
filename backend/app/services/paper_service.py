@@ -80,5 +80,7 @@ class PaperService:
             difficulty=data.difficulty,
             confidence=1.0,
             status="Draft",
+            options=data.options,
+            correct_option=data.correct_option,
         )
         return await self.repo.create_question(q)

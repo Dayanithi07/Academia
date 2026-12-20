@@ -22,6 +22,7 @@ class ExamCreate(BaseModel):
     duration_minutes: int = Field(..., ge=10, le=300)
     total_marks: int = Field(..., ge=10, le=200)
     publish: bool = False
+    question_ids: list[UUID] | None = None
 
 
 class ExamOut(BaseModel):

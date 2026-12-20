@@ -1,14 +1,16 @@
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
-from app.models.question_bank import Paper
+from app.models.question_bank import Paper, Question
 from app.repositories.paper_repo import PaperRepository
 from app.schemas.paper import PaperOut, QuestionCreate, QuestionOut, QuestionUpdate
-from app.services.celery_dispatch import dispatch_ingest_paper
+from app.services.extraction import extract_questions
 from app.services.paper_service import PaperService
-from app.services.storage_r2 import upload_to_r2
+from app.services.storage_r2 import MAX_UPLOAD_BYTES, upload_to_r2, validate_file_signature_and_size
 
 router = APIRouter(
     prefix="/teacher",
@@ -31,11 +33,20 @@ async def upload_paper(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    content = await file.read()
-    r2_key = upload_to_r2(
-        content=content,
-        filename=file.filename or "paper.pdf",
-        school_id=current_user.school_id,
+    if board not in ("CBSE", "ICSE") or class_level not in (10, 12):
+        raise HTTPException(status_code=422, detail="Board must be CBSE or ICSE and class 10 or 12")
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if validate_file_signature_and_size(content) != "application/pdf":
+        raise HTTPException(status_code=422, detail="Only PDF papers can be extracted")
+    try:
+        found = await run_in_threadpool(extract_questions, content)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Could not read this PDF") from exc
+    if not found:
+        raise HTTPException(status_code=422, detail="No numbered questions found. Scanned PDFs are not supported.")
+
+    r2_key = await run_in_threadpool(
+        upload_to_r2, content, file.filename or "paper.pdf", current_user.school_id
     )
     paper = Paper(
         school_id=UUID(current_user.school_id),
@@ -52,30 +63,73 @@ async def upload_paper(
         file_size_bytes=len(content),
         status="Draft",
     )
-    created = await PaperRepository(db).create_paper(paper)
-    try:
-        dispatch_ingest_paper(str(created.id), r2_key, current_user.school_id)
-    except Exception:
-        pass
+    repo = PaperRepository(db)
+    created = await repo.create_paper(paper)
+    # Distinct timestamps keep the questions in the order they appear on the paper.
+    start = datetime.now(timezone.utc)
+    for position, item in enumerate(found):
+        db.add(Question(
+            created_at=start + timedelta(microseconds=position),
+            paper_id=created.id,
+            school_id=created.school_id,
+            stem=item["stem"],
+            board=board,
+            class_level=class_level,
+            subject=subject,
+            chapter=item.get("chapter") or chapter,
+            topic=topic or chapter,
+            marks=item["marks"],
+            difficulty=item.get("difficulty") or "Medium",
+            confidence=item["confidence"],
+            status="Draft",
+            options=item["options"],
+            correct_option=item["correct_option"],
+        ))
+    await db.commit()
+    await db.refresh(created)
     return created
 
 
+async def own_paper(paper_id: UUID, user: CurrentUser, db: AsyncSession, editing: bool = False) -> Paper:
+    paper = await PaperRepository(db).get_paper(paper_id)
+    if not paper or str(paper.school_id) != user.school_id:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    if editing and paper.status not in ("Draft", "Rejected"):
+        raise HTTPException(status_code=409, detail=f"A {paper.status} paper cannot be changed")
+    return paper
+
+
 @router.get("/papers", response_model=list[PaperOut])
-async def list_my_papers(db: AsyncSession = Depends(get_tenant_db)):
-    return await PaperRepository(db).list_papers()
+async def list_my_papers(
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    papers = await PaperRepository(db).list_papers()
+    return [p for p in papers if str(p.school_id) == current_user.school_id]
 
 
 @router.get("/papers/{paper_id}/questions", response_model=list[QuestionOut])
-async def get_paper_questions(paper_id: UUID, db: AsyncSession = Depends(get_tenant_db)):
-    return await PaperRepository(db).list_paper_questions(paper_id)
+async def get_paper_questions(
+    paper_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    await own_paper(paper_id, current_user, db)
+    questions = await PaperRepository(db).list_paper_questions(paper_id)
+    return sorted(questions, key=lambda q: (q.created_at, str(q.id)))
 
 
 @router.patch("/questions/{question_id}", response_model=QuestionOut)
 async def update_extracted_question(
     question_id: UUID,
     body: QuestionUpdate,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
+    question = await PaperRepository(db).get_question(question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    await own_paper(question.paper_id, current_user, db, editing=True)
     return await PaperService(db).update_question(question_id, body)
 
 
@@ -86,6 +140,7 @@ async def add_missing_question(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
+    await own_paper(paper_id, current_user, db, editing=True)
     return await PaperService(db).add_question(
         paper_id, UUID(current_user.school_id), body
     )
@@ -93,6 +148,13 @@ async def add_missing_question(
 
 @router.post("/papers/{paper_id}/submit", response_model=PaperOut)
 async def submit_paper_to_hod(
-    paper_id: UUID, db: AsyncSession = Depends(get_tenant_db)
+    paper_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
 ):
+    await own_paper(paper_id, current_user, db, editing=True)
+    questions = await PaperRepository(db).list_paper_questions(paper_id)
+    missing = sum(1 for q in questions if q.options and q.correct_option is None)
+    if missing:
+        raise HTTPException(status_code=409, detail=f"Set the correct answer for {missing} question(s) first")
     return await PaperService(db).submit_paper(paper_id)

@@ -58,6 +58,12 @@ class ExamService:
             approved = await self.papers.list_approved_questions(
                 class_level=body.class_level, subject=body.subject
             )
+            approved = [q for q in approved if q.school_id == school_id]
+            if body.question_ids:
+                wanted = set(body.question_ids)
+                approved = [q for q in approved if q.id in wanted]
+                if len(approved) != len(wanted):
+                    raise HTTPException(status_code=409, detail="Some picked questions are not approved for this class and subject")
             if not approved:
                 raise HTTPException(status_code=409, detail="No approved questions for this class and subject")
             total_marks = sum(q.marks for q in approved)
@@ -68,6 +74,7 @@ class ExamService:
             subject=body.subject,
             duration_minutes=body.duration_minutes,
             total_marks=total_marks,
+            question_ids=[str(i) for i in body.question_ids] if body.question_ids else None,
             status="Live" if body.publish else "Scheduled",
         )
         return await self.exams.create_exam(exam)
@@ -81,9 +88,7 @@ class ExamService:
         if exam.status != "Live":
             raise HTTPException(status_code=409, detail="Examination is not live")
 
-        approved = await self.papers.list_approved_questions(
-            class_level=exam.class_level, subject=exam.subject
-        )
+        approved = await self.questions_for(exam)
         if not approved:
             raise HTTPException(status_code=409, detail="Examination has no questions yet")
         live_questions = [
@@ -127,6 +132,17 @@ class ExamService:
             questions=live_questions,
         )
 
+    async def questions_for(self, exam: Exam) -> list:
+        """The picked questions, or every approved one for exams without a selection."""
+        approved = await self.papers.list_approved_questions(
+            class_level=exam.class_level, subject=exam.subject
+        )
+        approved = [q for q in approved if q.school_id == exam.school_id]
+        if exam.question_ids:
+            by_id = {str(q.id): q for q in approved}
+            return [by_id[i] for i in exam.question_ids if i in by_id]
+        return approved
+
     async def require_own_attempt(self, attempt_id: UUID, student_id: UUID) -> ExamAttempt:
         attempt = await self.exams.get_attempt(attempt_id)
         if not attempt or attempt.student_id != student_id:
@@ -167,9 +183,7 @@ class ExamService:
         score = 0.0
         exam = await self.exams.get_exam(attempt.exam_id)
         if exam:
-            questions = await self.papers.list_approved_questions(
-                class_level=exam.class_level, subject=exam.subject
-            )
+            questions = await self.questions_for(exam)
             by_id = {str(q.id): q for q in questions}
             for qid, answer in answers.items():
                 question = by_id.get(qid)

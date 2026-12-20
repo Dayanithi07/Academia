@@ -29,6 +29,8 @@ class QuestionUpdate(BaseModel):
     topic: str | None = None
     marks: int | None = Field(default=None, ge=1, le=20)
     difficulty: str | None = Field(default=None, pattern="^(Easy|Medium|Hard)$")
+    options: list[str] | None = Field(default=None, max_length=4)
+    correct_option: int | None = Field(default=None, ge=0, le=3)
 
 
 class QuestionCreate(BaseModel):
@@ -40,6 +42,8 @@ class QuestionCreate(BaseModel):
     topic: str
     marks: int = Field(..., ge=1, le=20)
     difficulty: str = Field(..., pattern="^(Easy|Medium|Hard)$")
+    options: list[str] | None = Field(default=None, max_length=4)
+    correct_option: int | None = Field(default=None, ge=0, le=3)
 
 
 class QuestionOut(BaseModel):
@@ -56,6 +60,8 @@ class QuestionOut(BaseModel):
     difficulty: str
     confidence: float
     status: str
+    options: list[str] | None = None
+    correct_option: int | None = None
 
     model_config = {"from_attributes": True}
 

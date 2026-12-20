@@ -14,9 +14,7 @@ import { AdminSchoolsPage } from './pages/admin/AdminSchoolsPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { HodDashboardPage } from './pages/hod/HodDashboardPage';
 import { HodDuplicatesPage } from './pages/hod/HodDuplicatesPage';
-import { HodPaperReviewPage } from './pages/hod/HodPaperReviewPage';
 import { HodReportsPage } from './pages/hod/HodReportsPage';
-import { HodSubmissionsPage } from './pages/hod/HodSubmissionsPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { StudentDashboardPage } from './pages/student/StudentDashboardPage';
 import { StudentExamsPage } from './pages/student/StudentExamsPage';
@@ -26,13 +24,14 @@ import { StudentQuestionBankPage } from './pages/student/StudentQuestionBankPage
 import { StudentResultsPage } from './pages/student/StudentResultsPage';
 import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage';
 import { TeacherEvaluationPage } from './pages/teacher/TeacherEvaluationPage';
-import { TeacherExamBuilderPage } from './pages/teacher/TeacherExamBuilderPage';
-import { TeacherExtractionPage } from './pages/teacher/TeacherExtractionPage';
 import { TeacherQuestionBankPage } from './pages/teacher/TeacherQuestionBankPage';
-import { TeacherUploadPage } from './pages/teacher/TeacherUploadPage';
 import { mockApi, type PersistedState } from './services/mockApi';
 import { backendApi, getAccessToken, renewSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
-import { loadStudentData, publishExam } from './services/liveExam';
+import { loadStudentData } from './services/liveExam';
+import { BuildExamPage } from './pages/workflow/BuildExamPage';
+import { HodQueuePage } from './pages/workflow/HodQueuePage';
+import { PaperReviewPage } from './pages/workflow/PaperReviewPage';
+import { UploadPaperPage } from './pages/workflow/UploadPaperPage';
 import type {
   BoardType,
   TopicGapRecord,
@@ -487,66 +486,12 @@ function AcademiaRoutes() {
 
         <Route
           path="/hod/submissions"
-          element={RequireRole({ allowedRoles: ['HOD'] }, withShell(
-            {
-              portal: 'HOD',
-              pageTitle: 'Pending Paper Submissions',
-              mobileSubtitle: 'Academia · HOD',
-              showSearch: false,
-              showNotifications: false,
-              mobileHeaderAction: {
-                label: 'Dashboard',
-                onClick: () => navigate('/hod'),
-                variant: 'secondary',
-              },
-            },
-            <HodSubmissionsPage submissions={appState.hodSubmissions} />
-          ))}
+          element={RequireRole({ allowedRoles: ['HOD'] }, isAuthenticated ? <HodQueuePage /> : <Navigate to="/login" replace />)}
         />
 
         <Route
           path="/hod/papers/:paperId/review"
-          element={
-            RequireRole({ allowedRoles: ['HOD'] }, (
-              !isAuthenticated ? (
-                <Navigate to="/login" replace />
-              ) : (
-                <HodPaperReviewPage
-                  submissions={appState.hodSubmissions}
-                  isDark={isDark}
-                  onToggleTheme={() => setIsDark((prev) => !prev)}
-                  onApprovePaper={async (submissionId) => {
-                    await mockApi.approveHodSubmission(submissionId);
-                    await refreshSnapshot();
-                    showToast('Paper approved and published to question bank');
-                  }}
-                  onRejectPaper={async (submissionId, feedback) => {
-                    const res = await mockApi.rejectHodSubmission(
-                      submissionId,
-                      feedback
-                    );
-                    if (res.ok) {
-                      await refreshSnapshot();
-                      showToast('Paper returned to teacher with feedback');
-                    }
-                    return { ok: res.ok, error: res.error };
-                  }}
-                  onFlagQuestion={async (submissionId, questionId, reason) => {
-                    const res = await mockApi.flagHodQuestion(
-                      submissionId,
-                      questionId,
-                      reason
-                    );
-                    if (res.ok) {
-                      await refreshSnapshot();
-                      showToast('Question flagged for teacher correction');
-                    }
-                    return { ok: res.ok, error: res.error };
-                  }}
-                />
-              )
-            ))
-          }
+          element={RequireRole({ allowedRoles: ['HOD'] }, isAuthenticated ? <PaperReviewPage mode="hod" /> : <Navigate to="/login" replace />)}
         />
 
         <Route
@@ -632,76 +577,12 @@ function AcademiaRoutes() {
 
         <Route
           path="/teacher/upload"
-          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
-            {
-              portal: 'Teacher',
-              pageTitle: 'Upload Paper',
-              mobileSubtitle: 'Academia · Teacher',
-              showSearch: false,
-              showNotifications: false,
-              desktopHeaderAction: {
-                label: 'Return to Dashboard',
-                onClick: () => navigate('/teacher'),
-              },
-              mobileHeaderAction: {
-                label: 'Dashboard',
-                onClick: () => navigate('/teacher'),
-                variant: 'secondary',
-              },
-            },
-            <TeacherUploadPage
-              onCreateUpload={async (input) => {
-                const res = await mockApi.createTeacherPaperUpload(input);
-                if (res.ok) {
-                  await refreshSnapshot();
-                  showToast('Paper queued & extracted for review');
-                }
-                return {
-                  ok: res.ok,
-                  paperId: res.paperId,
-                  error: res.error,
-                };
-              }}
-            />
-          ))}
+          element={RequireRole({ allowedRoles: ['Teacher'] }, isAuthenticated ? <UploadPaperPage /> : <Navigate to="/login" replace />)}
         />
 
         <Route
           path="/teacher/papers/:paperId/extract"
-          element={
-            RequireRole({ allowedRoles: ['Teacher'] }, (
-              !isAuthenticated ? (
-                <Navigate to="/login" replace />
-              ) : (
-                <TeacherExtractionPage
-                  papers={appState.teacherPapers}
-                  isDark={isDark}
-                  onToggleTheme={() => setIsDark((prev) => !prev)}
-                  onSaveQuestion={async (paperId, updated) => {
-                    await mockApi.saveExtractedQuestion(paperId, updated);
-                    await refreshSnapshot();
-                    showToast(`Saved ${updated.label} correction`);
-                  }}
-                  onAddMissingQuestion={async (paperId, input) => {
-                    const res = await mockApi.addMissingExtractedQuestion(
-                      paperId,
-                      input
-                    );
-                    if (res.ok) {
-                      await refreshSnapshot();
-                      showToast(`Added ${input.label} to extraction queue`);
-                    }
-                    return { ok: res.ok, error: res.error };
-                  }}
-                  onSubmitToHod={async (paperId) => {
-                    await mockApi.submitTeacherPaperToHod(paperId);
-                    await refreshSnapshot();
-                    showToast('Paper submitted to HOD for review');
-                  }}
-                />
-              )
-            ))
-          }
+          element={RequireRole({ allowedRoles: ['Teacher'] }, isAuthenticated ? <PaperReviewPage mode="teacher" /> : <Navigate to="/login" replace />)}
         />
 
         <Route
@@ -742,42 +623,7 @@ function AcademiaRoutes() {
 
         <Route
           path="/teacher/exams/new"
-          element={
-            RequireRole({ allowedRoles: ['Teacher'] }, (
-              !isAuthenticated ? (
-                <Navigate to="/login" replace />
-              ) : (
-                <TeacherExamBuilderPage
-                  bankQuestions={appState.bankQuestions}
-                  isDark={isDark}
-                  onToggleTheme={() => setIsDark((prev) => !prev)}
-                  onSaveOrPublishExam={async (input) => {
-                    if (input.publish) {
-                      try {
-                        await publishExam(input);
-                      } catch (err) {
-                        return { ok: false, examId: '', error: (err as Error).message };
-                      }
-                    }
-                    const res = await mockApi.saveOrPublishTeacherExam(input);
-                    if (res.ok) {
-                      await refreshSnapshot();
-                      showToast(
-                        input.publish
-                          ? 'Examination published to students'
-                          : 'Examination saved as draft'
-                      );
-                    }
-                    return {
-                      ok: res.ok,
-                      examId: res.examId,
-                      error: res.error,
-                    };
-                  }}
-                />
-              )
-            ))
-          }
+          element={RequireRole({ allowedRoles: ['Teacher'] }, isAuthenticated ? <BuildExamPage /> : <Navigate to="/login" replace />)}
         />
 
         <Route

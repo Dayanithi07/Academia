@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.repositories.exam_repo import ExamRepository
-from app.repositories.paper_repo import PaperRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas.exam import (
     AutosaveRequest,
@@ -85,9 +84,7 @@ async def review_attempt(
     if attempt.status == "In Progress":
         raise HTTPException(status_code=409, detail="Submit the examination first")
     exam = await ExamRepository(db).get_exam(attempt.exam_id)
-    questions = await PaperRepository(db).list_approved_questions(
-        class_level=exam.class_level, subject=exam.subject
-    )
+    questions = await ExamService(db).questions_for(exam)
     answers = attempt.answers or {}
     review = []
     for q in questions:

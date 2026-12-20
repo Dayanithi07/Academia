@@ -17,15 +17,20 @@ async def browse_approved_bank(
     subject: str | None = None,
     chapter: str | None = None,
     difficulty: str | None = None,
+    current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    return await PaperRepository(db).list_approved_questions(
+    questions = await PaperRepository(db).list_approved_questions(
         board=board,
         class_level=class_level,
         subject=subject,
         chapter=chapter,
         difficulty=difficulty,
     )
+    out = [QuestionOut.model_validate(q) for q in questions if str(q.school_id) == current_user.school_id]
+    if current_user.role == "Student":
+        out = [q.model_copy(update={"correct_option": None}) for q in out]
+    return out
 
 
 @router.post("/{question_id}/takedown-request")

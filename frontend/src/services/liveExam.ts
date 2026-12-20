@@ -1,4 +1,4 @@
-// Student exam and teacher publish flows, backed by the real API.
+// Student exam flow, backed by the real API.
 import { apiRequest } from './apiClient';
 import type { StudentAssignedExam, StudentAttemptRecord } from '../types/academia';
 
@@ -142,21 +142,5 @@ export function submit(examId: string, attemptId: string, answers: Record<string
   return apiRequest<{ id: string }>(`/student/exams/${examId}/submit`, {
     method: 'POST',
     body: JSON.stringify({ attempt_id: attemptId, idempotency_key: `submit-${attemptId}`, answers: mapValues(answers, toIndex) }),
-  });
-}
-
-export function publishExam(input: {
-  title: string; classLevel: 10 | 12; subject: string; totalMarks: number; durationMinutes: number;
-}) {
-  return apiRequest<{ id: string }>('/teacher/exams', {
-    method: 'POST',
-    body: JSON.stringify({
-      title: input.title,
-      class_level: input.classLevel,
-      subject: input.subject,
-      total_marks: input.totalMarks,
-      duration_minutes: input.durationMinutes,
-      publish: true,
-    }),
   });
 }

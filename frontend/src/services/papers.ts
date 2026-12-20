@@ -1,0 +1,35 @@
+// Upload -> review -> HOD approval -> exam building, backed by the real API.
+import { apiRequest } from './apiClient';
+
+export interface Paper {
+  id: string; title: string; board: 'CBSE' | 'ICSE'; class_level: 10 | 12; subject: string; chapter: string;
+  status: 'Draft' | 'Submitted' | 'Approved' | 'Rejected'; hod_feedback: string | null; created_at: string;
+}
+
+export interface Question {
+  id: string; paper_id: string; stem: string; class_level: 10 | 12; subject: string; chapter: string; topic: string;
+  marks: number; difficulty: 'Easy' | 'Medium' | 'Hard'; options: string[] | null; correct_option: number | null;
+}
+
+const post = <T,>(path: string, body?: unknown) =>
+  apiRequest<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const papersApi = {
+  list: () => apiRequest<Paper[]>('/teacher/papers'),
+  questions: (paperId: string) => apiRequest<Question[]>(`/teacher/papers/${paperId}/questions`),
+  upload: (form: FormData) => apiRequest<Paper>('/teacher/papers/upload', { method: 'POST', body: form }),
+  save: (q: Question) =>
+    apiRequest<Question>(`/teacher/questions/${q.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ stem: q.stem, chapter: q.chapter, marks: q.marks, difficulty: q.difficulty, options: q.options, correct_option: q.correct_option }),
+    }),
+  add: (paperId: string, q: Omit<Question, 'id' | 'paper_id'> & { board: string }) =>
+    post<Question>(`/teacher/papers/${paperId}/questions`, q),
+  submit: (paperId: string) => post<Paper>(`/teacher/papers/${paperId}/submit`),
+  approve: (paperId: string) => post<Paper>(`/hod/papers/${paperId}/approve`),
+  reject: (paperId: string, feedback: string) => post<Paper>(`/hod/papers/${paperId}/reject`, { feedback }),
+  bank: (classLevel: number, subject: string) =>
+    apiRequest<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`),
+  publish: (body: { title: string; class_level: number; subject: string; duration_minutes: number; total_marks: number; question_ids: string[] }) =>
+    post<{ id: string }>('/teacher/exams', { ...body, publish: true }),
+};
