@@ -34,6 +34,11 @@ Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_sch
 app.include_router(api_router, prefix="/api/v1")
 
 
+@app.get("/", tags=["Health"])
+async def root():
+    return {"status": "ok", "service": "academia-api"}
+
+
 @app.get("/health", tags=["Health"])
 async def health_check() -> dict[str, str]:
     """Liveness check for load balancers and container orchestrators."""
