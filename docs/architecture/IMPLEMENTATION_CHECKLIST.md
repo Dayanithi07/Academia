@@ -18,8 +18,8 @@
 - [x] Prepare `scripts/seed.py` (2 schools: `DPA` & `SXH` + 1 demo user per role `Admin`/`HOD`/`Teacher`/`Student` in each school, password `Academia#2026`)
 - [x] `docker compose up -d postgres redis rabbitmq` running cleanly
 - [x] `alembic upgrade head` (`0001`, `0002`, `0003` applied to live Aiven PostgreSQL with `pgvector` + `FORCE ROW LEVEL SECURITY`)
-- [x] `scripts/seed.py` executed (`SEED_OK: 2 schools + 8 demo users`)
-- [x] `backend/.venv` (`pytest` 3/3 passed) & `worker/.venv` (`asyncpg` installed, `start.sh` LF line endings)
+- [x] Seeded demo data cleared from Aiven PostgreSQL (`DB_CLEARED`) and `scripts/seed.py` removed
+- [x] `backend/.venv` (`pytest` 3/3 passed, `app/main.py` monorepo `sys.path` fixed for `uvicorn`) & `worker/.venv` (`asyncpg` installed, `start.sh` LF line endings)
 - [x] `frontend/` (`npm run lint` & `npm run build` passed)
 
 > **Next Orchestrator Onboarding Note:**
@@ -39,7 +39,7 @@
 - [x] Create `backend/app/models/question_bank.py` (`Paper`, `Question` w/ `Vector(384)`, `DuplicateFlag`)
 - [x] Create `backend/app/models/exam.py` (`Exam`, `ExamAttempt` w/ `idempotency_key`, append-only `AuditLog`)
 - [x] Create initial Alembic migration `0001_initial_schema_and_rls.py` (`vector` extension, indexes, RLS policies + `content_grants` read-only exception + append-only `audit_logs` trigger)
-- [ ] Verify `alembic upgrade head` against local Postgres (requires Docker Postgres running)
+- [x] Verify `alembic upgrade head` against Aiven PostgreSQL (`0001`–`0003` applied with `pgvector` + `FORCE ROW LEVEL SECURITY`)
 
 ---
 
@@ -55,49 +55,60 @@
 
 ---
 
-## Phase 3 — Paper Upload (R2), Teacher Corrections & HOD Workflow
-*(Delegate to `kilo/nvidia/nemotron-3.5-lightning:free`)*
-- [ ] Create `backend/app/services/storage_r2.py` (magic-byte check via `python-magic`, 25 MB limit, `boto3` R2 client)
-- [ ] Create `backend/app/services/celery_dispatch.py`
-- [ ] Create `backend/app/schemas/paper.py`, `repositories/paper_repo.py`, `services/paper_service.py`
-- [ ] Create `backend/app/api/v1/endpoints/teacher_papers.py` (upload, list, review/edit extracted questions, add missing, submit/resubmit)
-- [ ] Create `backend/app/api/v1/endpoints/hod.py` (submissions queue, approve/reject with feedback, duplicate review `Retained`/`Flagged`)
-- [ ] Create `backend/app/api/v1/endpoints/question_bank.py` (approved-only + active-grant bank browser + takedown requests)
+## Phase 3 — Paper Upload (R2), Teacher Corrections & HOD Workflow (`COMPLETED`)
+- [x] Create `backend/app/services/storage_r2.py` (magic-byte check via `python-magic`, 25 MB limit, `boto3` R2 client)
+- [x] Create `backend/app/services/celery_dispatch.py`
+- [x] Create `backend/app/schemas/paper.py`, `repositories/paper_repo.py`, `services/paper_service.py`
+- [x] Create `backend/app/api/v1/endpoints/teacher_papers.py` (upload, list, review/edit extracted questions, add missing, submit/resubmit)
+- [x] Create `backend/app/api/v1/endpoints/hod.py` (submissions queue, approve/reject with feedback, duplicate review `Retained`/`Flagged`)
+- [x] Create `backend/app/api/v1/endpoints/question_bank.py` (approved-only + active-grant bank browser + takedown requests)
 
 ---
 
-## Phase 4 — Board-Pattern Exam Engine, Timer, Autosave & Evaluation
-*(Delegate core timer/submit logic to `kilo/nvidia/nemotron-3.5-super-vl:free`; schemas/endpoints to `kilo/nvidia/nemotron-3.5-lightning:free`)*
-- [ ] Create `backend/app/services/exam_timer.py` (Redis server deadlines, autosave buffer, submission lock)
-- [ ] Create `backend/app/schemas/exam.py`, `repositories/exam_repo.py`, `services/exam_service.py`
-- [ ] Create `backend/app/api/v1/endpoints/teacher_exams.py` (auto-assemble by marks/chapter weightage, publish, grade subjective scripts, finalize results)
-- [ ] Create `backend/app/api/v1/endpoints/student_exams.py` (assigned exams, start [strip answer keys!], autosave, idempotent submit + objective auto-scoring, attempt results)
+## Phase 4 — Board-Pattern Exam Engine, Timer, Autosave & Evaluation (`COMPLETED`)
+- [x] Create `backend/app/services/exam_timer.py` (Valkey/Redis server deadlines, autosave buffer, submission lock)
+- [x] Create `backend/app/schemas/exam.py`, `repositories/exam_repo.py`, `services/exam_service.py`
+- [x] Create `backend/app/api/v1/endpoints/teacher_exams.py` (auto-assemble by marks/chapter weightage, publish, grade subjective scripts, finalize results)
+- [x] Create `backend/app/api/v1/endpoints/student_exams.py` (assigned exams, start [strip answer keys!], autosave, idempotent submit + objective auto-scoring, attempt results)
 
 ---
 
-## Phase 5 — AI/ML Engine, Worker Pipeline & Analytics
-*(Delegate `ai_engine/` & `worker/` to `kilo/nvidia/nemotron-3.5-lightning:free`; recommender/eval logic to `kilo/nvidia/nemotron-3.5-super-vl:free`)*
+## Phase 5 — AI/ML Engine, Worker Pipeline & Analytics (`COMPLETED`)
 - [x] `ai_engine/document_processing/extractor.py` (`import pymupdf` + OCR scan fallback)
 - [x] `ai_engine/question_extraction/splitter.py` (`Regex` splitter + `google-genai` fallback)
-- [ ] `ai_engine/classification/classifier.py` (Logistic Regression syllabus tagging + confidence)
-- [ ] `ai_engine/duplicate_detection/detector.py` (Sentence Transformers + `pgvector` cosine similarity flagging)
+- [x] `ai_engine/classification/classifier.py` (Logistic Regression syllabus tagging + confidence)
+- [x] `ai_engine/duplicate_detection/detector.py` (Sentence Transformers + `pgvector` cosine similarity flagging)
 - [x] `ai_engine/recommendations/recommender.py` (cold-start syllabus + warm-start weak-topic ranker with reasons)
-- [ ] Wire `worker/tasks/ingest_paper.py` to execute pipeline and persist questions + `DuplicateFlag` pairs
-- [ ] Create `backend/app/api/v1/endpoints/student_analytics.py` & `hod_reports.py`
+- [x] Wire `worker/tasks/ingest_paper.py` to execute pipeline and persist questions + `DuplicateFlag` pairs
+- [x] Create `backend/app/api/v1/endpoints/student_analytics.py` & `hod_reports.py`
 
 ---
 
-## Phase 6 — Frontend Hardening, API Integration & Acceptance Verification
-- [ ] Frontend Hardening (Antigravity / `kilo/nvidia/nemotron-3.5-lightning:free`):
-  - [ ] Add `<RequireRole>` guards in `frontend/src/App.tsx`
-  - [ ] Gate demo portal switcher in `frontend/src/components/layout/AppShell.tsx` and add Student search branch
-  - [ ] Fix `frontend/src/pages/student/StudentLiveExamPage.tsx` server deadline auto-submit & `notVisitedCount`
-  - [ ] Unify KPI card surfaces (Unslop cleanup) and replace `mockApi.ts` with FastAPI client + TanStack Query
-- [ ] Observability (`backend/app/main.py`): Prometheus `/metrics` + Sentry SDK
-- [ ] Security & Integration Tests (`backend/tests/`): RLS cross-school isolation, HOD approval workflow, timer/autosave/retry recovery
-- [ ] AI Evaluation (`ai_engine/evaluation/`): `≥ 20` labeled papers (`≥ 85%` separation, `≥ 80%` subject/chapter accuracy, duplicate precision/recall)
-- [ ] Load Testing (`scripts/k6_exam_submit.js` / Locust): **100 concurrent exam submissions** without failure
+## Phase 6 — Frontend Hardening, API Integration & Acceptance Verification (`IN PROGRESS`)
+- [x] Frontend Hardening:
+  - [x] Add `<RequireRole>` guards in `frontend/src/App.tsx`
+  - [x] Gate demo portal switcher in `frontend/src/components/layout/AppShell.tsx` and add Student search branch
+  - [x] Fix `frontend/src/pages/student/StudentLiveExamPage.tsx` server deadline auto-submit & `notVisitedCount`
+  - [ ] Replace remaining `mockApi.ts` methods with `apiClient.ts` + TanStack Query
+- [x] Observability (`backend/app/main.py`): Prometheus `/metrics` + Sentry SDK
+- [ ] Security & Integration Tests (`backend/tests/`): verify live Aiven `FORCE ROW LEVEL SECURITY` cross-school isolation, `content_grants`, HOD approval workflow, and timer/autosave/retry recovery
+- [ ] AI Evaluation (`ai_engine/evaluation/`): run `evaluate_pipeline.py` on `>= 20` labeled papers (`>= 85%` separation, `>= 80%` subject/chapter accuracy, duplicate precision/recall)
+- [ ] Load Testing (`scripts/k6_exam_submit.js`): **100 concurrent exam submissions** without failure
 - [x] Playwright E2E (`frontend/playwright.config.ts` & `frontend/tests/e2e/smoke.spec.ts`) passing (`1 passed`) + `.github/workflows/ci.yml` updated
-- [ ] Run `k6 run scripts/k6_exam_submit.js` (optional local/staging 100-VU load test)
-- [ ] Deploy Backend + Worker to Hugging Face Spaces (Docker SDK, 16 GB RAM, port `7860`)
-- [ ] Deploy Frontend to Cloudflare Pages (`VITE_API_BASE_URL` pointing to HF Space)
+- [ ] Deploy Backend + Worker to a $0 Python/Docker host (Render / Koyeb / Fly.io / Oracle Cloud Always Free — replacing Hugging Face Spaces)
+- [ ] Deploy Frontend to Cloudflare Pages (`VITE_API_BASE_URL` pointing to the deployed backend URL)
+
+---
+
+## Production DB & Deployment Pending Progress
+1. **Production DB (Aiven PostgreSQL + Aiven Valkey):**
+   - [x] `alembic upgrade head` (`0001`–`0003`) applied to Aiven PostgreSQL (`pgvector` + `FORCE ROW LEVEL SECURITY`).
+   - [x] Seeded demo data cleared (`DB_CLEARED`) and `scripts/seed.py` removed.
+   - [ ] Run live integration tests against Aiven PostgreSQL to verify `FORCE ROW LEVEL SECURITY` cross-school isolation and `content_grants` read-only access.
+   - [ ] Verify Aiven connection pool budget under load (`5+5` FastAPI + `2+2` Celery <= `20` Aiven free-tier connections).
+2. **Frontend → Backend Integration:**
+   - [ ] Replace remaining `mockApi.ts` calls in `frontend/src/` with `apiClient.ts` + TanStack Query.
+3. **Go-Live Deployment:**
+   - [ ] Select and deploy Backend + Worker container (`Dockerfile`, `start.sh`) to a $0 Python/Docker host (Convex is incompatible as it only runs JS/TS) with `DATABASE_URL`, `REDIS_URL`, `R2_*`, `GEMINI_API_KEY`, `JWT_SECRET_KEY` configured.
+   - [ ] Deploy `frontend/dist` to **Cloudflare Pages** with `VITE_API_BASE_URL` pointing to the backend URL, then update `CORS_ORIGINS` on the backend.
+   - [ ] Run `k6 run scripts/k6_exam_submit.js` (100-VU exam submit test) against staging/production.

@@ -17,9 +17,9 @@ RUN groupadd -g 1000 user && useradd -m -u 1000 -g 1000 user
 WORKDIR /app
 
 # Install Python dependencies system-wide (root)
-COPY --chown=user:user backend/requirements.txt worker/requirements.txt ./
-RUN pip install --no-cache-dir -r backend/requirements.txt -r worker/requirements.txt \
-    && pip install --no-cache-dir sentence-transformers
+COPY --chown=user:user backend/requirements.txt ./backend/requirements.txt
+COPY --chown=user:user worker/requirements.txt ./worker/requirements.txt
+RUN pip install --no-cache-dir -r backend/requirements.txt -r worker/requirements.txt
 
 # Pre-cache SentenceTransformer weights as the runtime user
 # (weights land in $HOME/.cache and ship inside the image)
