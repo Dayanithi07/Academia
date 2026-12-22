@@ -24,7 +24,6 @@ RUN pip install --no-cache-dir -r backend/requirements.txt -r worker/requirement
 # Pre-cache SentenceTransformer weights as the runtime user
 # (weights land in $HOME/.cache and ship inside the image)
 USER user
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
 # Copy repository
 COPY --chown=user:user . /app

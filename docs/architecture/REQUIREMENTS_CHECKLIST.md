@@ -43,4 +43,4 @@
 ### 2.3 Quality, AI Accuracy & Deployment
 - [x] **NFR-3.1:** Backend unit/API tests (`pytest backend/tests -v` 3/3), frontend `npm run lint` + `npm run build`, and Playwright E2E (`1 passed`) passing.
 - [ ] **NFR-3.2:** AI pipeline benchmarked on `>= 20` labeled papers (`>= 85%` separation, `>= 80%` subject/chapter accuracy).
-- [ ] **NFR-3.3:** Backend + Worker deployed to a cardless $0 host (e.g., Render / Koyeb 512 MB RAM for now, with future upscale to dedicated higher-RAM worker) and Frontend deployed to Cloudflare Pages.
+- [ ] **NFR-3.3:** Backend deployed to Render Free (512 MB RAM, `sentence-transformers` excluded for now); re-enable `sentence-transformers` (`all-MiniLM-L6-v2`) before hosting the dedicated AI/Celery worker on a higher-RAM server, and deploy Frontend to Cloudflare Pages.
