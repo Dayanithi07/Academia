@@ -194,6 +194,32 @@ export interface SystemHealthMetrics {
   concurrentTakersCap: number;
 }
 
+export interface AdminTelemetryResponse {
+  db_healthy: boolean;
+  redis_healthy: boolean;
+  api_latency_ms: number;
+  api_avg_response_ms: number;
+  postgres_rls_status: string;
+  error_rate_percent: number;
+  counts: {
+    schools: number;
+    users: number;
+    papers: number;
+    questions: number;
+    attempts: number;
+    active_concurrent_exams: number;
+    active_exam_takers: number;
+    concurrent_takers_cap: number;
+  };
+  recent_activities: Array<{
+    id: string;
+    description: string;
+    time_ago: string;
+    timestamp: string;
+    source: string;
+  }>;
+}
+
 export type HodSubmissionStatus =
   | 'Submitted'
   | 'Resubmitted'

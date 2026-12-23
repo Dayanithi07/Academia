@@ -92,3 +92,15 @@ File: `worker/tasks/ingest_paper.py`, plus backend dispatch and storage.
 - C5 and C3 are the tenant and ownership bugs. A green `pytest` that does not open two schools or two students does not close them.
 - C6 is independent of the service Dockerfiles in H15. Fix both.
 - After C1, the checklist item "replace `mockApi.ts` with the FastAPI client" is the remaining frontend wiring, not a substitute for fixing C2–C5 on the server.
+
+---
+
+## Admin Portal Audit (2026-12-23)
+
+Audited all 5 Admin Portal pages (`AdminDashboardPage.tsx`, `AdminSchoolsPage.tsx`, `AdminUsersPage.tsx`, `AdminContentPage.tsx`, `AdminMonitoringPage.tsx`). Remaining items that require new backend endpoints (cannot be fixed in frontend alone):
+
+| ID | Sev. | Where | What is still mock/prop-backed | Status / Done when |
+| :--- | :--- | :--- | :--- | :--- |
+| A1 | Medium | `AdminContentPage.tsx` (`All School Content Status` tab) | `contentItems` and `onUpdateContentStatus` previously used `mockApi` (`appState.contentItems`). | **Resolved (2026-12-23):** Backend exposes `GET /api/v1/admin/content` and `PATCH /api/v1/admin/content/{item_id}`; `AdminContentPage` queries and mutates them via TanStack Query (`useQuery` / `useMutation`). |
+| A2 | Low | `AdminDashboardPage.tsx`, `AdminMonitoringPage.tsx` | `systemHealth`, `activities`, and the `Open Sentry ↗` telemetry snapshot modal previously used prop/static metrics. | **Resolved (2026-12-23):** Backend exposes `GET /api/v1/admin/telemetry`; `AdminDashboardPage` and `AdminMonitoringPage` fetch live counts, health metrics, and `recent_activities` via TanStack Query. |
+| A3 | Low | `AdminUsersPage.tsx` | `lastLogin` column previously rendered `'—'` because `UserOut` lacked `last_login_at`. | **Resolved (2026-12-23):** Added `last_login_at` to `User` (migration `0008_add_user_last_login_at.py`) and `UserOut`; `AdminUsersPage` reads and formats `last_login_at` from `GET`/`POST`/`PATCH` `/api/v1/admin/users`. |

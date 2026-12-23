@@ -1,12 +1,13 @@
 """Exam, attempt, and audit log models."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Float,
     Integer,
@@ -111,7 +112,7 @@ class AuditLog(Base):
     timestamp: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    date: Mapped[date] = mapped_column(Date, nullable=False)
     actor: Mapped[str] = mapped_column(String(255), nullable=False)
     actor_role: Mapped[str] = mapped_column(String(32), nullable=False)
     school: Mapped[str] = mapped_column(String(255), nullable=False)

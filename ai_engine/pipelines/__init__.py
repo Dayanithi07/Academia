@@ -1,3 +1,9 @@
+"""Paper ingest workflow. Heavy ML stays optional."""
+
+from ai_engine.pipelines.paper_ingest import PaperIngestWorkflow
+
+__all__ = ["PaperIngestWorkflow"]
+
 # AI/ML Pipelines package:
 # - pdf_extractor.py (PyMuPDF + Tesseract/PaddleOCR)
 # - question_splitter.py (Regex + Gemini API fallback)

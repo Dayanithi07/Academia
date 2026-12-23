@@ -5,6 +5,7 @@ import type {
   SubjectiveScriptRecord,
   TeacherExamRecord,
 } from '../../types/academia';
+import { Spinner } from '../../components/common/Loader';
 
 interface TeacherEvaluationPageProps {
   exams: TeacherExamRecord[];
@@ -57,7 +58,7 @@ export const TeacherEvaluationPage: React.FC<TeacherEvaluationPageProps> = ({
 
   if (!exam || !activeScript) {
     return (
-      <div className="min-h-screen bg-light-surface dark:bg-dark-surface flex flex-col items-center justify-center gap-gutter-md p-gutter-lg">
+      <div className="w-full flex flex-col items-center justify-center gap-gutter-md p-gutter-lg">
         <p className="font-title text-title-lg">No evaluation scripts found.</p>
         <button
           type="button"
@@ -98,18 +99,10 @@ export const TeacherEvaluationPage: React.FC<TeacherEvaluationPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
+    <div className="w-full flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface rounded-md border border-light-outline dark:border-dark-outline overflow-hidden">
       {/* Desktop Sticky Top Header */}
       <header className="hidden lg:flex px-gutter-lg py-gutter-md border-b border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container items-center justify-between gap-gutter-md sticky top-0 z-20">
         <div className="flex items-center gap-gutter-md">
-          <button
-            type="button"
-            onClick={() => navigate('/teacher')}
-            className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Return to Dashboard</span>
-          </button>
           <div>
             <h1 className="font-headline text-headline-sm">{exam.title}</h1>
             <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -124,9 +117,10 @@ export const TeacherEvaluationPage: React.FC<TeacherEvaluationPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={handleFinalize}
-            className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
           >
-            Finalize &amp; Publish Results
+            {submitting && <Spinner size="xs" />}
+            <span>Finalize &amp; Publish Results</span>
           </button>
           <button
             type="button"
@@ -146,14 +140,6 @@ export const TeacherEvaluationPage: React.FC<TeacherEvaluationPageProps> = ({
       {/* Mobile Header */}
       <header className="lg:hidden px-gutter-md py-gutter-sm border-b border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-between gap-2 sticky top-0 z-20">
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate('/teacher')}
-            aria-label="Return to Dashboard"
-            className="w-8 h-8 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          </button>
           <div className="flex flex-col min-w-0">
             <span className="font-headline text-headline-sm leading-tight truncate">
               {exam.title}
@@ -181,9 +167,10 @@ export const TeacherEvaluationPage: React.FC<TeacherEvaluationPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={handleFinalize}
-            className="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60 cursor-pointer"
           >
-            Finalize
+            {submitting && <Spinner size="xs" />}
+            <span>Finalize</span>
           </button>
         </div>
       </header>
@@ -295,9 +282,10 @@ export const TeacherEvaluationPage: React.FC<TeacherEvaluationPageProps> = ({
               type="button"
               disabled={submitting}
               onClick={handleSaveMarks}
-              className="w-full py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md lg:text-label-lg hover:opacity-90 cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md lg:text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
             >
-              Save Marks
+              {submitting && <Spinner size="xs" />}
+              <span>Save Marks</span>
             </button>
             <button
               type="button"

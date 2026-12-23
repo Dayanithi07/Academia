@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { papersApi, type Question } from '../../services/papers';
 import { button, card, Field, input, Page } from './ui';
 
@@ -10,13 +12,21 @@ export const BuildExamPage: React.FC = () => {
   const [title, setTitle] = useState(`Class ${classLevel} ${subject} Test`);
   const [minutes, setMinutes] = useState(30);
   const [bank, setBank] = useState<Question[]>([]);
+  const [loadingBank, setLoadingBank] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    let stale = false;
     setPicked([]);
-    papersApi.bank(classLevel, subject).then(setBank).catch((e: Error) => setMessage(e.message));
+    setLoadingBank(true);
+    papersApi
+      .bank(classLevel, subject)
+      .then((qs) => { if (!stale) setBank(qs); })
+      .catch((e: Error) => { if (!stale) setMessage(e.message); })
+      .finally(() => { if (!stale) setLoadingBank(false); });
+    return () => { stale = true; };
   }, [classLevel, subject]);
 
   const marks = bank.filter((q) => picked.includes(q.id)).reduce((sum, q) => sum + q.marks, 0);
@@ -43,29 +53,50 @@ export const BuildExamPage: React.FC = () => {
           <Field label="Title"><input className={input} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
           <Field label="Duration (minutes, 10-300)"><input className={input} type="number" min={10} max={300} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} /></Field>
           <Field label="Class">
-            <select className={input} value={classLevel} onChange={(e) => setClassLevel(Number(e.target.value))}><option>10</option><option>12</option></select>
+            <CustomSelect
+              ariaLabel="Class"
+              value={String(classLevel)}
+              onChange={(val) => setClassLevel(Number(val))}
+              options={[
+                { value: '10', label: '10' },
+                { value: '12', label: '12' },
+              ]}
+            />
           </Field>
           <Field label="Subject">
-            <select className={input} value={subject} onChange={(e) => setSubject(e.target.value)}>
-              <option>Physics</option><option>Mathematics</option><option>Chemistry</option><option>Science</option>
-            </select>
+            <CustomSelect
+              ariaLabel="Subject"
+              value={subject}
+              onChange={setSubject}
+              options={[
+                { value: 'Physics', label: 'Physics' },
+                { value: 'Mathematics', label: 'Mathematics' },
+                { value: 'Chemistry', label: 'Chemistry' },
+                { value: 'Science', label: 'Science' },
+              ]}
+            />
           </Field>
         </div>
       </div>
 
       <div className={card}>
         <h2 className="font-headline text-headline-sm">Approved questions ({bank.length})</h2>
-        {bank.map((q) => (
-          <label key={q.id} className="flex items-start gap-gutter-sm py-1 cursor-pointer">
-            <input type="checkbox" checked={picked.includes(q.id)} onChange={() => toggle(q.id)} />
-            <span className="flex-1">{q.stem}</span>
-            <span className="font-label text-label-md">{q.marks}M · {q.chapter}</span>
-          </label>
-        ))}
+        {loadingBank ? (
+          <SkeletonList items={4} variant="question" />
+        ) : (
+          bank.map((q) => (
+            <label key={q.id} className="flex items-start gap-gutter-sm py-1 cursor-pointer">
+              <input type="checkbox" checked={picked.includes(q.id)} onChange={() => toggle(q.id)} />
+              <span className="flex-1">{q.stem}</span>
+              <span className="font-label text-label-md">{q.marks}M · {q.chapter}</span>
+            </label>
+          ))
+        )}
       </div>
 
-      <button type="button" className={`${button} self-start`} disabled={busy || picked.length === 0 || title.trim().length < 3} onClick={publish}>
-        Publish {picked.length} questions ({marks} marks)
+      <button type="button" className={`${button} self-start inline-flex items-center gap-gutter-xs`} disabled={busy || picked.length === 0 || title.trim().length < 3} onClick={publish}>
+        {busy && <Spinner size="xs" />}
+        <span>{busy ? 'Publishing...' : `Publish ${picked.length} questions (${marks} marks)`}</span>
       </button>
       {message && <p role="status">{message}</p>}
     </Page>

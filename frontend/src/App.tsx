@@ -8,8 +8,6 @@ import {
 } from 'react-router-dom';
 import type { PortalType } from './components/layout/AppShell';
 import { LoginPage } from './pages/auth/LoginPage';
-import type { PersistedState } from './services/mockApi';
-const getMockApi = async () => (await import('./services/mockApi')).mockApi;
 import { backendApi, getAccessToken, renewSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
 import { loadStudentData } from './services/liveExam';
 import type {
@@ -19,6 +17,84 @@ import type {
   WorkflowStatus,
 } from './types/academia';
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PersistedState = Record<string, any>;
+
+const EMPTY_STATE: PersistedState = {
+  schools: [],
+  users: [],
+  grants: [],
+  takedowns: [],
+  auditLogs: [],
+  submissions: [],
+  hodSubmissions: [],
+  duplicatePairs: [],
+  questionBank: [],
+  bankQuestions: [],
+  teacherPapers: [],
+  teacherExams: [],
+  exams: [],
+  subjectiveSubmissions: [],
+  subjectiveScripts: [],
+  studentExams: [],
+  studentAttempts: [],
+  studentAiRecommendations: [],
+  studentWeakTopics: [],
+  studentOverallAccuracy: 0,
+  studentTotalAttempts: 0,
+  studentMastery: [],
+  notifications: [],
+  topicGaps: [],
+  contentItems: [],
+  activities: [],
+  subjectPerformance: [],
+  syllabusReadinessPercent: 0,
+  systemHealth: {
+    activeExamsCount: 0,
+    activeConcurrentTakers: 0,
+    concurrentCapacity: 100,
+    workersOnline: 0,
+    workersTotal: 1,
+    rlsStatus: 'Enforced',
+    apiLatencyMs: 0,
+    dbPoolUsage: '2 / 14',
+    workerQueueDepth: 0,
+    redisStatus: 'Connected',
+    activeConcurrentExams: 0,
+    activeExamTakers: 0,
+    concurrentTakersCap: 100,
+    celeryWorkersOnline: 0,
+    celeryWorkersTotal: 1,
+    postgresRlsStatus: 'Active',
+    celeryQueueJobs: 0,
+    dbConnectionsActive: 2,
+    dbConnectionsPool: 14,
+    apiAvgResponseMs: 0,
+    uptimePercent: 100,
+    errorRatePercent: 0,
+  },
+};
+
+// Temporary stub while remaining Admin/HOD/Teacher pages migrate to per-page useQuery
+const getMockApi = async () => ({
+  markAllNotificationsRead: async () => [],
+  exportAcademicReportCsv: (..._args: unknown[]) => {},
+  saveSchool: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
+  toggleSchoolStatus: async (..._args: unknown[]) => {},
+  saveUser: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
+  toggleUserStatus: async (..._args: unknown[]) => {},
+  bulkImportUsers: async (..._args: unknown[]) => ({ ok: true, importedCount: 0, error: undefined as string | undefined }),
+  resolveTakedown: async (..._args: unknown[]) => {},
+  createGrant: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
+  revokeGrant: async (..._args: unknown[]) => {},
+  updateContentStatus: async (..._args: unknown[]) => {},
+  resolveDuplicatePair: async (..._args: unknown[]) => {},
+  requestBankQuestionTakedown: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
+  saveSubjectiveGrade: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
+  finalizeExamResults: async (..._args: unknown[]) => {},
+});
+
+const CreateAccountPage = lazy(() => import('./pages/CreateAccountPage').then((m) => ({ default: m.CreateAccountPage })));
 const AppShell = lazy(() => import('./components/layout/AppShell').then((m) => ({ default: m.AppShell })));
 const AdminContentPage = lazy(() => import('./pages/admin/AdminContentPage').then((m) => ({ default: m.AdminContentPage })));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
@@ -93,12 +169,8 @@ function AcademiaRoutes() {
   }, [isDark]);
 
   const refreshSnapshot = async () => {
-    const mockApi = await getMockApi();
-    const res = await (await getMockApi()).getSnapshot();
-    let state = res.state;
+    let state: PersistedState = { ...EMPTY_STATE };
     if (getAccessToken() && localStorage.getItem(ROLE_STORAGE_KEY) === 'Student') {
-      // Never show mock exams to a signed-in student, even if the server call fails.
-      state = { ...state, studentExams: [], studentAttempts: [] };
       try {
         state = { ...state, ...(await loadStudentData()) };
       } catch (err) {
@@ -106,15 +178,15 @@ function AcademiaRoutes() {
       }
     }
     setAppState(state);
-    setTotalUsersCount(res.totalUsersCount);
-    setPendingTakedownsCount(res.pendingTakedownsCount);
-    setPendingSubmissionsCount(res.pendingSubmissionsCount);
-    setPendingDuplicatesCount(res.pendingDuplicatesCount);
-    setUploadedPapersCount(res.uploadedPapersCount);
-    setRejectedPapersCount(res.rejectedPapersCount);
-    setPublishedExamsCount(res.publishedExamsCount);
-    setPendingScriptsCount(res.pendingScriptsCount);
-    setActiveStudentExamsCount(res.activeStudentExamsCount);
+    setTotalUsersCount(state.users.length);
+    setPendingTakedownsCount(state.takedowns.filter((t: { status: string }) => t.status === 'Pending').length);
+    setPendingSubmissionsCount(state.submissions.filter((s: { status: string }) => s.status === 'Pending').length);
+    setPendingDuplicatesCount(state.duplicatePairs.length);
+    setUploadedPapersCount(state.submissions.length);
+    setRejectedPapersCount(state.submissions.filter((s: { status: string }) => s.status === 'Rejected').length);
+    setPublishedExamsCount(state.exams.length);
+    setPendingScriptsCount(state.subjectiveSubmissions.length);
+    setActiveStudentExamsCount(state.studentExams.length);
   };
 
   useEffect(() => {
@@ -182,7 +254,8 @@ function AcademiaRoutes() {
     return (
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading...</div>}>
         <Routes>
-          <Route path="/login" element={<LoginPage onLoginSuccess={handleLoginSuccess} />} />
+          <Route path="/login" element={<LoginPage onLoginSuccess={handleLoginSuccess} onCreateAccount={() => navigate('/register')} />} />
+          <Route path="/register" element={<CreateAccountPage isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </Suspense>
@@ -506,12 +579,30 @@ function AcademiaRoutes() {
 
         <Route
           path="/hod/submissions"
-          element={RequireRole({ allowedRoles: ['HOD'] }, isAuthenticated ? <HodQueuePage /> : <Navigate to="/login" replace />)}
+          element={RequireRole({ allowedRoles: ['HOD'] }, withShell(
+            {
+              portal: 'HOD',
+              pageTitle: 'Paper Approval Queue',
+              mobileSubtitle: 'Academia · HOD',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <HodQueuePage />
+          ))}
         />
 
         <Route
           path="/hod/papers/:paperId/review"
-          element={RequireRole({ allowedRoles: ['HOD'] }, isAuthenticated ? <PaperReviewPage mode="hod" /> : <Navigate to="/login" replace />)}
+          element={RequireRole({ allowedRoles: ['HOD'] }, withShell(
+            {
+              portal: 'HOD',
+              pageTitle: 'Paper Review',
+              mobileSubtitle: 'Academia · HOD',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <PaperReviewPage mode="hod" />
+          ))}
         />
 
         <Route
@@ -523,11 +614,6 @@ function AcademiaRoutes() {
               mobileSubtitle: `${pendingDuplicatesCount} Flagged Pairs · Academia`,
               showSearch: false,
               showNotifications: false,
-              mobileHeaderAction: {
-                label: 'Dashboard',
-                onClick: () => navigate('/hod'),
-                variant: 'secondary',
-              },
             },
             <HodDuplicatesPage
               pairs={appState.duplicatePairs}
@@ -597,12 +683,30 @@ function AcademiaRoutes() {
 
         <Route
           path="/teacher/upload"
-          element={RequireRole({ allowedRoles: ['Teacher'] }, isAuthenticated ? <UploadPaperPage /> : <Navigate to="/login" replace />)}
+          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Upload Paper',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <UploadPaperPage />
+          ))}
         />
 
         <Route
           path="/teacher/papers/:paperId/extract"
-          element={RequireRole({ allowedRoles: ['Teacher'] }, isAuthenticated ? <PaperReviewPage mode="teacher" /> : <Navigate to="/login" replace />)}
+          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Paper Extraction Review',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <PaperReviewPage mode="teacher" />
+          ))}
         />
 
         <Route
@@ -614,15 +718,6 @@ function AcademiaRoutes() {
               mobileSubtitle: 'Academia · Teacher',
               showSearch: false,
               showNotifications: false,
-              desktopHeaderAction: {
-                label: 'Return to Dashboard',
-                onClick: () => navigate('/teacher'),
-              },
-              mobileHeaderAction: {
-                label: 'Dashboard',
-                onClick: () => navigate('/teacher'),
-                variant: 'secondary',
-              },
             },
             <TeacherQuestionBankPage
               questions={appState.bankQuestions}
@@ -643,38 +738,48 @@ function AcademiaRoutes() {
 
         <Route
           path="/teacher/exams/new"
-          element={RequireRole({ allowedRoles: ['Teacher'] }, isAuthenticated ? <BuildExamPage /> : <Navigate to="/login" replace />)}
+          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Create Examination',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <BuildExamPage />
+          ))}
         />
 
         <Route
           path="/teacher/exams/:examId/evaluate"
-          element={
-            RequireRole({ allowedRoles: ['Teacher'] }, (
-              !isAuthenticated ? (
-                <Navigate to="/login" replace />
-              ) : (
-                <TeacherEvaluationPage
-                  exams={appState.teacherExams}
-                  scripts={appState.subjectiveScripts}
-                  isDark={isDark}
-                  onToggleTheme={() => setIsDark((prev) => !prev)}
-                  onSaveGrade={async (input) => {
-                    const res = await (await getMockApi()).saveSubjectiveGrade(input);
-                    if (res.ok) {
-                      await refreshSnapshot();
-                      showToast('Script grade saved');
-                    }
-                    return { ok: res.ok, error: res.error };
-                  }}
-                  onFinalizeResults={async (examId) => {
-                    await (await getMockApi()).finalizeExamResults(examId);
-                    await refreshSnapshot();
-                    showToast('Results finalized and published');
-                  }}
-                />
-              )
-            ))
-          }
+          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Evaluate Scripts',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <TeacherEvaluationPage
+              exams={appState.teacherExams}
+              scripts={appState.subjectiveScripts}
+              isDark={isDark}
+              onToggleTheme={() => setIsDark((prev) => !prev)}
+              onSaveGrade={async (input) => {
+                const res = await (await getMockApi()).saveSubjectiveGrade(input);
+                if (res.ok) {
+                  await refreshSnapshot();
+                  showToast('Script grade saved');
+                }
+                return { ok: res.ok, error: res.error };
+              }}
+              onFinalizeResults={async (examId) => {
+                await (await getMockApi()).finalizeExamResults(examId);
+                await refreshSnapshot();
+                showToast('Results finalized and published');
+              }}
+            />
+          ))}
         />
 
         {/* Student Portal Routes */}

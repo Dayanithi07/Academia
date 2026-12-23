@@ -1,145 +1,170 @@
-"""CBSE question separation using Regex with google-genai LLM fallback and confidence score."""
+"""CBSE question separation using regex, with a lazy Gemini fallback."""
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
-
+import json
 import re
+from typing import List, Optional
 
-import google.genai as genai
+from ai_engine.llm.gemini_client import GEMINI_MODEL, generate_text
+
+_QUESTION_START = re.compile(
+    r"^(?:Q(?:uestion)?\s*)?(\d+)\s*[\.\)\]]\s*(.*)$",
+    re.IGNORECASE,
+)
+_MARKS = re.compile(
+    r"(?:\[|\()\s*(\d{1,2})\s*(?:marks?)?\s*(?:\]|\))|\b(\d{1,2})\s*marks?\b",
+    re.IGNORECASE,
+)
+_SOURCE = re.compile(
+    r"(?:CH|Chapter)\s+\d+[A-Za-z]?|Unit\s+\d+|Year\s+\d{4}",
+    re.IGNORECASE,
+)
 
 
 class QuestionSplitter:
-    """Split and parse structured CBSE exam questions from text.
+    """Split structured CBSE questions from extracted page text.
 
-    Supports separation of:
-    - question number
-    - question text
-    - marks allocation
-    - source reference (chapter, topic, year)
-
-    Uses regex-based initial parsing, with a google-genai LLM fallback
-    for ambiguous or malformed questions. Each parsed element includes
-    a confidence score (0.0 - 1.0).
+    Each parsed element includes number, text, marks, source_ref, and a
+    confidence score from 0.0 to 1.0. Gemini is called only when regex
+    confidence is below 0.7 and an API key is configured.
     """
 
-    def __init__(self, use_llm_fallback: bool = True, model_name: str = "gemini-1.5-flash") -> None:
+    def __init__(
+        self,
+        use_llm_fallback: bool = True,
+        model_name: str = GEMINI_MODEL,
+    ) -> None:
         self.use_llm_fallback = use_llm_fallback
         self.model_name = model_name
-        self._client: Optional[genai.Client] = None
+        self._client: Optional[object] = None
 
     @property
-    def client(self) -> genai.Client:
+    def client(self) -> object:
         if self._client is None:
+            from google import genai
+
             self._client = genai.Client()
         return self._client
 
     def parse_question(self, raw_line: str) -> dict:
-        """Parse a single CBSE question line into structured components.
-
-        Args:
-            raw_line: A raw question line from extracted PDF text.
-
-        Returns:
-            Dict with keys: number, text, marks, source_ref, confidence.
-            All string fields may be empty if not detected.
-            confidence is float in [0.0, 1.0].
-        """
+        """Parse one question block into number, text, marks, source_ref, confidence."""
         base = self._regex_parse(raw_line)
         if base["confidence"] < 0.7 and self.use_llm_fallback:
             base = self._llm_fallback(raw_line, base)
         return base
 
     def _regex_parse(self, line: str) -> dict:
-        """Initial regex-based parsing of a CBSE question line."""
-        number: str = ""
-        text: str = ""
-        marks: str = ""
-        source_ref: str = ""
-        confidence: float = 0.0
+        """Parse a CBSE question without treating every digit as a mark."""
+        raw = " ".join(line.split())
+        number = ""
+        marks = ""
+        source_ref = ""
+        text = raw
+        if not raw:
+            return _result(number, text, marks, source_ref, 0.0)
 
-        line = line.strip()
-        if not line:
-            return {"number": number, "text": text, "marks": marks,
-                    "source_ref": source_ref, "confidence": confidence}
+        start = _QUESTION_START.match(raw)
+        if start:
+            number = start.group(1)
+            text = start.group(2).strip()
 
-        # Extract question number (e.g., "1.", "2)", "1a", "1(i)")
-        num_pattern = r"^(\s*\d+[\.)\s][\s]*)?"
-        match = re.match(num_pattern, line)
-        if match:
-            num_str = match.group(1) or ""
-            number = re.sub(r"[\.\s]\s*", "", num_str)
-            line = line[match.end():]
-
-        # Extract marks (e.g., "5", "10", "5/10")
-        marks_pattern = r"(\d{1,3})(\/|\%| out of)?\s*(\d+)?"
-        marks_match = re.search(marks_pattern, line)
+        marks_match = _MARKS.search(text)
         if marks_match:
-            marks = marks_match.group(1) or ""
-            line = line[:marks_match.start()] + line[marks_match.end():]
+            marks = marks_match.group(1) or marks_match.group(2) or ""
+            text = (text[: marks_match.start()] + text[marks_match.end() :]).strip(" -;,")
 
-        # Extract source reference (chapter/topic markers)
-        src_pattern = r"(CH|ch|Chapter)\s+\d+[A-Za-z]?|Unit\s+\d|Year\s+\d{4}"
-        src_match = re.search(src_pattern, line, re.IGNORECASE)
-        if src_match:
-            source_ref = src_match.group(0)
-            line = line[:src_match.start()] + line[src_match.end():]
+        source_match = _SOURCE.search(text)
+        if source_match:
+            source_ref = source_match.group(0)
+            text = (text[: source_match.start()] + text[source_match.end() :]).strip(" -;,")
 
-        # Remaining line is the question text
-        text = line.strip()
-
-        # Compute confidence based on how many components were found
-        found = sum(1 for x in [number, text, marks, source_ref] if x.strip())
-        confidence = min(0.8 + (found * 0.05), 1.0) if found > 0 else 0.3
-
-        return {"number": number, "text": text, "marks": marks,
-                "source_ref": source_ref, "confidence": confidence}
+        if number and text and marks:
+            confidence = 0.92
+        elif number and text:
+            confidence = 0.74
+        elif text:
+            confidence = 0.45
+        else:
+            confidence = 0.2
+        return _result(number, text, marks, source_ref, confidence)
 
     def _llm_fallback(self, raw_line: str, regex_result: dict) -> dict:
-        """Use google-genai LLM to improve parsing of ambiguous questions."""
-        try:
-            prompt = (
-                f"Parse this CBSE exam question line into JSON with fields: "
-                f"number (str), text (str), marks (int or null), source_ref (str or null). "
-                f"Give a confidence score 0.0-1.0. Question: '{raw_line}'\n"
-                f"Regex result: {regex_result}"
-            )
-            response = self.client.models.generate_content(
-                model=self.model_name,
-                contents=prompt,
-            )
-            # Parse the response - assume JSON-like output
-            import json
-            parsed = json.loads(response.text)
-            return {
-                "number": parsed.get("number", regex_result["number"]),
-                "text": parsed.get("text", regex_result["text"]),
-                "marks": parsed.get("marks", regex_result["marks"]),
-                "source_ref": parsed.get("source_ref", regex_result["source_ref"]),
-                "confidence": max(regex_result["confidence"],
-                                  parsed.get("confidence", regex_result["confidence"])),
-            }
-        except Exception:
+        """Ask Gemini to repair a low-confidence parse. Regex wins if the call fails."""
+        prompt = (
+            "Parse this CBSE exam question into a JSON object with keys "
+            "number (string), text (string), marks (string or empty), "
+            "source_ref (string or empty), confidence (number from 0 to 1). "
+            f"Question: {raw_line}"
+        )
+        raw = generate_text(prompt, model=self.model_name)
+        if not raw:
             return regex_result
+        try:
+            parsed = json.loads(_json_object(raw))
+        except (json.JSONDecodeError, TypeError):
+            return regex_result
+        confidence = parsed.get("confidence", regex_result["confidence"])
+        try:
+            confidence = float(confidence)
+        except (TypeError, ValueError):
+            confidence = regex_result["confidence"]
+        confidence = min(max(confidence, 0.0), 1.0)
+        return _result(
+            str(parsed.get("number") or regex_result["number"]),
+            str(parsed.get("text") or regex_result["text"]),
+            str(parsed.get("marks") or regex_result["marks"]),
+            str(parsed.get("source_ref") or regex_result["source_ref"]),
+            max(regex_result["confidence"], confidence),
+        )
 
     def split_questions(self, text_pages: List[str]) -> List[dict]:
-        """Split multiple question lines from extracted PDF text pages.
+        """Group numbered question blocks from extracted PDF pages."""
+        blocks: list[str] = []
+        buffer: list[str] = []
 
-        Args:
-            text_pages: List of page text strings from extract_text().
+        def flush() -> None:
+            if buffer:
+                blocks.append(" ".join(buffer))
+                buffer.clear()
 
-        Returns:
-            List of parsed question dicts, each with number, text, marks,
-            source_ref, and confidence.
-        """
-        questions: List[dict] = []
         for page_text in text_pages:
-            lines = page_text.split("\n")
-            for line in lines:
-                line = line.strip()
-                if not line:
+            for line in page_text.splitlines():
+                stripped = line.strip()
+                if not stripped:
                     continue
-                q = self.parse_question(line)
-                if q["text"]:
-                    questions.append(q)
+                if _QUESTION_START.match(stripped) and buffer:
+                    flush()
+                buffer.append(stripped)
+        flush()
+
+        questions: List[dict] = []
+        for block in blocks:
+            if not (
+                _QUESTION_START.match(block)
+                or _MARKS.search(block)
+                or "?" in block
+            ):
+                continue
+            parsed = self.parse_question(block)
+            if parsed["text"]:
+                questions.append(parsed)
         return questions
+
+
+def _result(number: str, text: str, marks: str, source_ref: str, confidence: float) -> dict:
+    return {
+        "number": number,
+        "text": text.strip(),
+        "marks": str(marks).strip(),
+        "source_ref": source_ref.strip(),
+        "confidence": confidence,
+    }
+
+
+def _json_object(raw: str) -> str:
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start >= 0 and end > start:
+        return raw[start : end + 1]
+    return raw

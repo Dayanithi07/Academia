@@ -17,6 +17,7 @@ from app.schemas.admin import (
     SchoolUpdate,
     UserCreate,
     UserUpdate,
+    normalize_role,
 )
 
 MAX_SCHOOLS_CAP = 5
@@ -35,11 +36,18 @@ class AdminService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Maximum of {MAX_SCHOOLS_CAP} schools reached",
             )
+        code = data.code.strip()
+        if await self.schools.get_by_code(code):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"School with code '{code}' already exists",
+            )
         school = School(
-            name=data.name,
-            code=data.code,
+            name=data.name.strip(),
+            code=code,
             board=data.board,
             classes=data.classes,
+            status=data.status,
         )
         return await self.schools.create(school)
 
@@ -47,8 +55,18 @@ class AdminService:
         school = await self.schools.get_by_id(school_id)
         if not school:
             raise HTTPException(status_code=404, detail="School not found")
+        if data.code is not None:
+            new_code = data.code.strip()
+            if new_code.lower() != school.code.lower():
+                existing = await self.schools.get_by_code(new_code)
+                if existing and existing.id != school.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"School with code '{new_code}' already exists",
+                    )
+            school.code = new_code
         if data.name is not None:
-            school.name = data.name
+            school.name = data.name.strip()
         if data.board is not None:
             school.board = data.board
         if data.classes is not None:
@@ -63,12 +81,18 @@ class AdminService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Maximum of {MAX_USERS_CAP} users reached",
             )
+        email = data.email.lower()
+        if await self.users.get_by_email(email):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A user with this email already exists",
+            )
         school = await self.schools.get_by_id(data.school_id)
         if not school:
             raise HTTPException(status_code=404, detail="Assigned school not found")
         user = User(
-            name=data.name,
-            email=data.email,
+            name=data.name.strip(),
+            email=email,
             school_id=data.school_id,
             school_name=school.name,
             role=data.role,
@@ -81,7 +105,23 @@ class AdminService:
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
         if data.name is not None:
-            user.name = data.name
+            user.name = data.name.strip()
+        if data.email is not None:
+            new_email = data.email.lower()
+            if new_email != user.email.lower():
+                existing = await self.users.get_by_email(new_email)
+                if existing and existing.id != user.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="A user with this email already exists",
+                    )
+            user.email = new_email
+        if data.school_id is not None:
+            school = await self.schools.get_by_id(data.school_id)
+            if not school:
+                raise HTTPException(status_code=404, detail="Assigned school not found")
+            user.school_id = data.school_id
+            user.school_name = school.name
         if data.role is not None:
             user.role = data.role
         if data.status is not None:
@@ -89,22 +129,44 @@ class AdminService:
         return await self.users.save(user)
 
     async def bulk_import_users(self, csv_text: str) -> int:
+        if not csv_text.strip():
+            return 0
         reader = csv.DictReader(io.StringIO(csv_text.strip()))
         imported = 0
-        for row in reader:
+        for raw_row in reader:
             if await self.users.count() >= MAX_USERS_CAP:
                 break
-            school_id = UUID(row["school_id"])
-            school = await self.schools.get_by_id(school_id)
+            row = {k.strip().lower(): (v or "").strip() for k, v in raw_row.items() if k}
+            name = row.get("name", "")
+            email = row.get("email", "").lower()
+            if not name or not email:
+                continue
+            if await self.users.get_by_email(email):
+                continue
+
+            school = None
+            if row.get("school_id"):
+                try:
+                    school = await self.schools.get_by_id(UUID(row["school_id"]))
+                except ValueError:
+                    school = None
+            elif row.get("school"):
+                school = await self.schools.get_by_name(row["school"])
+
             if not school:
                 continue
+
+            role = normalize_role(row.get("role") or "Student")
+            if role not in ("Admin", "HOD", "Teacher", "Student"):
+                role = "Student"
+
             user = User(
-                name=row["name"].strip(),
-                email=row["email"].strip(),
-                school_id=school_id,
+                name=name,
+                email=email,
+                school_id=school.id,
                 school_name=school.name,
-                role=row.get("role", "Student").strip(),
-                password_hash=hash_password(row.get("password", "Academia#2026")),
+                role=role,
+                password_hash=hash_password(row.get("password") or "Academia#2026"),
             )
             await self.users.create(user)
             imported += 1

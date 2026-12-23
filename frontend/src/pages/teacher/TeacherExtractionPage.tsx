@@ -4,6 +4,8 @@ import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import type { TeacherExtractedItem, TeacherPaperRecord } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { Spinner } from '../../components/common/Loader';
 
 interface TeacherExtractionPageProps {
   papers: TeacherPaperRecord[];
@@ -141,6 +143,7 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     const res = await onAddMissingQuestion(paper.id, {
       label: newLabel,
       marks: newMarks,
@@ -151,6 +154,7 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
       topic: newTopic,
       difficulty: newDifficulty,
     });
+    setSubmitting(false);
     if (!res.ok) {
       setAddError(res.error ?? 'Enter question text.');
       return;
@@ -212,17 +216,19 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={handleSaveCurrent}
-            className="px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg whitespace-nowrap disabled:opacity-60 cursor-pointer"
           >
-            Save Correction
+            {submitting && <Spinner size="xs" />}
+            <span>Save Correction</span>
           </button>
           <button
             type="button"
             disabled={submitting}
             onClick={handleSubmitHod}
-            className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg whitespace-nowrap hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg whitespace-nowrap hover:opacity-90 disabled:opacity-60 cursor-pointer"
           >
-            Submit to HOD
+            {submitting && <Spinner size="xs" />}
+            <span>Submit to HOD</span>
           </button>
           <button
             type="button"
@@ -272,9 +278,10 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
               type="button"
               disabled={submitting}
               onClick={handleSubmitHod}
-              className="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
-              Submit to HOD
+              {submitting && <Spinner size="xs" />}
+              <span>Submit to HOD</span>
             </button>
           </div>
         </div>
@@ -383,95 +390,83 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
                   />
 
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-xs lg:gap-gutter-sm">
-                    <label className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-1">
                       <span className="hidden lg:inline font-label text-label-md">
                         Subject ({draftItem.subjectConfidence}%)
                       </span>
-                      <select
-                        aria-label="Subject"
+                      <CustomSelect
+                        ariaLabel="Subject"
                         value={draftItem.subject}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           setDraftItem({
                             ...draftItem,
-                            subject: e.target.value,
+                            subject: v,
                           })
                         }
-                        className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1 lg:py-1.5 font-body text-body-sm"
-                      >
-                        {subjectList.map((s) => (
-                          <option key={s} value={s}>
-                            {s} ({draftItem.subjectConfidence}%)
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        options={subjectList.map((s) => ({
+                          value: s,
+                          label: `${s} (${draftItem.subjectConfidence}%)`,
+                        }))}
+                      />
+                    </div>
 
-                    <label className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-1">
                       <span className="hidden lg:inline font-label text-label-md">
                         Chapter ({draftItem.chapterConfidence}%)
                       </span>
-                      <select
-                        aria-label="Chapter"
+                      <CustomSelect
+                        ariaLabel="Chapter"
                         value={draftItem.chapter}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           setDraftItem({
                             ...draftItem,
-                            chapter: e.target.value,
+                            chapter: v,
                           })
                         }
-                        className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1 lg:py-1.5 font-body text-body-sm"
-                      >
-                        {chapterList.map((c) => (
-                          <option key={c} value={c}>
-                            {c} ({draftItem.chapterConfidence}%)
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        options={chapterList.map((c) => ({
+                          value: c,
+                          label: `${c} (${draftItem.chapterConfidence}%)`,
+                        }))}
+                      />
+                    </div>
 
-                    <label className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-1">
                       <span className="hidden lg:inline font-label text-label-md">
                         Topic ({draftItem.topicConfidence}%)
                       </span>
-                      <select
-                        aria-label="Topic"
+                      <CustomSelect
+                        ariaLabel="Topic"
                         value={draftItem.topic}
-                        onChange={(e) =>
-                          setDraftItem({ ...draftItem, topic: e.target.value })
+                        onChange={(v) =>
+                          setDraftItem({ ...draftItem, topic: v })
                         }
-                        className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1 lg:py-1.5 font-body text-body-sm"
-                      >
-                        {topicList.map((t) => (
-                          <option key={t} value={t}>
-                            {t} ({draftItem.topicConfidence}%)
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        options={topicList.map((t) => ({
+                          value: t,
+                          label: `${t} (${draftItem.topicConfidence}%)`,
+                        }))}
+                      />
+                    </div>
 
-                    <label className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-1">
                       <span className="hidden lg:inline font-label text-label-md">
                         Difficulty
                       </span>
-                      <select
-                        aria-label="Difficulty"
+                      <CustomSelect
+                        ariaLabel="Difficulty"
                         value={draftItem.difficulty}
-                        onChange={(e) =>
+                        onChange={(v) =>
                           setDraftItem({
                             ...draftItem,
-                            difficulty: e.target.value as
-                              | 'Easy'
-                              | 'Medium'
-                              | 'Hard',
+                            difficulty: v as 'Easy' | 'Medium' | 'Hard',
                           })
                         }
-                        className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1 lg:py-1.5 font-body text-body-sm"
-                      >
-                        <option value="Easy">Easy</option>
-                        <option value="Medium">Medium</option>
-                        <option value="Hard">Hard</option>
-                      </select>
-                    </label>
+                        options={[
+                          { value: 'Easy', label: 'Easy' },
+                          { value: 'Medium', label: 'Medium' },
+                          { value: 'Hard', label: 'Hard' },
+                        ]}
+                      />
+                    </div>
                   </div>
 
                   <div className="flex justify-end">
@@ -479,9 +474,10 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
                       type="button"
                       disabled={submitting}
                       onClick={handleSaveCurrent}
-                      className="w-full lg:w-auto px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md lg:text-label-lg hover:opacity-90 cursor-pointer"
+                      className="w-full lg:w-auto inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md lg:text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
                     >
-                      Save Correction
+                      {submitting && <Spinner size="xs" />}
+                      <span>Save Correction</span>
                     </button>
                   </div>
                 </article>
@@ -575,22 +571,21 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
                 className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-sm"
               />
             </label>
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-md">Difficulty</span>
-              <select
+              <CustomSelect
+                ariaLabel="Difficulty"
                 value={newDifficulty}
-                onChange={(e) =>
-                  setNewDifficulty(
-                    e.target.value as 'Easy' | 'Medium' | 'Hard'
-                  )
+                onChange={(v) =>
+                  setNewDifficulty(v as 'Easy' | 'Medium' | 'Hard')
                 }
-                className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-sm"
-              >
-                <option value="Easy">Easy</option>
-                <option value="Medium">Medium</option>
-                <option value="Hard">Hard</option>
-              </select>
-            </label>
+                options={[
+                  { value: 'Easy', label: 'Easy' },
+                  { value: 'Medium', label: 'Medium' },
+                  { value: 'Hard', label: 'Hard' },
+                ]}
+              />
+            </div>
           </div>
 
           {addError && (
@@ -609,9 +604,11 @@ export const TeacherExtractionPage: React.FC<TeacherExtractionPageProps> = ({
             </button>
             <button
               type="submit"
-              className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
-              Add Question
+              {submitting && <Spinner size="xs" />}
+              <span>Add Question</span>
             </button>
           </div>
         </form>

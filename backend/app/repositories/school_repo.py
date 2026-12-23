@@ -21,6 +21,18 @@ class SchoolRepository:
         res = await self.db.execute(select(School).where(School.id == school_id))
         return res.scalar_one_or_none()
 
+    async def get_by_code(self, code: str) -> School | None:
+        res = await self.db.execute(
+            select(School).where(func.lower(School.code) == code.strip().lower())
+        )
+        return res.scalar_one_or_none()
+
+    async def get_by_name(self, name: str) -> School | None:
+        res = await self.db.execute(
+            select(School).where(func.lower(School.name) == name.strip().lower())
+        )
+        return res.scalar_one_or_none()
+
     async def create(self, school: School) -> School:
         self.db.add(school)
         await self.db.commit()

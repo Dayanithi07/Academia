@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     JWT_SECRET_KEY: str = "change-me-in-production"
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 10
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     R2_ENDPOINT_URL: str = ""
@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
     SENTRY_DSN: str = ""
+    RESEND_API_KEY: str = ""
+    RESEND_FROM_EMAIL: str = "Academia <onboarding@resend.dev>"
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 
     @field_validator("DATABASE_URL")

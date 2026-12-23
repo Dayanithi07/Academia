@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, FileText, UploadCloud } from 'lucide-react';
 import type { BoardType } from '../../types/academia';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { Spinner } from '../../components/common/Loader';
 
 interface TeacherUploadPageProps {
   onCreateUpload: (input: {
@@ -176,37 +178,35 @@ export const TeacherUploadPage: React.FC<TeacherUploadPageProps> = ({
         {/* Metadata Form */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-lg">
           <div className="grid grid-cols-2 gap-gutter-xs sm:gap-gutter-md">
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-md hidden sm:inline">
                 Board
               </span>
-              <select
-                aria-label="Board"
+              <CustomSelect
+                ariaLabel="Board"
                 value={board}
-                onChange={(e) => setBoard(e.target.value as BoardType)}
-                className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 sm:px-gutter-sm py-1.5 sm:py-gutter-sm font-body text-body-sm"
-              >
-                <option value="CBSE">CBSE</option>
-                <option value="ICSE">ICSE</option>
-              </select>
-            </label>
+                onChange={(v) => setBoard(v as BoardType)}
+                options={[
+                  { value: 'CBSE', label: 'CBSE' },
+                  { value: 'ICSE', label: 'ICSE' },
+                ]}
+              />
+            </div>
 
-            <label className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               <span className="font-label text-label-md hidden sm:inline">
                 Class
               </span>
-              <select
-                aria-label="Class"
-                value={classLevel}
-                onChange={(e) =>
-                  setClassLevel(Number(e.target.value) === 12 ? 12 : 10)
-                }
-                className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 sm:px-gutter-sm py-1.5 sm:py-gutter-sm font-body text-body-sm"
-              >
-                <option value={10}>Class 10</option>
-                <option value={12}>Class 12</option>
-              </select>
-            </label>
+              <CustomSelect
+                ariaLabel="Class"
+                value={String(classLevel)}
+                onChange={(v) => setClassLevel(Number(v) === 12 ? 12 : 10)}
+                options={[
+                  { value: '10', label: 'Class 10' },
+                  { value: '12', label: 'Class 12' },
+                ]}
+              />
+            </div>
 
             <label className="col-span-2 sm:col-span-1 flex flex-col gap-1">
               <span className="font-label text-label-md hidden sm:inline">
@@ -250,30 +250,30 @@ export const TeacherUploadPage: React.FC<TeacherUploadPageProps> = ({
               />
             </label>
 
-            <label className="col-span-2 sm:col-span-1 flex flex-col gap-1">
+            <div className="col-span-2 sm:col-span-1 flex flex-col gap-1">
               <span className="font-label text-label-md hidden sm:inline">
                 Resource Type
               </span>
-              <select
-                aria-label="Resource Type"
+              <CustomSelect
+                ariaLabel="Resource Type"
                 value={resourceType}
-                onChange={(e) =>
+                onChange={(v) =>
                   setResourceType(
-                    e.target.value as
+                    v as
                       | 'Previous Year Paper'
                       | 'Sample Paper'
                       | 'Important Questions'
                       | 'Study Resource'
                   )
                 }
-                className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 sm:px-gutter-sm py-1.5 sm:py-gutter-sm font-body text-body-sm"
-              >
-                <option value="Previous Year Paper">Previous Year Paper</option>
-                <option value="Sample Paper">Sample Paper</option>
-                <option value="Important Questions">Important Questions</option>
-                <option value="Study Resource">Study Resource</option>
-              </select>
-            </label>
+                options={[
+                  { value: 'Previous Year Paper', label: 'Previous Year Paper' },
+                  { value: 'Sample Paper', label: 'Sample Paper' },
+                  { value: 'Important Questions', label: 'Important Questions' },
+                  { value: 'Study Resource', label: 'Study Resource' },
+                ]}
+              />
+            </div>
 
             <label className="hidden sm:flex flex-col gap-1">
               <span className="font-label text-label-md">Year</span>
@@ -301,9 +301,10 @@ export const TeacherUploadPage: React.FC<TeacherUploadPageProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full sm:w-auto px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
-                {submitting ? 'Processing...' : 'Upload & Process'}
+                {submitting && <Spinner size="xs" />}
+                <span>{submitting ? 'Processing...' : 'Upload & Process'}</span>
               </button>
             </div>
           </footer>

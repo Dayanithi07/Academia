@@ -1,7 +1,18 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Plus, SlidersHorizontal } from 'lucide-react';
-import { MOCK_QUESTIONS, SYLLABUS_HIERARCHY } from '../../data/mockData';
+import React, { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
+  Eye,
+  Plus,
+  Search,
+  Share2,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import { SYLLABUS_HIERARCHY } from '../../constants/academia';
+import { apiRequest } from '../../services/apiClient';
 import type {
   BoardType,
   ContentGrant,
@@ -10,10 +21,11 @@ import type {
   TakedownRequest,
   WorkflowStatus,
 } from '../../types/academia';
+import { CustomSelect } from '../../components/common/CustomSelect';
 import { DataTable, type DataTableColumn } from '../../components/common/DataTable';
 import { FilterBar } from '../../components/common/FilterBar';
+import { SkeletonList, SkeletonTable, Spinner } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
-import { QuestionCard } from '../../components/question-bank/QuestionCard';
 import { StatusBadge } from '../../components/common/StatusBadge';
 
 interface AdminContentPageProps {
@@ -40,19 +52,157 @@ interface AdminContentPageProps {
 
 type ContentTab = 'takedowns' | 'grants' | 'status';
 
+interface SchoolContentItemOut {
+  id: string;
+  title: string;
+  school_id: string;
+  school: string;
+  board: BoardType;
+  class_level: 10 | 12;
+  subject: string;
+  chapter: string;
+  topic: string;
+  question_count: number;
+  status: WorkflowStatus;
+  flag_state: 'None' | 'Flagged' | 'Taken Down';
+  updated_at: string;
+}
+
+interface EmptyStateCardProps {
+  icon: React.ReactNode;
+  title: string;
+  description: string;
+  onResetFilters?: () => void;
+}
+
+const EmptyStateCard: React.FC<EmptyStateCardProps> = ({
+  icon,
+  title,
+  description,
+  onResetFilters,
+}) => (
+  <div className="flex flex-col items-center justify-center text-center py-gutter-xl px-gutter-md gap-gutter-sm">
+    <div className="w-11 h-11 rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+      {icon}
+    </div>
+    <div className="flex flex-col gap-1 max-w-md">
+      <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">
+        {title}
+      </h3>
+      <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        {description}
+      </p>
+    </div>
+    {onResetFilters && (
+      <button
+        type="button"
+        onClick={onResetFilters}
+        className="mt-gutter-xs px-gutter-md py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md cursor-pointer"
+      >
+        Clear Filters
+      </button>
+    )}
+  </div>
+);
+
 export const AdminContentPage: React.FC<AdminContentPageProps> = ({
-  schools,
-  takedowns,
-  grants,
-  contentItems,
-  onResolveTakedown,
-  onCreateGrant,
-  onRevokeGrant,
-  onUpdateContentStatus,
+  schools: propSchools,
+  takedowns: propTakedowns,
+  grants: propGrants,
+  contentItems: propContentItems,
+  onResolveTakedown: _onResolveTakedown,
+  onCreateGrant: _onCreateGrant,
+  onRevokeGrant: _onRevokeGrant,
+  onUpdateContentStatus: _onUpdateContentStatus,
 }) => {
-  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { data: liveSchools, isLoading: schoolsLoading } = useQuery({
+    queryKey: ['admin', 'schools'],
+    queryFn: () => apiRequest<School[]>('/admin/schools'),
+  });
+  const { data: liveTakedowns, isLoading: takedownsLoading } = useQuery({
+    queryKey: ['admin', 'takedowns'],
+    queryFn: () => apiRequest<TakedownRequest[]>('/admin/takedowns'),
+  });
+  const { data: liveGrants, isLoading: grantsLoading } = useQuery({
+    queryKey: ['admin', 'grants'],
+    queryFn: () => apiRequest<ContentGrant[]>('/admin/grants'),
+  });
+  const { data: liveContent, isLoading: contentLoading } = useQuery({
+    queryKey: ['admin', 'content'],
+    queryFn: () => apiRequest<SchoolContentItemOut[]>('/admin/content'),
+  });
+
+  const schools =
+    liveSchools && liveSchools.length > 0 ? liveSchools : propSchools;
+  const takedowns = liveTakedowns ?? propTakedowns;
+  const grants = liveGrants ?? propGrants;
+  const contentItems: SchoolContentItem[] = liveContent
+    ? liveContent.map((item) => ({
+        id: item.id,
+        title: item.title,
+        school: item.school,
+        board: item.board,
+        classLevel: item.class_level,
+        subject: item.subject,
+        chapter: item.chapter,
+        topic: item.topic,
+        questionCount: item.question_count,
+        status: item.status,
+        flagState: item.flag_state,
+        updatedAt: item.updated_at,
+      }))
+    : propContentItems;
+
+  const updateContentMutation = useMutation({
+    mutationFn: ({
+      itemId,
+      status,
+      hodFeedback,
+    }: {
+      itemId: string;
+      status: WorkflowStatus;
+      hodFeedback?: string;
+    }) =>
+      apiRequest<SchoolContentItemOut>(`/admin/content/${itemId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          ...(hodFeedback ? { hod_feedback: hodFeedback } : {}),
+        }),
+      }),
+    onMutate: () => {
+      setActionError(null);
+      setStatusMessage(null);
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'content'] });
+      setStatusMessage(`Content status updated to ${variables.status}.`);
+    },
+    onError: (err) => {
+      setActionError(
+        err instanceof Error ? err.message : 'Could not update content status.'
+      );
+    },
+  });
+
   const [activeTab, setActiveTab] = useState<ContentTab>('takedowns');
-  const [onlyPendingTakedowns, setOnlyPendingTakedowns] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // Compact search & school filter state per tab
+  const [takedownSearch, setTakedownSearch] = useState('');
+  const [takedownSchoolFilter, setTakedownSchoolFilter] = useState('ALL');
+  const [grantSearch, setGrantSearch] = useState('');
+  const [grantSchoolFilter, setGrantSchoolFilter] = useState('ALL');
+  const [contentSearch, setContentSearch] = useState('');
+  const [contentSchoolFilter, setContentSchoolFilter] = useState('ALL');
+
+  // Slide-over inspect drawer state
+  const [inspectedTakedown, setInspectedTakedown] =
+    useState<TakedownRequest | null>(null);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
 
   // Grant Modal State
   const [grantModalOpen, setGrantModalOpen] = useState(false);
@@ -63,7 +213,7 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
     schools[1]?.name ?? "St. Xavier's High School"
   );
   const [resourceTitle, setResourceTitle] = useState('');
-  const [expiresAt, setExpiresAt] = useState('Jun 2027');
+  const [expiresAt, setExpiresAt] = useState('2027-06-30');
   const [grantError, setGrantError] = useState<string | null>(null);
   const [creatingGrant, setCreatingGrant] = useState(false);
 
@@ -73,12 +223,73 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
   const [subjectFilter, setSubjectFilter] = useState('ALL');
   const [chapterFilter, setChapterFilter] = useState('ALL');
   const [topicFilter, setTopicFilter] = useState('ALL');
-  const [inspectingQuestion, setInspectingQuestion] = useState(false);
+
+  // Sync default source/target schools when async schools arrive
+  useEffect(() => {
+    if (schools.length > 0 && !schools.some((s) => s.name === sourceSchool)) {
+      setSourceSchool(schools[0].name);
+    }
+    if (schools.length > 1 && !schools.some((s) => s.name === targetSchool)) {
+      setTargetSchool(schools[1].name);
+    }
+  }, [schools, sourceSchool, targetSchool]);
+
+  // Close inspect drawer on Escape
+  useEffect(() => {
+    if (!inspectedTakedown) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInspectedTakedown(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [inspectedTakedown]);
 
   const pendingCount = takedowns.filter((t) => t.status === 'Pending').length;
-  const visibleTakedowns = onlyPendingTakedowns
-    ? takedowns.filter((t) => t.status === 'Pending')
-    : takedowns;
+
+  const schoolOptions = Array.from(
+    new Set([
+      ...schools.map((s) => s.name),
+      ...takedowns.map((t) => t.sourceSchool),
+      ...grants.flatMap((g) => [g.sourceSchool, g.targetSchool]),
+      ...contentItems.map((c) => c.school),
+    ])
+  ).filter(Boolean);
+
+  const visibleTakedowns = takedowns.filter((t) => {
+    if (
+      takedownSchoolFilter !== 'ALL' &&
+      t.sourceSchool !== takedownSchoolFilter
+    ) {
+      return false;
+    }
+    const q = takedownSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      t.title.toLowerCase().includes(q) ||
+      t.shortTitle.toLowerCase().includes(q) ||
+      t.sourceSchool.toLowerCase().includes(q) ||
+      t.uploader.toLowerCase().includes(q) ||
+      t.reason.toLowerCase().includes(q)
+    );
+  });
+
+  const visibleGrants = grants.filter((g) => {
+    if (
+      grantSchoolFilter !== 'ALL' &&
+      g.sourceSchool !== grantSchoolFilter &&
+      g.targetSchool !== grantSchoolFilter
+    ) {
+      return false;
+    }
+    const q = grantSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      g.sourceSchool.toLowerCase().includes(q) ||
+      g.targetSchool.toLowerCase().includes(q) ||
+      g.resourceTitle.toLowerCase().includes(q) ||
+      g.grantedBy.toLowerCase().includes(q)
+    );
+  });
 
   // Cascading options calculation
   const availableSubjects = (() => {
@@ -130,34 +341,106 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
   })();
 
   const filteredContentItems = contentItems.filter((item) => {
-    if (boardFilter !== 'ALL' && item.board !== boardFilter) return false;
-    if (classFilter !== 'ALL' && item.classLevel !== Number(classFilter))
+    if (contentSchoolFilter !== 'ALL' && item.school !== contentSchoolFilter) {
       return false;
+    }
+    if (boardFilter !== 'ALL' && item.board !== boardFilter) return false;
+    if (classFilter !== 'ALL' && item.classLevel !== Number(classFilter)) {
+      return false;
+    }
     if (subjectFilter !== 'ALL' && item.subject !== subjectFilter) return false;
     if (chapterFilter !== 'ALL' && item.chapter !== chapterFilter) return false;
     if (topicFilter !== 'ALL' && item.topic !== topicFilter) return false;
-    return true;
+    const q = contentSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.title.toLowerCase().includes(q) ||
+      item.school.toLowerCase().includes(q) ||
+      item.subject.toLowerCase().includes(q) ||
+      item.chapter.toLowerCase().includes(q)
+    );
   });
+
+  const handleResolveTakedown = async (
+    id: string,
+    decision: 'Approved' | 'Dismissed'
+  ) => {
+    setResolvingId(id);
+    setActionError(null);
+    setStatusMessage(null);
+    try {
+      await apiRequest(`/admin/takedowns/${id}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({ decision }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'takedowns'] });
+      setInspectedTakedown((prev) =>
+        prev && prev.id === id ? { ...prev, status: decision } : prev
+      );
+      setStatusMessage(`Takedown request ${decision.toLowerCase()}.`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not resolve takedown.');
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
+  const handleRevokeGrant = async (id: string) => {
+    setRevokingId(id);
+    setActionError(null);
+    setStatusMessage(null);
+    try {
+      await apiRequest(`/admin/grants/${id}`, { method: 'DELETE' });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'grants'] });
+      setStatusMessage('Cross-school grant revoked.');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not revoke grant.');
+    } finally {
+      setRevokingId(null);
+    }
+  };
 
   const handleGrantSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setCreatingGrant(true);
-    const res = await onCreateGrant({
-      sourceSchool,
-      targetSchool,
-      resourceTitle,
-      expiresAt,
-    });
-    setCreatingGrant(false);
-
-    if (!res.ok) {
-      setGrantError(res.error ?? 'Could not create cross-school grant.');
+    if (!sourceSchool || !targetSchool) {
+      setGrantError('Select both source and target schools.');
+      return;
+    }
+    if (sourceSchool === targetSchool) {
+      setGrantError('Source and target schools must be different.');
+      return;
+    }
+    if (!resourceTitle.trim()) {
+      setGrantError('Specify a resource scope for this grant.');
       return;
     }
 
-    setResourceTitle('');
+    setCreatingGrant(true);
     setGrantError(null);
-    setGrantModalOpen(false);
+    setStatusMessage(null);
+    try {
+      const parsedDate = expiresAt ? new Date(`${expiresAt}T23:59:59Z`) : new Date('2027-06-30T23:59:59Z');
+      const expiresIso = Number.isNaN(parsedDate.getTime())
+        ? '2027-06-30T23:59:59Z'
+        : parsedDate.toISOString();
+      await apiRequest('/admin/grants', {
+        method: 'POST',
+        body: JSON.stringify({
+          source_school: sourceSchool,
+          target_school: targetSchool,
+          resource_title: resourceTitle.trim(),
+          expires_at: expiresIso,
+        }),
+      });
+      await queryClient.invalidateQueries({ queryKey: ['admin', 'grants'] });
+      setResourceTitle('');
+      setGrantModalOpen(false);
+      setStatusMessage(`Created cross-school grant from ${sourceSchool} to ${targetSchool}.`);
+    } catch (err) {
+      setGrantError(err instanceof Error ? err.message : 'Could not create cross-school grant.');
+    } finally {
+      setCreatingGrant(false);
+    }
   };
 
   const takedownColumns: DataTableColumn<TakedownRequest>[] = [
@@ -197,29 +480,99 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
     {
       key: 'actions',
       header: 'Actions',
-      render: (t) =>
-        t.status === 'Pending' ? (
-          <div className="flex items-center gap-gutter-sm">
-            <button
-              type="button"
-              onClick={() => onResolveTakedown(t.id, 'Approved')}
-              className="px-gutter-sm py-1 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md whitespace-nowrap cursor-pointer"
-            >
-              Approve Takedown
-            </button>
-            <button
-              type="button"
-              onClick={() => onResolveTakedown(t.id, 'Dismissed')}
-              className="px-gutter-sm py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md whitespace-nowrap cursor-pointer"
-            >
-              Dismiss Takedown
-            </button>
-          </div>
-        ) : (
-          <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Resolved ({t.status})
-          </span>
-        ),
+      align: 'right',
+      render: (t) => (
+        <div className="inline-flex items-center justify-end gap-gutter-xs">
+          <button
+            type="button"
+            onClick={() => setInspectedTakedown(t)}
+            className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md whitespace-nowrap cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Inspect</span>
+          </button>
+          {t.status === 'Pending' && (
+            <>
+              <button
+                type="button"
+                disabled={resolvingId === t.id}
+                onClick={() => void handleResolveTakedown(t.id, 'Approved')}
+                className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                {resolvingId === t.id && <Spinner size="xs" />}
+                <span>Approve</span>
+              </button>
+              <button
+                type="button"
+                disabled={resolvingId === t.id}
+                onClick={() => void handleResolveTakedown(t.id, 'Dismissed')}
+                className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                {resolvingId === t.id && <Spinner size="xs" />}
+                <span>Dismiss</span>
+              </button>
+            </>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const grantColumns: DataTableColumn<ContentGrant>[] = [
+    {
+      key: 'schools',
+      header: 'Source → Target School',
+      render: (g) => (
+        <span className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+          {g.sourceSchool} → {g.targetSchool}
+        </span>
+      ),
+    },
+    {
+      key: 'scope',
+      header: 'Scope',
+      render: (g) => (
+        <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+          {g.resourceTitle}
+        </span>
+      ),
+    },
+    {
+      key: 'grantedBy',
+      header: 'Granted By',
+      render: (g) => (
+        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          {g.grantedBy}
+        </span>
+      ),
+    },
+    {
+      key: 'expiresAt',
+      header: 'Expires',
+      render: (g) => (
+        <span className="font-mono text-mono-sm tabular-nums">{g.expiresAt}</span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (g) => <StatusBadge label={g.active ? 'Active' : 'Revoked'} />,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (g) => (
+        <button
+          type="button"
+          disabled={revokingId === g.id}
+          onClick={() => void handleRevokeGrant(g.id)}
+          className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-light-error dark:text-dark-error font-label text-label-md hover:bg-light-error-tint dark:hover:bg-dark-error-tint whitespace-nowrap cursor-pointer disabled:opacity-60"
+        >
+          {revokingId === g.id && <Spinner size="xs" />}
+          <span>Revoke</span>
+        </button>
+      ),
     },
   ];
 
@@ -258,48 +611,86 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
     {
       key: 'transition',
       header: 'Governance Action',
-      render: (c) => (
-        <div className="flex items-center gap-gutter-xs">
-          {c.status === 'Draft' && (
-            <button
-              type="button"
-              onClick={() => onUpdateContentStatus(c.id, 'Submitted')}
-              className="px-gutter-sm py-1 rounded bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint font-label text-label-md cursor-pointer"
-            >
-              Submit
-            </button>
-          )}
-          {c.status === 'Submitted' && (
-            <>
+      render: (c) => {
+        const isMutating =
+          updateContentMutation.isPending &&
+          updateContentMutation.variables?.itemId === c.id;
+        return (
+          <div className="flex items-center gap-gutter-xs">
+            {isMutating && <Spinner size="xs" label="Updating status" />}
+            {c.status === 'Draft' && (
               <button
                 type="button"
-                onClick={() => onUpdateContentStatus(c.id, 'Approved')}
-                className="px-gutter-sm py-1 rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint font-label text-label-md cursor-pointer"
+                disabled={isMutating}
+                onClick={() =>
+                  updateContentMutation.mutate({ itemId: c.id, status: 'Submitted' })
+                }
+                className="px-gutter-sm py-1 rounded bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint font-label text-label-md cursor-pointer disabled:opacity-50"
               >
-                Approve
+                Submit
               </button>
+            )}
+            {c.status === 'Submitted' && (
+              <>
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={() =>
+                    updateContentMutation.mutate({ itemId: c.id, status: 'Approved' })
+                  }
+                  className="px-gutter-sm py-1 rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint font-label text-label-md cursor-pointer disabled:opacity-50"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  disabled={isMutating}
+                  onClick={() =>
+                    updateContentMutation.mutate({ itemId: c.id, status: 'Rejected' })
+                  }
+                  className="px-gutter-sm py-1 rounded bg-light-error-tint dark:bg-dark-error-tint text-light-on-error-tint dark:text-dark-on-error-tint font-label text-label-md cursor-pointer disabled:opacity-50"
+                >
+                  Reject
+                </button>
+              </>
+            )}
+            {(c.status === 'Approved' || c.status === 'Rejected') && (
               <button
                 type="button"
-                onClick={() => onUpdateContentStatus(c.id, 'Rejected')}
-                className="px-gutter-sm py-1 rounded bg-light-error-tint dark:bg-dark-error-tint text-light-on-error-tint dark:text-dark-on-error-tint font-label text-label-md cursor-pointer"
+                disabled={isMutating}
+                onClick={() =>
+                  updateContentMutation.mutate({ itemId: c.id, status: 'Draft' })
+                }
+                className="font-label text-label-md text-light-accent dark:text-dark-accent hover:underline cursor-pointer disabled:opacity-50"
               >
-                Reject
+                Revert to Draft
               </button>
-            </>
-          )}
-          {(c.status === 'Approved' || c.status === 'Rejected') && (
-            <button
-              type="button"
-              onClick={() => onUpdateContentStatus(c.id, 'Draft')}
-              className="font-label text-label-md text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
-            >
-              Revert to Draft
-            </button>
-          )}
-        </div>
-      ),
+            )}
+          </div>
+        );
+      },
     },
   ];
+
+  const resetTakedownFilters = () => {
+    setTakedownSearch('');
+    setTakedownSchoolFilter('ALL');
+  };
+
+  const resetGrantFilters = () => {
+    setGrantSearch('');
+    setGrantSchoolFilter('ALL');
+  };
+
+  const resetContentFilters = () => {
+    setContentSearch('');
+    setContentSchoolFilter('ALL');
+    setBoardFilter('ALL');
+    setClassFilter('ALL');
+    setSubjectFilter('ALL');
+    setChapterFilter('ALL');
+    setTopicFilter('ALL');
+  };
 
   return (
     <>
@@ -317,14 +708,6 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
         <div className="flex items-center gap-gutter-sm shrink-0">
           <button
             type="button"
-            onClick={() => navigate('/admin')}
-            className="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline font-label text-label-lg hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover whitespace-nowrap cursor-pointer"
-          >
-            <ArrowLeft className="w-[18px] h-[18px]" aria-hidden="true" />
-            <span>Return to Dashboard</span>
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setGrantError(null);
               setGrantModalOpen(true);
@@ -337,18 +720,60 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
         </div>
       </div>
 
-      {/* Tabs & Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
-        <div className="flex items-center gap-gutter-xs sm:gap-gutter-sm overflow-x-auto pb-1 sm:pb-0" role="tablist">
+      {statusMessage && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-success-tint dark:bg-dark-success-tint border border-light-success/40 text-light-on-success-tint dark:text-dark-on-success-tint"
+        >
+          <div className="flex items-center gap-gutter-sm">
+            <CheckCircle2 className="w-4 h-4 text-light-success dark:text-dark-success shrink-0" />
+            <span className="font-body text-body-sm">{statusMessage}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusMessage(null)}
+            className="font-label text-label-md hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-error-tint dark:bg-dark-error-tint border border-light-error/40 text-light-on-error-tint dark:text-dark-on-error-tint"
+        >
+          <div className="flex items-center gap-gutter-sm">
+            <AlertCircle className="w-4 h-4 text-light-error dark:text-dark-error shrink-0" />
+            <span className="font-body text-body-sm">{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="font-label text-label-md hover:underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Unified Segmented Tabs (no horizontal overflow) */}
+      <div className="flex items-center border-b border-light-outline dark:border-dark-outline pb-gutter-sm min-w-0">
+        <div
+          role="tablist"
+          aria-label="Content governance views"
+          className="flex flex-wrap w-full sm:w-auto items-center gap-1 p-1 rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'takedowns'}
             onClick={() => setActiveTab('takedowns')}
-            className={`shrink-0 px-gutter-sm sm:px-gutter-md py-1.5 sm:py-gutter-sm rounded font-label text-label-md sm:text-label-lg whitespace-nowrap cursor-pointer transition-colors duration-state-change ${
+            className={`px-gutter-sm sm:px-gutter-md py-1.5 rounded font-label text-label-md sm:text-label-lg whitespace-nowrap cursor-pointer transition-colors duration-state-change ${
               activeTab === 'takedowns'
                 ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                : 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-hover'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover'
             }`}
           >
             Takedown Requests ({pendingCount})
@@ -358,10 +783,10 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
             role="tab"
             aria-selected={activeTab === 'grants'}
             onClick={() => setActiveTab('grants')}
-            className={`shrink-0 px-gutter-sm sm:px-gutter-md py-1.5 sm:py-gutter-sm rounded font-label text-label-md sm:text-label-lg whitespace-nowrap cursor-pointer transition-colors duration-state-change ${
+            className={`px-gutter-sm sm:px-gutter-md py-1.5 rounded font-label text-label-md sm:text-label-lg whitespace-nowrap cursor-pointer transition-colors duration-state-change ${
               activeTab === 'grants'
                 ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                : 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-hover'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover'
             }`}
           >
             Cross-School Content Grants ({grants.length})
@@ -371,51 +796,113 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
             role="tab"
             aria-selected={activeTab === 'status'}
             onClick={() => setActiveTab('status')}
-            className={`shrink-0 px-gutter-sm sm:px-gutter-md py-1.5 sm:py-gutter-sm rounded font-label text-label-md sm:text-label-lg whitespace-nowrap cursor-pointer transition-colors duration-state-change ${
+            className={`px-gutter-sm sm:px-gutter-md py-1.5 rounded font-label text-label-md sm:text-label-lg whitespace-nowrap cursor-pointer transition-colors duration-state-change ${
               activeTab === 'status'
                 ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                : 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-hover'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover'
             }`}
           >
-            All School Content Status
+            All School Content Status ({contentItems.length})
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setActiveTab('takedowns');
-            setOnlyPendingTakedowns((prev) => !prev);
-          }}
-          className={`hidden sm:inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border font-label text-label-md whitespace-nowrap cursor-pointer transition-colors duration-state-change ${
-            onlyPendingTakedowns
-              ? 'bg-light-accent-tint dark:bg-dark-accent-tint border-light-accent text-light-on-accent-tint dark:text-dark-on-accent-tint'
-              : 'bg-light-surface-container dark:bg-dark-surface-container border-light-outline dark:border-dark-outline'
-          }`}
-        >
-          <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-          <span>
-            {onlyPendingTakedowns ? 'Showing Pending Only' : 'Review Takedown Requests'}
-          </span>
-        </button>
       </div>
 
       {/* Tab 1: Takedown Requests */}
       {activeTab === 'takedowns' && (
-        <>
-          <section className="lg:bg-light-surface-container lg:dark:bg-dark-surface-container lg:border lg:border-light-outline lg:dark:border-dark-outline lg:rounded-md lg:p-gutter-md flex flex-col gap-gutter-md">
-            {/* Desktop Table */}
-            <div className="hidden md:block">
+        <section className="lg:bg-light-surface-container lg:dark:bg-dark-surface-container lg:border lg:border-light-outline lg:dark:border-dark-outline lg:rounded-md lg:p-gutter-md flex flex-col gap-gutter-md">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                Review Takedown Requests
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Inspect flagged questions or papers and approve or dismiss takedown requests.
+              </p>
+            </div>
+            <StatusBadge label={`${pendingCount} Pending`} tone={pendingCount > 0 ? 'warning' : 'success'} />
+          </div>
+
+          {/* Compact Search & School Filter Bar */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm">
+            <label className="relative flex-1">
+              <Search
+                className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={takedownSearch}
+                onChange={(e) => setTakedownSearch(e.target.value)}
+                placeholder="Search flagged paper, uploader, or reason..."
+                aria-label="Search takedown requests"
+                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline pl-9 pr-gutter-md py-gutter-sm font-body text-body-sm"
+              />
+            </label>
+            <div className="sm:w-60">
+              <CustomSelect
+                value={takedownSchoolFilter}
+                onChange={setTakedownSchoolFilter}
+                ariaLabel="Filter takedowns by school"
+                options={[
+                  { value: 'ALL', label: 'All Schools' },
+                  ...schoolOptions.map((schoolName) => ({ value: schoolName, label: schoolName })),
+                ]}
+              />
+            </div>
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block">
+            {takedownsLoading ? (
+              <SkeletonTable rows={5} columns={5} />
+            ) : (
               <DataTable
                 columns={takedownColumns}
                 rows={visibleTakedowns}
                 getRowKey={(t) => t.id}
+                emptyState={
+                  <EmptyStateCard
+                    icon={<ShieldCheck className="w-5 h-5" aria-hidden="true" />}
+                    title="No takedown requests"
+                    description={
+                      takedowns.length === 0
+                        ? 'All flagged content has been reviewed and resolved.'
+                        : 'No takedown requests match the current search or school filter.'
+                    }
+                    onResetFilters={
+                      takedownSearch || takedownSchoolFilter !== 'ALL'
+                        ? resetTakedownFilters
+                        : undefined
+                    }
+                  />
+                }
               />
-            </div>
+            )}
+          </div>
 
-            {/* Mobile Cards */}
-            <div className="md:hidden flex flex-col gap-gutter-sm">
-              {visibleTakedowns.map((t) => (
+          {/* Mobile Cards */}
+          <div className="md:hidden flex flex-col gap-gutter-sm">
+            {takedownsLoading ? (
+              <SkeletonList items={3} variant="row" />
+            ) : visibleTakedowns.length === 0 ? (
+              <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded">
+                <EmptyStateCard
+                  icon={<ShieldCheck className="w-5 h-5" aria-hidden="true" />}
+                  title="No takedown requests"
+                  description={
+                    takedowns.length === 0
+                      ? 'All flagged content has been reviewed and resolved.'
+                      : 'No takedown requests match the current search or school filter.'
+                  }
+                  onResetFilters={
+                    takedownSearch || takedownSchoolFilter !== 'ALL'
+                      ? resetTakedownFilters
+                      : undefined
+                  }
+                />
+              </div>
+            ) : (
+              visibleTakedowns.map((t) => (
                 <article
                   key={t.id}
                   className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs"
@@ -428,255 +915,461 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
                     {t.sourceSchool} · {t.uploader}
                   </span>
                   <span className="font-body text-body-sm">Reason: {t.reason}</span>
-                  {t.status === 'Pending' && (
-                    <div className="grid grid-cols-2 gap-gutter-xs pt-gutter-xs">
-                      <button
-                        type="button"
-                        onClick={() => onResolveTakedown(t.id, 'Approved')}
-                        className="px-gutter-sm py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md cursor-pointer"
-                      >
-                        Approve Takedown
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onResolveTakedown(t.id, 'Dismissed')}
-                        className="px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md cursor-pointer"
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
-
-            {/* Inspect Flagged Question Preview toggle */}
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setInspectingQuestion((prev) => !prev)}
-                className="font-label text-label-md text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
-              >
-                {inspectingQuestion
-                  ? 'Hide Flagged Question Preview'
-                  : 'Inspect Flagged Question (Q14 · Gauss’s Law)'}
-              </button>
-            </div>
-            {inspectingQuestion && MOCK_QUESTIONS[0] && (
-              <QuestionCard question={MOCK_QUESTIONS[0]} />
-            )}
-          </section>
-
-          {/* Bottom Card: Active Cross-School Grants */}
-          <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md">
-            <header className="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
-              <h2 className="font-headline text-headline-sm">
-                Active Cross-School Grants ({grants.length})
-              </h2>
-              <span className="hidden sm:inline font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                Read-only RLS scoped sharing
-              </span>
-            </header>
-
-            {grants.length === 0 ? (
-              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                No active cross-school grants configured.
-              </p>
-            ) : (
-              <ul className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-                {grants.map((g) => (
-                  <li
-                    key={g.id}
-                    className="py-gutter-sm flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm sm:gap-gutter-md"
-                  >
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-title text-title-md">
-                        {g.sourceSchool} → {g.targetSchool}
-                      </span>
-                      <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        {g.resourceTitle} · Granted by {g.grantedBy} · Expires {g.expiresAt}
-                      </span>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-gutter-xs pt-gutter-xs">
                     <button
                       type="button"
-                      onClick={() => onRevokeGrant(g.id)}
-                      className="self-start sm:self-center px-gutter-md py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-light-error dark:text-dark-error font-label text-label-md hover:bg-light-error-tint dark:hover:bg-dark-error-tint whitespace-nowrap cursor-pointer"
+                      onClick={() => setInspectedTakedown(t)}
+                      className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md cursor-pointer"
                     >
-                      Revoke Grant
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Inspect</span>
                     </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-
-      {/* Tab 2: Cross-School Content Grants */}
-      {activeTab === 'grants' && (
-        <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md">
-          <header className="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
-            <h2 className="font-headline text-headline-sm">
-              Cross-School Content Grants ({grants.length})
-            </h2>
-            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Row-level security enforced
-            </span>
-          </header>
-
-          {grants.length === 0 ? (
-            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              All grants have been revoked. Use &ldquo;Grant Cross-School Access&rdquo; to create a new grant.
-            </p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-              {grants.map((g) => (
-                <li
-                  key={g.id}
-                  className="py-gutter-sm flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm"
-                >
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-title text-title-md">
-                      {g.sourceSchool} → {g.targetSchool}
-                    </span>
-                    <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                      {g.resourceTitle} · Granted by {g.grantedBy} · Expires {g.expiresAt}
-                    </span>
+                    {t.status === 'Pending' && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={resolvingId === t.id}
+                          onClick={() => void handleResolveTakedown(t.id, 'Approved')}
+                          className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md cursor-pointer disabled:opacity-60"
+                        >
+                          {resolvingId === t.id && <Spinner size="xs" />}
+                          <span>Approve</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={resolvingId === t.id}
+                          onClick={() => void handleResolveTakedown(t.id, 'Dismissed')}
+                          className="inline-flex items-center gap-1 px-gutter-sm py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md cursor-pointer disabled:opacity-60"
+                        >
+                          {resolvingId === t.id && <Spinner size="xs" />}
+                          <span>Dismiss</span>
+                        </button>
+                      </>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onRevokeGrant(g.id)}
-                    className="self-start sm:self-center px-gutter-md py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-light-error dark:text-dark-error font-label text-label-md hover:bg-light-error-tint dark:hover:bg-dark-error-tint whitespace-nowrap cursor-pointer"
-                  >
-                    Revoke Grant
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                </article>
+              ))
+            )}
+          </div>
         </section>
       )}
 
-      {/* Tab 3: All School Content Status with Cascading FilterBar */}
+      {/* Tab 2: Cross-School Grants */}
+      {activeTab === 'grants' && (
+        <section className="lg:bg-light-surface-container lg:dark:bg-dark-surface-container lg:border lg:border-light-outline lg:dark:border-dark-outline lg:rounded-md lg:p-gutter-md flex flex-col gap-gutter-md">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                Active Cross-School Grants
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Read-only PostgreSQL RLS sharing grants across registered schools.
+              </p>
+            </div>
+            <StatusBadge label={`${grants.length} Total`} tone="accent" />
+          </div>
+
+          {/* Compact Search & School Filter Bar */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm">
+            <label className="relative flex-1">
+              <Search
+                className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={grantSearch}
+                onChange={(e) => setGrantSearch(e.target.value)}
+                placeholder="Search school, scope, or granter..."
+                aria-label="Search cross-school grants"
+                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline pl-9 pr-gutter-md py-gutter-sm font-body text-body-sm"
+              />
+            </label>
+            <div className="sm:w-60">
+              <CustomSelect
+                value={grantSchoolFilter}
+                onChange={setGrantSchoolFilter}
+                ariaLabel="Filter grants by school"
+                options={[
+                  { value: 'ALL', label: 'All Schools' },
+                  ...schoolOptions.map((schoolName) => ({ value: schoolName, label: schoolName })),
+                ]}
+              />
+            </div>
+          </div>
+
+          {/* Desktop Grants Table */}
+          <div className="hidden md:block">
+            {grantsLoading ? (
+              <SkeletonTable rows={5} columns={5} />
+            ) : (
+              <DataTable
+                columns={grantColumns}
+                rows={visibleGrants}
+                getRowKey={(g) => g.id}
+                emptyState={
+                  <EmptyStateCard
+                    icon={<Share2 className="w-5 h-5" aria-hidden="true" />}
+                    title="No cross-school grants"
+                    description={
+                      grants.length === 0
+                        ? 'Use "+ Grant Cross-School Access" to provision read-only sharing between schools.'
+                        : 'No grants match the current search or school filter.'
+                    }
+                    onResetFilters={
+                      grantSearch || grantSchoolFilter !== 'ALL'
+                        ? resetGrantFilters
+                        : undefined
+                    }
+                  />
+                }
+              />
+            )}
+          </div>
+
+          {/* Mobile Grants Cards */}
+          <div className="md:hidden flex flex-col gap-gutter-sm">
+            {grantsLoading ? (
+              <SkeletonList items={3} variant="row" />
+            ) : visibleGrants.length === 0 ? (
+              <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded">
+                <EmptyStateCard
+                  icon={<Share2 className="w-5 h-5" aria-hidden="true" />}
+                  title="No cross-school grants"
+                  description={
+                    grants.length === 0
+                      ? 'Use "+ Grant Cross-School Access" to provision read-only sharing between schools.'
+                      : 'No grants match the current search or school filter.'
+                  }
+                  onResetFilters={
+                    grantSearch || grantSchoolFilter !== 'ALL'
+                      ? resetGrantFilters
+                      : undefined
+                  }
+                />
+              </div>
+            ) : (
+              visibleGrants.map((g) => (
+                <article
+                  key={g.id}
+                  className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-xs"
+                >
+                  <div className="flex items-center justify-between gap-gutter-sm">
+                    <span className="font-title text-title-md">
+                      {g.sourceSchool} → {g.targetSchool}
+                    </span>
+                    <StatusBadge label={g.active ? 'Active' : 'Revoked'} />
+                  </div>
+                  <span className="font-body text-body-sm">
+                    Scope: {g.resourceTitle}
+                  </span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Granted by {g.grantedBy} · Expires {g.expiresAt}
+                  </span>
+                  <div className="pt-gutter-xs">
+                    <button
+                      type="button"
+                      disabled={revokingId === g.id}
+                      onClick={() => void handleRevokeGrant(g.id)}
+                      className="inline-flex items-center gap-1 px-gutter-md py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-light-error dark:text-dark-error font-label text-label-md hover:bg-light-error-tint dark:hover:bg-dark-error-tint cursor-pointer disabled:opacity-60"
+                    >
+                      {revokingId === g.id && <Spinner size="xs" />}
+                      <span>Revoke</span>
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Tab 3: All School Content with Cascading FilterBar */}
       {activeTab === 'status' && (
         <div className="flex flex-col gap-gutter-md">
           <FilterBar>
-            <label className="md:col-span-2 flex flex-col gap-1">
+            <div className="md:col-span-2 flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Board
               </span>
-              <select
+              <CustomSelect
                 value={boardFilter}
-                onChange={(e) => {
-                  setBoardFilter(e.target.value as 'ALL' | BoardType);
+                ariaLabel="Filter by board"
+                onChange={(v) => {
+                  setBoardFilter(v as 'ALL' | BoardType);
                   setSubjectFilter('ALL');
                   setChapterFilter('ALL');
                   setTopicFilter('ALL');
                 }}
-                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-              >
-                <option value="ALL">All Boards</option>
-                <option value="CBSE">CBSE</option>
-                <option value="ICSE">ICSE</option>
-              </select>
-            </label>
+                options={[
+                  { value: 'ALL', label: 'All Boards' },
+                  { value: 'CBSE', label: 'CBSE' },
+                  { value: 'ICSE', label: 'ICSE' },
+                ]}
+              />
+            </div>
 
-            <label className="md:col-span-2 flex flex-col gap-1">
+            <div className="md:col-span-2 flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Class
               </span>
-              <select
+              <CustomSelect
                 value={classFilter}
-                onChange={(e) => {
-                  setClassFilter(e.target.value as 'ALL' | '10' | '12');
+                ariaLabel="Filter by class"
+                onChange={(v) => {
+                  setClassFilter(v as 'ALL' | '10' | '12');
                   setSubjectFilter('ALL');
                   setChapterFilter('ALL');
                   setTopicFilter('ALL');
                 }}
-                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-              >
-                <option value="ALL">Classes 10 &amp; 12</option>
-                <option value="10">Class 10</option>
-                <option value="12">Class 12</option>
-              </select>
-            </label>
+                options={[
+                  { value: 'ALL', label: 'Classes 10 & 12' },
+                  { value: '10', label: 'Class 10' },
+                  { value: '12', label: 'Class 12' },
+                ]}
+              />
+            </div>
 
-            <label className="md:col-span-3 flex flex-col gap-1">
+            <div className="md:col-span-3 flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Subject
               </span>
-              <select
+              <CustomSelect
                 value={subjectFilter}
-                onChange={(e) => {
-                  setSubjectFilter(e.target.value);
+                ariaLabel="Filter by subject"
+                onChange={(v) => {
+                  setSubjectFilter(v);
                   setChapterFilter('ALL');
                   setTopicFilter('ALL');
                 }}
-                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-              >
-                <option value="ALL">All Subjects</option>
-                {availableSubjects.map((sub) => (
-                  <option key={sub} value={sub}>
-                    {sub}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { value: 'ALL', label: 'All Subjects' },
+                  ...availableSubjects.map((sub) => ({ value: sub, label: sub })),
+                ]}
+              />
+            </div>
 
-            <label className="md:col-span-3 flex flex-col gap-1">
+            <div className="md:col-span-3 flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Chapter
               </span>
-              <select
+              <CustomSelect
                 value={chapterFilter}
                 disabled={subjectFilter === 'ALL'}
-                onChange={(e) => {
-                  setChapterFilter(e.target.value);
+                ariaLabel="Filter by chapter"
+                onChange={(v) => {
+                  setChapterFilter(v);
                   setTopicFilter('ALL');
                 }}
-                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm disabled:opacity-50"
-              >
-                <option value="ALL">All Chapters</option>
-                {availableChapters.map((ch) => (
-                  <option key={ch} value={ch}>
-                    {ch}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { value: 'ALL', label: 'All Chapters' },
+                  ...availableChapters.map((ch) => ({ value: ch, label: ch })),
+                ]}
+              />
+            </div>
 
-            <label className="md:col-span-2 flex flex-col gap-1">
+            <div className="md:col-span-2 flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Topic
               </span>
-              <select
+              <CustomSelect
                 value={topicFilter}
                 disabled={chapterFilter === 'ALL'}
-                onChange={(e) => setTopicFilter(e.target.value)}
-                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm disabled:opacity-50"
-              >
-                <option value="ALL">All Topics</option>
-                {availableTopics.map((tp) => (
-                  <option key={tp} value={tp}>
-                    {tp}
-                  </option>
-                ))}
-              </select>
-            </label>
+                ariaLabel="Filter by topic"
+                onChange={setTopicFilter}
+                options={[
+                  { value: 'ALL', label: 'All Topics' },
+                  ...availableTopics.map((tp) => ({ value: tp, label: tp })),
+                ]}
+              />
+            </div>
           </FilterBar>
 
-          <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md">
-            <DataTable
-              columns={contentColumns}
-              rows={filteredContentItems}
-              getRowKey={(c) => c.id}
-              emptyState={
-                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
-                  No question banks match the selected syllabus hierarchy.
+          <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-md">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
+                  All School Content Status
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Monitor approval workflow across all school question banks and resources.
                 </p>
-              }
-            />
+              </div>
+              <StatusBadge label={`${filteredContentItems.length} Items`} tone="neutral" />
+            </div>
+
+            {/* Compact Search & School Filter Bar */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm">
+              <label className="relative flex-1">
+                <Search
+                  className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={contentSearch}
+                  onChange={(e) => setContentSearch(e.target.value)}
+                  placeholder="Search resource title, subject, or chapter..."
+                  aria-label="Search school content"
+                  className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline pl-9 pr-gutter-md py-gutter-sm font-body text-body-sm"
+                />
+              </label>
+              <div className="sm:w-60">
+                <CustomSelect
+                  value={contentSchoolFilter}
+                  onChange={setContentSchoolFilter}
+                  ariaLabel="Filter content by school"
+                  options={[
+                    { value: 'ALL', label: 'All Schools' },
+                    ...schoolOptions.map((schoolName) => ({ value: schoolName, label: schoolName })),
+                  ]}
+                />
+              </div>
+            </div>
+
+            {contentLoading && !liveContent ? (
+              <SkeletonTable rows={5} columns={5} />
+            ) : (
+              <DataTable
+                columns={contentColumns}
+                rows={filteredContentItems}
+                getRowKey={(c) => c.id}
+                emptyState={
+                  <EmptyStateCard
+                    icon={<BookOpen className="w-5 h-5" aria-hidden="true" />}
+                    title="No school content found"
+                    description={
+                      contentItems.length === 0
+                        ? 'No question banks have been uploaded yet.'
+                        : 'No question banks match the selected filters or search query.'
+                    }
+                    onResetFilters={
+                      contentItems.length > 0 ? resetContentFilters : undefined
+                    }
+                  />
+                }
+              />
+            )}
           </section>
+        </div>
+      )}
+
+      {/* Slide-Over Inspect Drawer */}
+      {inspectedTakedown && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50">
+          <div
+            className="fixed inset-0"
+            onClick={() => setInspectedTakedown(null)}
+            aria-hidden="true"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="inspect-drawer-heading"
+            className="relative z-10 w-full max-w-md h-full bg-light-surface-container dark:bg-dark-surface-container border-l border-light-outline dark:border-dark-outline flex flex-col justify-between shadow-xl overflow-y-auto"
+          >
+            <div className="flex flex-col gap-gutter-md p-gutter-lg">
+              <header className="flex items-start justify-between gap-gutter-md border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center gap-gutter-sm">
+                    <h2
+                      id="inspect-drawer-heading"
+                      className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"
+                    >
+                      Inspect Flagged Question
+                    </h2>
+                    <StatusBadge label={inspectedTakedown.status} />
+                  </div>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Reported {inspectedTakedown.reportedAt}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedTakedown(null)}
+                  aria-label="Close preview drawer"
+                  className="w-8 h-8 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </header>
+
+              <div className="flex flex-col gap-gutter-md">
+                <div className="flex flex-col gap-1">
+                  <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Question / Resource Stem
+                  </span>
+                  <div className="p-gutter-md rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+                    {inspectedTakedown.title}
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-1 gap-gutter-sm bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-md">
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Source School
+                    </dt>
+                    <dd className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                      {inspectedTakedown.sourceSchool}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Uploader
+                    </dt>
+                    <dd className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                      {inspectedTakedown.uploader}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <dt className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Flag Reason
+                    </dt>
+                    <dd className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+                      {inspectedTakedown.reason}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            <footer className="p-gutter-lg border-t border-light-outline dark:border-dark-outline flex items-center justify-end gap-gutter-sm bg-light-surface-container dark:bg-dark-surface-container">
+              {inspectedTakedown.status === 'Pending' ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={resolvingId === inspectedTakedown.id}
+                    onClick={() =>
+                      void handleResolveTakedown(inspectedTakedown.id, 'Dismissed')
+                    }
+                    className="inline-flex items-center gap-1.5 px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover cursor-pointer disabled:opacity-60"
+                  >
+                    {resolvingId === inspectedTakedown.id && <Spinner size="xs" />}
+                    <span>Dismiss</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resolvingId === inspectedTakedown.id}
+                    onClick={() =>
+                      void handleResolveTakedown(inspectedTakedown.id, 'Approved')
+                    }
+                    className="inline-flex items-center gap-1.5 px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md cursor-pointer disabled:opacity-60"
+                  >
+                    {resolvingId === inspectedTakedown.id && <Spinner size="xs" />}
+                    <span>Approve Takedown</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setInspectedTakedown(null)}
+                  className="px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md cursor-pointer"
+                >
+                  Close
+                </button>
+              )}
+            </footer>
+          </aside>
         </div>
       )}
 
@@ -698,44 +1391,36 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
             </div>
           )}
 
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <span className="font-label text-label-md">Source School (Owner)</span>
-            <select
+            <CustomSelect
               value={sourceSchool}
-              onChange={(e) => {
-                setSourceSchool(e.target.value);
+              ariaLabel="Source School"
+              onChange={(v) => {
+                setSourceSchool(v);
                 if (grantError) setGrantError(null);
               }}
-              className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-            >
-              {schools.map((s) => (
-                <option key={s.id} value={s.name}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={schools.map((s) => ({ value: s.name, label: s.name }))}
+            />
+          </div>
 
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <span className="font-label text-label-md">Target School (Recipient)</span>
-            <select
+            <CustomSelect
               value={targetSchool}
-              onChange={(e) => {
-                setTargetSchool(e.target.value);
+              ariaLabel="Target School"
+              onChange={(v) => {
+                setTargetSchool(v);
                 if (grantError) setGrantError(null);
               }}
-              className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-            >
-              {schools.map((s) => (
-                <option key={s.id} value={s.name}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={schools.map((s) => ({ value: s.name, label: s.name }))}
+            />
+          </div>
 
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-md">Question Bank / Resource</span>
+            <span className="font-label text-label-md">
+              Scope (Question Bank / Resource)
+            </span>
             <input
               type="text"
               value={resourceTitle}
@@ -749,12 +1434,11 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-md">Expiration</span>
+            <span className="font-label text-label-md">Expiration Date</span>
             <input
-              type="text"
+              type="date"
               value={expiresAt}
               onChange={(e) => setExpiresAt(e.target.value)}
-              placeholder="Jun 2027"
               className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-sm"
             />
           </label>
@@ -770,9 +1454,10 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
             <button
               type="submit"
               disabled={creatingGrant}
-              className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer disabled:opacity-60"
             >
-              {creatingGrant ? 'Creating...' : 'Grant Access'}
+              {creatingGrant && <Spinner size="xs" />}
+              <span>{creatingGrant ? 'Creating...' : 'Grant Access'}</span>
             </button>
           </div>
         </form>

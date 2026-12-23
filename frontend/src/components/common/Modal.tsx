@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -18,6 +18,8 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   maxWidthClass = 'max-w-lg',
 }) => {
+  const headingId = useId();
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -35,13 +37,13 @@ export const Modal: React.FC<ModalProps> = ({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-heading"
-        className={`relative w-full ${maxWidthClass} bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg flex flex-col gap-gutter-md z-10 max-h-[90vh] overflow-y-auto`}
+        aria-labelledby={headingId}
+        className={`relative w-full ${maxWidthClass} bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg flex flex-col gap-gutter-md z-10 max-h-[90vh] overflow-y-auto`}
       >
         <header className="flex items-start justify-between gap-gutter-md border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
           <div className="flex flex-col gap-0.5">
             <h2
-              id="modal-heading"
+              id={headingId}
               className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface"
             >
               {title}

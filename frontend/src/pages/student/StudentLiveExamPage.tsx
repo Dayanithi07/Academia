@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { GraduationCap, Moon, Sun, Timer } from 'lucide-react';
+import { Spinner } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import type { StudentAssignedExam } from '../../types/academia';
@@ -557,9 +558,10 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
               type="button"
               disabled={submitting}
               onClick={handleFinalSubmit}
-              className="px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg cursor-pointer disabled:opacity-60"
+              className="px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg cursor-pointer disabled:opacity-60 inline-flex items-center gap-gutter-xs"
             >
-              {submitting ? 'Submitting...' : 'Confirm Final Submit'}
+              {submitting && <Spinner size="xs" />}
+              <span>{submitting ? 'Submitting...' : 'Confirm Final Submit'}</span>
             </button>
           </div>
         </div>

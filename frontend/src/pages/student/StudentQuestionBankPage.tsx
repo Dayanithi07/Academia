@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { SkeletonList, Spinner } from '../../components/common/Loader';
 import type { StudentPracticeQuestion } from '../../types/academia';
 
 interface StudentQuestionBankPageProps {
   questions: StudentPracticeQuestion[];
+  loading?: boolean;
   onRecordPractice: (input: {
     subject: string;
     isCorrect: boolean;
@@ -15,10 +18,10 @@ type DifficultyTag = 'Easy' | 'Medium' | 'Hard';
 
 export const StudentQuestionBankPage: React.FC<
   StudentQuestionBankPageProps
-> = ({ questions, onRecordPractice }) => {
-  const navigate = useNavigate();
+> = ({ questions, loading = false, onRecordPractice }) => {
   const [searchParams] = useSearchParams();
   const feedRef = useRef<HTMLElement>(null);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
 
   const subjects = useMemo(() => {
     const list = Array.from(new Set(questions.map((q) => q.subject)));
@@ -125,7 +128,12 @@ export const StudentQuestionBankPage: React.FC<
         ...prev,
         [q.id]: { checked: true, isCorrect },
       }));
-      await onRecordPractice({ subject: q.subject, isCorrect });
+      setCheckingId(q.id);
+      try {
+        await onRecordPractice({ subject: q.subject, isCorrect });
+      } finally {
+        setCheckingId(null);
+      }
       return;
     }
 
@@ -133,7 +141,12 @@ export const StudentQuestionBankPage: React.FC<
       ...prev,
       [q.id]: { checked: true, isCorrect: true },
     }));
-    await onRecordPractice({ subject: q.subject, isCorrect: true });
+    setCheckingId(q.id);
+    try {
+      await onRecordPractice({ subject: q.subject, isCorrect: true });
+    } finally {
+      setCheckingId(null);
+    }
   };
 
   const resetTagFilters = () => {
@@ -144,18 +157,10 @@ export const StudentQuestionBankPage: React.FC<
 
   return (
     <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
-      {/* Desktop Page Title + Return */}
       <div className="hidden lg:flex items-center justify-between gap-gutter-md">
         <h2 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
           Approved Question Bank &amp; Self-Practice
         </h2>
-        <button
-          type="button"
-          onClick={() => navigate('/student')}
-          className="px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline font-label text-label-lg hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover cursor-pointer"
-        >
-          Return to Dashboard
-        </button>
       </div>
 
       {/* Cascading Filter Bar */}
@@ -168,23 +173,19 @@ export const StudentQuestionBankPage: React.FC<
             >
               Select Subject
             </label>
-            <select
+            <CustomSelect
               id="subject-select"
-              aria-label="Select Subject"
+              ariaLabel="Select Subject"
               value={selectedSubject}
-              onChange={(e) => {
-                setSelectedSubject(e.target.value);
+              onChange={(val) => {
+                setSelectedSubject(val);
                 setSelectedChapter('All');
               }}
-              className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-accent dark:focus-visible:ring-dark-accent"
-            >
-              {subjects.map((sub) => (
-                <option key={sub} value={sub}>
-                  {sub}
-                </option>
-              ))}
-              <option value="All">All Subjects</option>
-            </select>
+              options={[
+                ...subjects.map((sub) => ({ value: sub, label: sub })),
+                { value: 'All', label: 'All Subjects' },
+              ]}
+            />
           </div>
 
           <div className="lg:col-span-5 flex flex-col gap-1">
@@ -194,20 +195,16 @@ export const StudentQuestionBankPage: React.FC<
             >
               Select Chapter &amp; Topic
             </label>
-            <select
+            <CustomSelect
               id="chapter-select"
-              aria-label="Select Chapter and Topic"
+              ariaLabel="Select Chapter and Topic"
               value={selectedChapter}
-              onChange={(e) => setSelectedChapter(e.target.value)}
-              className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-accent dark:focus-visible:ring-dark-accent"
-            >
-              {chaptersForSubject.map((ch) => (
-                <option key={ch} value={ch}>
-                  {ch}
-                </option>
-              ))}
-              <option value="All">All Chapters &amp; Topics</option>
-            </select>
+              onChange={setSelectedChapter}
+              options={[
+                ...chaptersForSubject.map((ch) => ({ value: ch, label: ch })),
+                { value: 'All', label: 'All Chapters & Topics' },
+              ]}
+            />
           </div>
 
           <div className="lg:col-span-4 flex items-center justify-end gap-gutter-sm">
@@ -282,7 +279,9 @@ export const StudentQuestionBankPage: React.FC<
 
       {/* Interactive Practice Card Feed */}
       <section ref={feedRef} className="flex flex-col gap-gutter-md">
-        {filteredQuestions.length === 0 ? (
+        {loading ? (
+          <SkeletonList items={5} variant="question" />
+        ) : filteredQuestions.length === 0 ? (
           <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg text-center flex flex-col items-center gap-gutter-sm">
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               No approved practice questions match these active filter tags.
@@ -382,10 +381,12 @@ export const StudentQuestionBankPage: React.FC<
                 <div className="flex items-center justify-between pt-gutter-xs">
                   <button
                     type="button"
+                    disabled={checkingId === q.id}
                     onClick={() => void handleCheckAnswer(q)}
-                    className="w-full sm:w-auto px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md cursor-pointer"
+                    className="w-full sm:w-auto px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md cursor-pointer inline-flex items-center justify-center gap-gutter-xs disabled:opacity-60"
                   >
-                    Check Answer
+                    {checkingId === q.id && <Spinner size="xs" />}
+                    <span>{checkingId === q.id ? 'Checking...' : 'Check Answer'}</span>
                   </button>
                 </div>
 

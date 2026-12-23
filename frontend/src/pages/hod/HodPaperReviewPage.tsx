@@ -4,6 +4,8 @@ import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import type { HodSubmission } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { Spinner } from '../../components/common/Loader';
 
 interface HodPaperReviewPageProps {
   submissions: HodSubmission[];
@@ -146,7 +148,9 @@ export const HodPaperReviewPage: React.FC<HodPaperReviewPageProps> = ({
   const handleFlagSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!flagTargetQId) return;
+    setSubmitting(true);
     const res = await onFlagQuestion(submission.id, flagTargetQId, flagReason);
+    setSubmitting(false);
     if (!res.ok) {
       setFlagError(res.error ?? 'Enter a reason.');
       return;
@@ -200,9 +204,10 @@ export const HodPaperReviewPage: React.FC<HodPaperReviewPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={handleApprove}
-            className="px-gutter-md py-gutter-sm rounded bg-light-success dark:bg-dark-success text-light-on-success dark:text-dark-on-success font-label text-label-md whitespace-nowrap hover:opacity-90 disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-success dark:bg-dark-success text-light-on-success dark:text-dark-on-success font-label text-label-md whitespace-nowrap hover:opacity-90 disabled:opacity-60 cursor-pointer"
           >
-            Approve Paper
+            {submitting && <Spinner size="xs" />}
+            <span>Approve Paper</span>
           </button>
           <button
             type="button"
@@ -259,9 +264,10 @@ export const HodPaperReviewPage: React.FC<HodPaperReviewPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={handleApprove}
-            className="px-gutter-sm py-1.5 rounded bg-light-success dark:bg-dark-success text-light-on-success dark:text-dark-on-success font-label text-label-md cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-gutter-sm py-1.5 rounded bg-light-success dark:bg-dark-success text-light-on-success dark:text-dark-on-success font-label text-label-md disabled:opacity-60 cursor-pointer"
           >
-            Approve Paper
+            {submitting && <Spinner size="xs" />}
+            <span>Approve Paper</span>
           </button>
         </div>
       </header>
@@ -460,9 +466,10 @@ export const HodPaperReviewPage: React.FC<HodPaperReviewPageProps> = ({
                   type="button"
                   disabled={submitting}
                   onClick={handleConfirmReject}
-                  className="w-full sm:w-auto px-gutter-md py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-gutter-md py-1.5 rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md hover:opacity-90 disabled:opacity-60 cursor-pointer"
                 >
-                  Confirm Rejection
+                  {submitting && <Spinner size="xs" />}
+                  <span>Confirm Rejection</span>
                 </button>
               </div>
             </section>
@@ -477,20 +484,18 @@ export const HodPaperReviewPage: React.FC<HodPaperReviewPageProps> = ({
         onClose={() => setFlagModalOpen(false)}
       >
         <form onSubmit={handleFlagSubmit} className="flex flex-col gap-gutter-md">
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <span className="font-label text-label-md">Question</span>
-            <select
+            <CustomSelect
+              ariaLabel="Question"
               value={flagTargetQId}
-              onChange={(e) => setFlagTargetQId(e.target.value)}
-              className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-            >
-              {submission.questions.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.label} · {q.chapter} ({q.marks}M)
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setFlagTargetQId}
+              options={submission.questions.map((q) => ({
+                value: q.id,
+                label: `${q.label} · ${q.chapter} (${q.marks}M)`,
+              }))}
+            />
+          </div>
 
           <label className="flex flex-col gap-1">
             <span className="font-label text-label-md">Correction Note</span>
@@ -522,9 +527,11 @@ export const HodPaperReviewPage: React.FC<HodPaperReviewPageProps> = ({
             </button>
             <button
               type="submit"
-              className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
-              Save Flag
+              {submitting && <Spinner size="xs" />}
+              <span>Save Flag</span>
             </button>
           </div>
         </form>

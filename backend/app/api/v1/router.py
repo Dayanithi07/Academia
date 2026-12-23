@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     hod,
     hod_reports,
     question_bank,
+    registration,
     student_analytics,
     student_exams,
     teacher_exams,
@@ -14,6 +15,7 @@ from app.api.v1.endpoints import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
+api_router.include_router(registration.router)
 api_router.include_router(admin.router)
 api_router.include_router(teacher_papers.router)
 api_router.include_router(hod.router)

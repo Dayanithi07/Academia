@@ -1,8 +1,16 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { GitCompare } from 'lucide-react';
-import type { HodSubmission } from '../../types/academia';
+import { apiRequest } from '../../services/apiClient';
+import type {
+  BoardType,
+  DuplicatePair,
+  HodSubmission,
+  HodSubmissionStatus,
+} from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { SkeletonCard, SkeletonList, SkeletonTable } from '../../components/common/Loader';
 
 interface HodDashboardPageProps {
   submissions: HodSubmission[];
@@ -12,12 +20,76 @@ interface HodDashboardPageProps {
 }
 
 export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
-  submissions,
-  pendingSubmissionsCount,
-  pendingDuplicatesCount,
+  submissions: propSubmissions,
+  pendingSubmissionsCount: propPendingSubmissionsCount,
+  pendingDuplicatesCount: propPendingDuplicatesCount,
   syllabusReadinessPercent,
 }) => {
   const navigate = useNavigate();
+
+  const { data: liveSubmissions, isLoading: isLoadingSubmissions } = useQuery({
+    queryKey: ['hod', 'submissions'],
+    queryFn: () =>
+      apiRequest<
+        {
+          id: string;
+          school_id: string;
+          title: string;
+          board: BoardType;
+          class_level: number;
+          subject: string;
+          chapter: string;
+          topic: string | null;
+          resource_type: string;
+          year: string;
+          r2_key: string;
+          status: HodSubmissionStatus;
+          hod_feedback: string | null;
+          created_at: string;
+        }[]
+      >('/hod/submissions'),
+  });
+
+  const { data: liveDuplicates, isLoading: isLoadingDuplicates } = useQuery({
+    queryKey: ['hod', 'duplicates'],
+    queryFn: () => apiRequest<DuplicatePair[]>('/hod/duplicates'),
+  });
+
+  const isInitialLoading =
+    (isLoadingSubmissions || isLoadingDuplicates) && propSubmissions.length === 0;
+
+  const submissions: HodSubmission[] = liveSubmissions
+    ? liveSubmissions.map((p) => ({
+        id: p.id,
+        title: p.title,
+        reviewTitle: p.title,
+        uploadedBy: p.year ? `${p.resource_type} (${p.year})` : p.resource_type,
+        schoolName: '',
+        board: p.board,
+        classLevel: (p.class_level === 10 ? 10 : 12) as 10 | 12,
+        subject: p.subject,
+        submittedDate: p.created_at,
+        questionCount: 0,
+        aiConfidence: 0,
+        duplicateCount: 0,
+        status: p.status,
+        pdfFilename: p.r2_key,
+        totalPages: 0,
+        rejectionFeedback: p.hod_feedback ?? undefined,
+        pages: [],
+        questions: [],
+      }))
+    : propSubmissions;
+
+  const pendingSubmissionsCount = liveSubmissions
+    ? submissions.filter(
+        (s) => s.status === 'Submitted' || s.status === 'Resubmitted'
+      ).length
+    : propPendingSubmissionsCount;
+
+  const pendingDuplicatesCount = liveDuplicates
+    ? liveDuplicates.filter((d) => !d.status || d.status === 'Pending').length
+    : propPendingDuplicatesCount;
 
   const recentPending = submissions.filter(
     (s) => s.status === 'Submitted' || s.status === 'Resubmitted'
@@ -29,6 +101,16 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
   return (
     <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
       {/* Top KPI Cards */}
+      {isInitialLoading ? (
+        <section
+          aria-label="Loading Department Key Metrics"
+          className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-gutter-sm lg:gap-gutter-md"
+        >
+          <SkeletonCard hasBadge lines={2} />
+          <SkeletonCard hasBadge lines={2} />
+          <SkeletonCard hasBadge hasProgress lines={2} />
+        </section>
+      ) : (
       <section
         aria-label="Department Key Metrics"
         className="grid grid-cols-1 lg:grid-cols-3 items-stretch gap-gutter-sm lg:gap-gutter-md"
@@ -110,6 +192,7 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
           </div>
         </article>
       </section>
+      )}
 
       {/* Primary Operation Cards (Desktop) */}
       <section
@@ -203,6 +286,17 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
         </header>
 
         {/* Desktop Table */}
+        {isInitialLoading ? (
+          <>
+            <div className="hidden md:block">
+              <SkeletonTable rows={3} columns={6} />
+            </div>
+            <div className="md:hidden">
+              <SkeletonList items={2} variant="row" />
+            </div>
+          </>
+        ) : (
+        <>
         <div className="hidden md:block w-full overflow-x-auto bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -246,66 +340,85 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline dark:divide-dark-outline">
-              {displayedRecent.map((sub) => (
-                <tr
-                  key={sub.id}
-                  className="hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover transition-colors duration-state-change"
-                >
-                  <td className="px-gutter-md py-gutter-sm font-body text-body-sm">
-                    {sub.title}
-                  </td>
-                  <td className="px-gutter-md py-gutter-sm font-body text-body-sm">
-                    {sub.uploadedBy}
-                  </td>
-                  <td className="px-gutter-md py-gutter-sm font-body text-body-sm whitespace-nowrap">
-                    Class {sub.classLevel} · {sub.subject}
-                  </td>
-                  <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm tabular-nums whitespace-nowrap">
-                    {sub.questionCount} Qs
-                  </td>
-                  <td className="px-gutter-md py-gutter-sm">
-                    <StatusBadge label={sub.status} />
-                  </td>
-                  <td className="px-gutter-md py-gutter-sm">
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/hod/papers/${sub.id}/review`)}
-                      className="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 cursor-pointer"
-                    >
-                      Open
-                    </button>
+              {displayedRecent.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-gutter-md py-gutter-lg text-center font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                  >
+                    No pending paper submissions awaiting review.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                displayedRecent.map((sub) => (
+                  <tr
+                    key={sub.id}
+                    className="hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover transition-colors duration-state-change"
+                  >
+                    <td className="px-gutter-md py-gutter-sm font-body text-body-sm">
+                      {sub.title}
+                    </td>
+                    <td className="px-gutter-md py-gutter-sm font-body text-body-sm">
+                      {sub.uploadedBy}
+                    </td>
+                    <td className="px-gutter-md py-gutter-sm font-body text-body-sm whitespace-nowrap">
+                      Class {sub.classLevel} · {sub.subject}
+                    </td>
+                    <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm tabular-nums whitespace-nowrap">
+                      {sub.questionCount} Qs
+                    </td>
+                    <td className="px-gutter-md py-gutter-sm">
+                      <StatusBadge label={sub.status} />
+                    </td>
+                    <td className="px-gutter-md py-gutter-sm">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/hod/papers/${sub.id}/review`)}
+                        className="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 cursor-pointer"
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
         {/* Mobile List */}
         <div className="md:hidden flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-          {displayedRecent.slice(0, 2).map((sub) => (
-            <article
-              key={sub.id}
-              className="flex items-center justify-between gap-gutter-sm py-gutter-xs"
-            >
-              <div className="flex flex-col min-w-0">
-                <span className="font-title text-title-md truncate">
-                  {sub.title.replace(' Set A', '').replace(' 2025', '')}
-                </span>
-                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {sub.uploadedBy} · {sub.questionCount} Qs · {sub.status}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate(`/hod/papers/${sub.id}/review`)}
-                className="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md shrink-0 cursor-pointer"
+          {displayedRecent.length === 0 ? (
+            <p className="py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              No pending paper submissions awaiting review.
+            </p>
+          ) : (
+            displayedRecent.slice(0, 2).map((sub) => (
+              <article
+                key={sub.id}
+                className="flex items-center justify-between gap-gutter-sm py-gutter-xs"
               >
-                Open
-              </button>
-            </article>
-          ))}
+                <div className="flex flex-col min-w-0">
+                  <span className="font-title text-title-md truncate">
+                    {sub.title.replace(' Set A', '').replace(' 2025', '')}
+                  </span>
+                  <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {sub.uploadedBy} · {sub.questionCount} Qs · {sub.status}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/hod/papers/${sub.id}/review`)}
+                  className="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md shrink-0 cursor-pointer"
+                >
+                  Open
+                </button>
+              </article>
+            ))
+          )}
         </div>
+        </>
+        )}
       </section>
     </div>
   );

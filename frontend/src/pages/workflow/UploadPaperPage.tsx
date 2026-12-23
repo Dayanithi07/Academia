@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { papersApi, type Paper } from '../../services/papers';
 import { button, card, Field, input, Page } from './ui';
 
 export const UploadPaperPage: React.FC = () => {
   const navigate = useNavigate();
-  const [papers, setPapers] = useState<Paper[]>([]);
+  const [papers, setPapers] = useState<Paper[] | null>(null);
+  const [subject, setSubject] = useState('Physics');
+  const [classLevel, setClassLevel] = useState('12');
+  const [board, setBoard] = useState('CBSE');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -35,33 +40,65 @@ export const UploadPaperPage: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
           <Field label="Title"><input className={input} name="title" required defaultValue="Physics Unit Test" /></Field>
           <Field label="Subject">
-            <select className={input} name="subject" defaultValue="Physics">
-              <option>Physics</option><option>Mathematics</option><option>Chemistry</option><option>Science</option>
-            </select>
+            <CustomSelect
+              name="subject"
+              ariaLabel="Subject"
+              value={subject}
+              onChange={setSubject}
+              options={[
+                { value: 'Physics', label: 'Physics' },
+                { value: 'Mathematics', label: 'Mathematics' },
+                { value: 'Chemistry', label: 'Chemistry' },
+                { value: 'Science', label: 'Science' },
+              ]}
+            />
           </Field>
           <Field label="Class">
-            <select className={input} name="class_level" defaultValue="12"><option>10</option><option>12</option></select>
+            <CustomSelect
+              name="class_level"
+              ariaLabel="Class"
+              value={classLevel}
+              onChange={setClassLevel}
+              options={[
+                { value: '10', label: '10' },
+                { value: '12', label: '12' },
+              ]}
+            />
           </Field>
           <Field label="Board">
-            <select className={input} name="board" defaultValue="CBSE"><option>CBSE</option><option>ICSE</option></select>
+            <CustomSelect
+              name="board"
+              ariaLabel="Board"
+              value={board}
+              onChange={setBoard}
+              options={[
+                { value: 'CBSE', label: 'CBSE' },
+                { value: 'ICSE', label: 'ICSE' },
+              ]}
+            />
           </Field>
           <Field label="Chapter"><input className={input} name="chapter" required defaultValue="Electricity" /></Field>
           <Field label="Year"><input className={input} name="year" required defaultValue="2026" /></Field>
         </div>
-        <button type="submit" className={`${button} self-start`} disabled={busy}>
-          {busy ? 'Extracting questions...' : 'Upload and extract'}
+        <button type="submit" className={`${button} self-start inline-flex items-center gap-gutter-xs`} disabled={busy}>
+          {busy && <Spinner size="xs" />}
+          <span>{busy ? 'Extracting questions...' : 'Upload and extract'}</span>
         </button>
         {error && <p role="alert" className="text-body-md">⚠ {error}</p>}
       </form>
 
       <div className={card}>
-        <h2 className="font-headline text-headline-sm">Papers ({papers.length})</h2>
-        {papers.map((p) => (
-          <button key={p.id} type="button" onClick={() => navigate(`/teacher/papers/${p.id}/extract`)} className="text-left flex justify-between gap-gutter-sm py-1 cursor-pointer">
-            <span>{p.title} · Class {p.class_level} {p.subject}</span>
-            <span className="font-label text-label-md">{p.status}</span>
-          </button>
-        ))}
+        <h2 className="font-headline text-headline-sm">Papers ({papers?.length ?? 0})</h2>
+        {papers === null ? (
+          <SkeletonList items={3} variant="row" />
+        ) : (
+          papers.map((p) => (
+            <button key={p.id} type="button" onClick={() => navigate(`/teacher/papers/${p.id}/extract`)} className="text-left flex justify-between gap-gutter-sm py-1 cursor-pointer">
+              <span>{p.title} · Class {p.class_level} {p.subject}</span>
+              <span className="font-label text-label-md">{p.status}</span>
+            </button>
+          ))
+        )}
       </div>
     </Page>
   );

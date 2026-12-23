@@ -1,25 +1,40 @@
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 _REPO_ROOT = str(Path(__file__).resolve().parents[2])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from prometheus_fastapi_instrumentator import Instrumentator
 import sentry_sdk
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 from app.core.config import settings
+from app.core.warmup import warm_up
 from app.api.v1.router import api_router
 
-if settings.SENTRY_DSN:
-    sentry_sdk.init(dsn=settings.SENTRY_DSN, traces_sample_rate=0.2)
+if settings.SENTRY_DSN.startswith("http"):
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        traces_sample_rate=0.2,
+        integrations=[LoggingIntegration(capture_sentry_logs=True)],
+    )
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    await warm_up()
+    yield
+
 
 app = FastAPI(
     title="Academia API",
     version="1.0.0",
     description="Multi-School Board Examination & Intelligent Question Bank Platform",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -32,6 +47,12 @@ app.add_middleware(
 
 Instrumentator().instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
 app.include_router(api_router, prefix="/api/v1")
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Ensure unhandled 500s pass through CORSMiddleware with a JSON payload."""
+    return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 
 @app.get("/health", tags=["Health"])

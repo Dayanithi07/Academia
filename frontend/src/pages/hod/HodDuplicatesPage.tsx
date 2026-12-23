@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import type { DuplicatePair } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import { Spinner } from '../../components/common/Loader';
 
 interface HodDuplicatesPageProps {
   pairs: DuplicatePair[];
@@ -17,8 +17,6 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
   pairs,
   onResolvePair,
 }) => {
-  const navigate = useNavigate();
-
   const pendingPairs = pairs.filter((p) => p.status === 'Pending');
   const [activeIndex, setActiveIndex] = useState(0);
   const [inspectOpen, setInspectOpen] = useState(false);
@@ -45,14 +43,6 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
         <h1 className="font-headline text-headline-lg">
           Semantic Duplicate Review ({pendingPairs.length} Flagged Pairs)
         </h1>
-        <button
-          type="button"
-          onClick={() => navigate('/hod')}
-          className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <ArrowLeft className="w-[18px] h-[18px]" aria-hidden="true" />
-          <span>Return to Dashboard</span>
-        </button>
       </div>
 
       {/* Info Banner */}
@@ -74,13 +64,6 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
             All flagged pgvector pairs have been reviewed. Retained questions remain
             in the bank and flagged items were routed for teacher resolution.
           </p>
-          <button
-            type="button"
-            onClick={() => navigate('/hod')}
-            className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
-          >
-            Return to Dashboard
-          </button>
         </section>
       ) : (
         <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-sm lg:gap-gutter-md">
@@ -190,17 +173,19 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
                 type="button"
                 disabled={submitting}
                 onClick={() => handleDecision('Retained')}
-                className="px-gutter-md py-gutter-sm rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint border border-light-success dark:border-dark-success font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint border border-light-success dark:border-dark-success font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
-                Retain Both Questions
+                {submitting && <Spinner size="xs" />}
+                <span>Retain Both Questions</span>
               </button>
               <button
                 type="button"
                 disabled={submitting}
                 onClick={() => handleDecision('Flagged')}
-                className="px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
-                Flag for Resolution
+                {submitting && <Spinner size="xs" />}
+                <span>Flag for Resolution</span>
               </button>
             </div>
           </footer>
@@ -211,17 +196,19 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
               type="button"
               disabled={submitting}
               onClick={() => handleDecision('Retained')}
-              className="w-full py-gutter-sm rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint border border-light-success dark:border-dark-success font-label text-label-md cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 py-gutter-sm rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint border border-light-success dark:border-dark-success font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
-              Retain Both Questions
+              {submitting && <Spinner size="xs" />}
+              <span>Retain Both Questions</span>
             </button>
             <button
               type="button"
               disabled={submitting}
               onClick={() => handleDecision('Flagged')}
-              className="w-full py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
-              Flag for Resolution
+              {submitting && <Spinner size="xs" />}
+              <span>Flag for Resolution</span>
             </button>
           </div>
         </section>

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import type { BankQuestionItem, ExamSectionItem } from '../../types/academia';
 import { Modal } from '../../components/common/Modal';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { Spinner } from '../../components/common/Loader';
 
 interface TeacherExamBuilderPageProps {
   bankQuestions: BankQuestionItem[];
@@ -226,9 +228,10 @@ export const TeacherExamBuilderPage: React.FC<TeacherExamBuilderPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={() => handleSave(false)}
-            className="px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg disabled:opacity-60 cursor-pointer"
           >
-            Save Draft
+            {submitting && <Spinner size="xs" />}
+            <span>Save Draft</span>
           </button>
           <button
             type="button"
@@ -241,9 +244,10 @@ export const TeacherExamBuilderPage: React.FC<TeacherExamBuilderPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={() => handleSave(true)}
-            className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
           >
-            Publish Examination
+            {submitting && <Spinner size="xs" />}
+            <span>Publish Examination</span>
           </button>
           <button
             type="button"
@@ -292,9 +296,10 @@ export const TeacherExamBuilderPage: React.FC<TeacherExamBuilderPageProps> = ({
             type="button"
             disabled={submitting}
             onClick={() => handleSave(true)}
-            className="px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-gutter-sm py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md disabled:opacity-60 cursor-pointer"
           >
-            Publish
+            {submitting && <Spinner size="xs" />}
+            <span>Publish</span>
           </button>
         </div>
       </header>
@@ -329,32 +334,32 @@ export const TeacherExamBuilderPage: React.FC<TeacherExamBuilderPageProps> = ({
               />
             </label>
 
-            <label className="hidden lg:flex flex-col gap-1">
+            <div className="hidden lg:flex flex-col gap-1">
               <span className="font-label text-label-md">Class</span>
-              <select
-                value={classLevel}
-                onChange={(e) =>
-                  setClassLevel(Number(e.target.value) === 10 ? 10 : 12)
-                }
-                className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1.5 font-body text-body-sm"
-              >
-                <option value={12}>Class 12</option>
-                <option value={10}>Class 10</option>
-              </select>
-            </label>
+              <CustomSelect
+                ariaLabel="Class"
+                value={String(classLevel)}
+                onChange={(v) => setClassLevel(Number(v) === 10 ? 10 : 12)}
+                options={[
+                  { value: '12', label: 'Class 12' },
+                  { value: '10', label: 'Class 10' },
+                ]}
+              />
+            </div>
 
-            <label className="hidden lg:flex flex-col gap-1">
+            <div className="hidden lg:flex flex-col gap-1">
               <span className="font-label text-label-md">Subject</span>
-              <select
+              <CustomSelect
+                ariaLabel="Subject"
                 value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1.5 font-body text-body-sm"
-              >
-                <option value="Mathematics">Mathematics</option>
-                <option value="Physics">Physics</option>
-                <option value="Science">Science</option>
-              </select>
-            </label>
+                onChange={setSubject}
+                options={[
+                  { value: 'Mathematics', label: 'Mathematics' },
+                  { value: 'Physics', label: 'Physics' },
+                  { value: 'Science', label: 'Science' },
+                ]}
+              />
+            </div>
 
             <label className="flex flex-col gap-1">
               <span className="hidden lg:inline font-label text-label-md">

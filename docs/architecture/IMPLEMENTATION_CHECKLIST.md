@@ -109,6 +109,6 @@
 2. **Frontend → Backend Integration:**
    - [ ] Replace remaining `mockApi.ts` calls in `frontend/src/` with `apiClient.ts` + TanStack Query.
 3. **Go-Live Deployment:**
-   - [ ] Select and deploy Backend + Worker container (`Dockerfile`, `start.sh`) to a $0 Python/Docker host (Convex is incompatible as it only runs JS/TS) with `DATABASE_URL`, `REDIS_URL`, `R2_*`, `GEMINI_API_KEY`, `JWT_SECRET_KEY` configured.
+   - [ ] Select and deploy Backend + Worker container (`Dockerfile`, `start.sh`) to a $0 Python/Docker host (Convex is incompatible as it only runs JS/TS) with `DATABASE_URL`, `REDIS_URL`, `R2_*`, `GEMINI_API_KEY`, `JWT_SECRET_KEY`, and `SENTRY_DSN` (`https://3d679f55ed520ac88820acfd06da80ec@o4512646766657536.ingest.de.sentry.io/4512646821052496`) configured.
    - [ ] Deploy `frontend/dist` to **Cloudflare Pages** with `VITE_API_BASE_URL` pointing to the backend URL, then update `CORS_ORIGINS` on the backend.
    - [ ] Run `k6 run scripts/k6_exam_submit.js` (100-VU exam submit test) against staging/production.

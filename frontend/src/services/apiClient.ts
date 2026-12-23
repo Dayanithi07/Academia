@@ -10,12 +10,36 @@ export function getAccessToken(): string | null {
   return localStorage.getItem(ACCESS_KEY);
 }
 
+let refreshTimer: number | null = null;
+
+function scheduleSilentRefresh(accessToken: string): void {
+  if (refreshTimer !== null) {
+    window.clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
+  try {
+    const payload = JSON.parse(atob(accessToken.split('.')[1] ?? '')) as { exp?: number };
+    if (!payload.exp) return;
+    const delayMs = Math.max(payload.exp * 1000 - Date.now() - 120_000, 5_000);
+    refreshTimer = window.setTimeout(() => {
+      void renewSession();
+    }, delayMs);
+  } catch {
+    // Ignore malformed JWT
+  }
+}
+
 export function setAccessToken(accessToken: string): void {
   localStorage.setItem(ACCESS_KEY, accessToken);
   localStorage.removeItem(LEGACY_REFRESH_KEY);
+  scheduleSilentRefresh(accessToken);
 }
 
 export function clearAuthTokens(): void {
+  if (refreshTimer !== null) {
+    window.clearTimeout(refreshTimer);
+    refreshTimer = null;
+  }
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(LEGACY_REFRESH_KEY);
 }
