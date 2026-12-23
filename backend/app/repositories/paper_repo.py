@@ -1,8 +1,9 @@
 from uuid import UUID
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.question_bank import DuplicateFlag, Paper, Question
+from app.core import cache_policy
+from app.models.question_bank import DuplicateFlag, Paper, Question, QuestionVersion
 
 
 class PaperRepository:
@@ -13,44 +14,118 @@ class PaperRepository:
         self.db.add(paper)
         await self.db.commit()
         await self.db.refresh(paper)
+        await cache_policy.papers_changed(paper.school_id)
         return paper
 
-    async def list_papers(self, status: str | None = None) -> list[Paper]:
+    async def list_papers(
+        self, status: str | None = None, school_id: UUID | None = None
+    ) -> list[Paper]:
         stmt = select(Paper)
+        if school_id:
+            stmt = stmt.where(Paper.school_id == school_id)
         if status:
             stmt = stmt.where(Paper.status == status)
         res = await self.db.execute(stmt.order_by(Paper.created_at.desc()))
         return list(res.scalars().all())
 
-    async def get_paper(self, paper_id: UUID) -> Paper | None:
-        res = await self.db.execute(select(Paper).where(Paper.id == paper_id))
+    async def get_papers_by_ids(self, paper_ids: list[UUID]) -> dict[UUID, Paper]:
+        if not paper_ids:
+            return {}
+        res = await self.db.execute(select(Paper).where(Paper.id.in_(paper_ids)))
+        return {p.id: p for p in res.scalars().all()}
+
+    async def get_paper(
+        self, paper_id: UUID, school_id: UUID | None = None
+    ) -> Paper | None:
+        stmt = select(Paper).where(Paper.id == paper_id)
+        if school_id:
+            stmt = stmt.where(Paper.school_id == school_id)
+        res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 
     async def save_paper(self, paper: Paper) -> Paper:
         await self.db.commit()
         await self.db.refresh(paper)
+        await cache_policy.papers_changed(paper.school_id)
         return paper
 
-    async def list_paper_questions(self, paper_id: UUID) -> list[Question]:
-        res = await self.db.execute(
-            select(Question).where(Question.paper_id == paper_id)
-        )
+    async def list_paper_questions(
+        self, paper_id: UUID, school_id: UUID | None = None
+    ) -> list[Question]:
+        stmt = select(Question).where(Question.paper_id == paper_id)
+        if school_id:
+            stmt = stmt.where(Question.school_id == school_id)
+        res = await self.db.execute(stmt)
         return list(res.scalars().all())
 
-    async def get_question(self, question_id: UUID) -> Question | None:
-        res = await self.db.execute(select(Question).where(Question.id == question_id))
+    async def get_question(
+        self, question_id: UUID, school_id: UUID | None = None
+    ) -> Question | None:
+        stmt = select(Question).where(Question.id == question_id)
+        if school_id:
+            stmt = stmt.where(Question.school_id == school_id)
+        res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
+
+    async def count_questions_by_paper(self, school_id: UUID) -> dict[UUID, int]:
+        res = await self.db.execute(
+            select(Question.paper_id, func.count())
+            .where(Question.school_id == school_id)
+            .group_by(Question.paper_id)
+        )
+        return {paper_id: count for paper_id, count in res.all()}
+
+    async def get_questions(
+        self, question_ids: list[UUID], school_id: UUID | None = None
+    ) -> dict[UUID, Question]:
+        if not question_ids:
+            return {}
+        stmt = select(Question).where(Question.id.in_(question_ids))
+        if school_id:
+            stmt = stmt.where(Question.school_id == school_id)
+        res = await self.db.execute(stmt)
+        return {q.id: q for q in res.scalars().all()}
 
     async def create_question(self, question: Question) -> Question:
         self.db.add(question)
         await self.db.commit()
         await self.db.refresh(question)
+        await cache_policy.papers_changed(question.school_id)
         return question
 
     async def save_question(self, question: Question) -> Question:
         await self.db.commit()
         await self.db.refresh(question)
+        await cache_policy.papers_changed(question.school_id)
         return question
+
+    async def list_question_versions(
+        self, question_id: UUID, school_id: UUID
+    ) -> list[QuestionVersion]:
+        res = await self.db.execute(
+            select(QuestionVersion)
+            .where(
+                QuestionVersion.question_id == question_id,
+                QuestionVersion.school_id == school_id,
+            )
+            .order_by(QuestionVersion.version.desc())
+        )
+        return list(res.scalars().all())
+
+    async def create_question_version(
+        self, version_row: QuestionVersion
+    ) -> QuestionVersion:
+        self.db.add(version_row)
+        await self.db.flush()
+        return version_row
+
+    async def list_pending_question_edits(self, school_id: UUID) -> list[Question]:
+        res = await self.db.execute(
+            select(Question)
+            .where(Question.school_id == school_id, Question.edit_status == "Pending")
+            .order_by(Question.updated_at.desc())
+        )
+        return list(res.scalars().all())
 
     async def list_approved_questions(
         self,
@@ -60,8 +135,27 @@ class PaperRepository:
         subject: str | None = None,
         chapter: str | None = None,
         difficulty: str | None = None,
+        school_id: UUID | None = None,
+        school_ids: list[UUID] | None = None,
     ) -> list[Question]:
         stmt = select(Question).where(Question.status == "Approved")
+        public_paper_ids = select(Paper.id).where(
+            Paper.status == "Approved",
+            Paper.visibility == "Public",
+            Paper.admin_approval_status == "Approved",
+        )
+        if school_ids is not None:
+            if not school_ids:
+                stmt = stmt.where(Question.paper_id.in_(public_paper_ids))
+            else:
+                stmt = stmt.where(
+                    or_(
+                        Question.school_id.in_(school_ids),
+                        Question.paper_id.in_(public_paper_ids),
+                    )
+                )
+        elif school_id:
+            stmt = stmt.where(Question.school_id == school_id)
         if board:
             stmt = stmt.where(Question.board == board)
         if class_level:
@@ -75,21 +169,24 @@ class PaperRepository:
         res = await self.db.execute(stmt.order_by(Question.created_at.desc()))
         return list(res.scalars().all())
 
-    async def list_duplicates(self) -> list[DuplicateFlag]:
-        res = await self.db.execute(
-            select(DuplicateFlag).order_by(DuplicateFlag.created_at.desc())
-        )
+    async def list_duplicates(self, school_id: UUID | None = None) -> list[DuplicateFlag]:
+        stmt = select(DuplicateFlag)
+        if school_id:
+            stmt = stmt.where(DuplicateFlag.school_id == school_id)
+        res = await self.db.execute(stmt.order_by(DuplicateFlag.created_at.desc()))
         return list(res.scalars().all())
 
     async def resolve_duplicate(
-        self, flag_id: UUID, resolution: str
+        self, flag_id: UUID, resolution: str, school_id: UUID | None = None
     ) -> DuplicateFlag | None:
-        res = await self.db.execute(
-            select(DuplicateFlag).where(DuplicateFlag.id == flag_id)
-        )
+        stmt = select(DuplicateFlag).where(DuplicateFlag.id == flag_id)
+        if school_id:
+            stmt = stmt.where(DuplicateFlag.school_id == school_id)
+        res = await self.db.execute(stmt)
         flag = res.scalar_one_or_none()
         if flag:
             flag.resolution = resolution
             await self.db.commit()
             await self.db.refresh(flag)
+            await cache_policy.duplicates_changed(flag.school_id)
         return flag

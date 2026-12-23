@@ -161,8 +161,8 @@ def admin_env(monkeypatch):
     async def fake_count_users(self):
         return len(db.users)
 
-    async def fake_list_users(self):
-        return db.users
+    async def fake_list_users(self, limit=100, offset=0):
+        return db.users[offset : offset + limit]
 
     async def fake_get_user_by_id(self, uid):
         return next((u for u in db.users if u.id == uid), None)

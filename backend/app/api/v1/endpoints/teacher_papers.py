@@ -1,13 +1,21 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import cache_policy as cp
 from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.models.question_bank import Paper, Question
+from app.repositories.notification_repo import NotificationRepository
 from app.repositories.paper_repo import PaperRepository
-from app.schemas.paper import PaperOut, QuestionCreate, QuestionOut, QuestionUpdate
+from app.schemas.paper import (
+    PaperOut,
+    QuestionCreate,
+    QuestionOut,
+    QuestionUpdate,
+    QuestionVersionOut,
+)
 from app.services.extraction import extract_questions
 from app.services.paper_service import PaperService
 from app.services.storage_r2 import MAX_UPLOAD_BYTES, upload_to_r2, validate_file_signature_and_size
@@ -87,6 +95,7 @@ async def upload_paper(
         ))
     await db.commit()
     await db.refresh(created)
+    await cp.papers_changed(created.school_id)
     return created
 
 
@@ -101,11 +110,24 @@ async def own_paper(paper_id: UUID, user: CurrentUser, db: AsyncSession, editing
 
 @router.get("/papers", response_model=list[PaperOut])
 async def list_my_papers(
+    request: Request,
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    papers = await PaperRepository(db).list_papers()
-    return [p for p in papers if str(p.school_id) == current_user.school_id]
+    async def load():
+        repo = PaperRepository(db)
+        school_id = UUID(current_user.school_id)
+        papers = await repo.list_papers(school_id=school_id)
+        counts = await repo.count_questions_by_paper(school_id)
+        return [
+            PaperOut.model_validate(p).model_copy(update={"question_count": counts.get(p.id, 0)})
+            for p in papers
+        ]
+
+    return await cp.serve(
+        request, current_user.school_id, cp.PAPERS, load,
+        response_type=list[PaperOut], params={"v": "mine"},
+    )
 
 
 @router.get("/papers/{paper_id}/questions", response_model=list[QuestionOut])
@@ -115,7 +137,9 @@ async def get_paper_questions(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     await own_paper(paper_id, current_user, db)
-    questions = await PaperRepository(db).list_paper_questions(paper_id)
+    questions = await PaperRepository(db).list_paper_questions(
+        paper_id, school_id=UUID(current_user.school_id)
+    )
     return sorted(questions, key=lambda q: (q.created_at, str(q.id)))
 
 
@@ -126,11 +150,36 @@ async def update_extracted_question(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    question = await PaperRepository(db).get_question(question_id)
+    school_id = UUID(current_user.school_id)
+    question = await PaperRepository(db).get_question(question_id, school_id=school_id)
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
-    await own_paper(question.paper_id, current_user, db, editing=True)
-    return await PaperService(db).update_question(question_id, body)
+    paper = await own_paper(question.paper_id, current_user, db, editing=False)
+    if paper.status not in ("Draft", "Rejected", "Submitted", "Approved"):
+        raise HTTPException(
+            status_code=409,
+            detail=f"A {paper.status} paper cannot be changed",
+        )
+    return await PaperService(db).update_question(
+        question_id,
+        body,
+        school_id=school_id,
+        editor_id=UUID(current_user.user_id),
+    )
+
+
+@router.get("/questions/{question_id}/versions", response_model=list[QuestionVersionOut])
+async def list_question_versions(
+    question_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    school_id = UUID(current_user.school_id)
+    repo = PaperRepository(db)
+    question = await repo.get_question(question_id, school_id=school_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    return await repo.list_question_versions(question_id, school_id=school_id)
 
 
 @router.delete("/questions/{question_id}")
@@ -139,12 +188,17 @@ async def remove_extracted_question(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    question = await PaperRepository(db).get_question(question_id)
+    question = await PaperRepository(db).get_question(
+        question_id, school_id=UUID(current_user.school_id)
+    )
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
-    await own_paper(question.paper_id, current_user, db, editing=True)
+    await own_paper(question.paper_id, current_user, db, editing=False)
+    if question.status == "Approved":
+        raise HTTPException(status_code=409, detail="Approved questions cannot be deleted")
     await db.delete(question)
     await db.commit()
+    await cp.papers_changed(question.school_id)
     return {"removed": str(question_id)}
 
 
@@ -155,7 +209,9 @@ async def add_missing_question(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    await own_paper(paper_id, current_user, db, editing=True)
+    paper = await own_paper(paper_id, current_user, db, editing=False)
+    if paper.status not in ("Draft", "Rejected", "Submitted"):
+        raise HTTPException(status_code=409, detail=f"A {paper.status} paper cannot add new questions")
     return await PaperService(db).add_question(
         paper_id, UUID(current_user.school_id), body
     )
@@ -167,8 +223,11 @@ async def submit_paper_to_hod(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    await own_paper(paper_id, current_user, db, editing=True)
-    questions = await PaperRepository(db).list_paper_questions(paper_id)
+    school_id = UUID(current_user.school_id)
+    paper = await own_paper(paper_id, current_user, db, editing=False)
+    if paper.status not in ("Draft", "Rejected", "Submitted"):
+        raise HTTPException(status_code=409, detail=f"A {paper.status} paper cannot add new questions")
+    questions = await PaperRepository(db).list_paper_questions(paper_id, school_id=school_id)
     ordered = sorted(questions, key=lambda q: (q.created_at, str(q.id)))
     missing = [str(n) for n, q in enumerate(ordered, 1) if q.options and q.correct_option is None]
     if missing:
@@ -176,4 +235,12 @@ async def submit_paper_to_hod(
             status_code=409,
             detail=f"Set the correct answer for {len(missing)} question(s) first: question {', '.join(missing)}",
         )
-    return await PaperService(db).submit_paper(paper_id)
+    submitted = await PaperService(db).submit_paper(paper_id, school_id=school_id)
+    await NotificationRepository(db).emit(
+        school_id=school_id,
+        target_role="HOD",
+        title="New Paper Submitted",
+        detail=f"'{submitted.title}' was submitted for HOD review.",
+        path=f"/hod/papers/{submitted.id}/review",
+    )
+    return submitted

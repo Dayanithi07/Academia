@@ -93,9 +93,11 @@ export const UploadPaperPage: React.FC = () => {
           <SkeletonList items={3} variant="row" />
         ) : (
           papers.map((p) => (
-            <button key={p.id} type="button" onClick={() => navigate(`/teacher/papers/${p.id}/extract`)} className="text-left flex justify-between gap-gutter-sm py-1 cursor-pointer">
+            <button key={p.id} type="button" onClick={() => navigate(`/teacher/papers/${p.id}/extract`)} className="text-left flex justify-between gap-gutter-sm py-1 cursor-pointer hover:text-light-accent dark:hover:text-dark-accent">
               <span>{p.title} · Class {p.class_level} {p.subject}</span>
-              <span className="font-label text-label-md">{p.status}</span>
+              <span className="font-label text-label-md">
+                {p.status}{p.status === 'Approved' ? ' · Edit / Versions' : ''}
+              </span>
             </button>
           ))
         )}

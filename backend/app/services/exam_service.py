@@ -27,9 +27,9 @@ class ExamService:
         self.exams = ExamRepository(db)
         self.papers = PaperRepository(db)
 
-    async def auto_assemble(self, body: AutoAssembleRequest) -> dict:
+    async def auto_assemble(self, body: AutoAssembleRequest, school_id: UUID) -> dict:
         approved = await self.papers.list_approved_questions(
-            class_level=body.class_level, subject=body.subject
+            class_level=body.class_level, subject=body.subject, school_id=school_id
         )
         selected = []
         running_marks = 0
@@ -56,9 +56,8 @@ class ExamService:
         total_marks = body.total_marks
         if body.publish:
             approved = await self.papers.list_approved_questions(
-                class_level=body.class_level, subject=body.subject
+                class_level=body.class_level, subject=body.subject, school_id=school_id
             )
-            approved = [q for q in approved if q.school_id == school_id]
             if body.question_ids:
                 wanted = set(body.question_ids)
                 approved = [q for q in approved if q.id in wanted]
@@ -83,7 +82,7 @@ class ExamService:
         self, exam_id: UUID, student_id: UUID, student_name: str, school_id: UUID
     ) -> ExamStartResponse:
         exam = await self.exams.get_exam(exam_id)
-        if not exam:
+        if not exam or exam.school_id != school_id:
             raise HTTPException(status_code=404, detail="Examination not found")
         if exam.status != "Live":
             raise HTTPException(status_code=409, detail="Examination is not live")
@@ -97,7 +96,9 @@ class ExamService:
         ]
 
         # One attempt per student: resume it if still open.
-        for previous in await self.exams.list_student_attempts(student_id):
+        for previous in await self.exams.list_student_attempts(
+            student_id, school_id=school_id
+        ):
             if previous.exam_id != exam.id:
                 continue
             if previous.status != "In Progress":
@@ -135,22 +136,49 @@ class ExamService:
     async def questions_for(self, exam: Exam) -> list:
         """The picked questions, or every approved one for exams without a selection."""
         approved = await self.papers.list_approved_questions(
-            class_level=exam.class_level, subject=exam.subject
+            class_level=exam.class_level,
+            subject=exam.subject,
+            school_id=exam.school_id,
         )
-        approved = [q for q in approved if q.school_id == exam.school_id]
         if exam.question_ids:
             by_id = {str(q.id): q for q in approved}
             return [by_id[i] for i in exam.question_ids if i in by_id]
         return approved
 
-    async def require_own_attempt(self, attempt_id: UUID, student_id: UUID) -> ExamAttempt:
+    async def require_own_attempt(
+        self,
+        attempt_id: UUID,
+        student_id: UUID,
+        exam_id: UUID | None = None,
+        school_id: UUID | None = None,
+    ) -> ExamAttempt:
         attempt = await self.exams.get_attempt(attempt_id)
         if not attempt or attempt.student_id != student_id:
             raise HTTPException(status_code=404, detail="Attempt not found")
+        if school_id is not None and attempt.school_id != school_id:
+            raise HTTPException(status_code=404, detail="Attempt not found")
+        if exam_id is not None and attempt.exam_id != exam_id:
+            raise HTTPException(status_code=404, detail="Attempt not found for this examination")
         return attempt
 
-    async def submit_exam(self, body: ExamSubmitRequest, student_id: UUID) -> ExamAttempt:
-        await self.require_own_attempt(body.attempt_id, student_id)
+    async def require_school_exam(self, exam_id: UUID, school_id: UUID) -> Exam:
+        exam = await self.exams.get_exam(exam_id)
+        if not exam or exam.school_id != school_id:
+            raise HTTPException(status_code=404, detail="Examination not found")
+        return exam
+
+    async def submit_exam(
+        self,
+        body: ExamSubmitRequest,
+        student_id: UUID,
+        exam_id: UUID | None = None,
+        school_id: UUID | None = None,
+    ) -> ExamAttempt:
+        if exam_id is not None and school_id is not None:
+            await self.require_school_exam(exam_id, school_id)
+        await self.require_own_attempt(
+            body.attempt_id, student_id, exam_id, school_id=school_id
+        )
         existing = await self.exams.get_attempt_by_idempotency(body.idempotency_key)
         if existing and existing.id == body.attempt_id:
             return existing
@@ -182,6 +210,8 @@ class ExamService:
 
         score = 0.0
         exam = await self.exams.get_exam(attempt.exam_id)
+        if school_id is not None and (not exam or exam.school_id != school_id):
+            raise HTTPException(status_code=404, detail="Examination not found")
         if exam:
             questions = await self.questions_for(exam)
             by_id = {str(q.id): q for q in questions}
@@ -198,11 +228,18 @@ class ExamService:
         return await self.exams.save_attempt(attempt)
 
     async def grade_subjective(
-        self, attempt_id: UUID, score: float
+        self, exam_id: UUID, attempt_id: UUID, school_id: UUID, score: float
     ) -> ExamAttempt:
+        await self.require_school_exam(exam_id, school_id)
         attempt = await self.exams.get_attempt(attempt_id)
-        if not attempt:
-            raise HTTPException(status_code=404, detail="Attempt not found")
-        attempt.score = min(score, attempt.max_score)
+        if not attempt or attempt.exam_id != exam_id or attempt.school_id != school_id:
+            raise HTTPException(status_code=404, detail="Attempt not found for this examination")
+        if attempt.status == "In Progress":
+            raise HTTPException(status_code=409, detail="The student has not submitted this attempt yet")
+        if score < 0 or score > attempt.max_score:
+            raise HTTPException(
+                status_code=422, detail=f"Score must be between 0 and {attempt.max_score:g}"
+            )
+        attempt.score = score
         attempt.status = "Evaluated"
         return await self.exams.save_attempt(attempt)

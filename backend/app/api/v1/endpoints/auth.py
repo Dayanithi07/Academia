@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.database import get_db
 from app.schemas.auth import LoginRequest, TokenResponse
+from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 
 REFRESH_COOKIE_NAME = "refresh_token"
@@ -32,6 +33,15 @@ async def login(
 ) -> TokenResponse:
     ip = request.client.host if request.client else "unknown"
     token, refresh_token = await AuthService(db).login(body.email, body.password, ip)
+    if db is not None:
+        await AuditService(db).record(
+            actor=token.name or token.user_id,
+            actor_role=token.role,
+            school=token.school_id,
+            action="auth.login",
+            target_resource=body.email.lower(),
+            ip_address=ip,
+        )
     _set_refresh_cookie(response, refresh_token)
     return token
 

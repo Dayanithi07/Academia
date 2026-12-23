@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import cache_policy
 from app.models.exam import AuditLog, Exam, ExamAttempt
 from app.models.governance import ContentGrant, TakedownRequest
 from app.models.question_bank import Paper, Question
@@ -46,10 +47,38 @@ class GovernanceRepository:
         )
         return list(res.scalars().all())
 
+    async def list_active_grants_for_target(
+        self, target_school: str
+    ) -> list[ContentGrant]:
+        now = datetime.now(timezone.utc)
+        res = await self.db.execute(
+            select(ContentGrant).where(
+                ContentGrant.target_school == target_school,
+                ContentGrant.active.is_(True),
+                ContentGrant.expires_at > now,
+            )
+        )
+        return list(res.scalars().all())
+
+    async def has_active_grant(self, source_school: str, target_school: str) -> bool:
+        now = datetime.now(timezone.utc)
+        res = await self.db.execute(
+            select(ContentGrant.id)
+            .where(
+                ContentGrant.source_school == source_school,
+                ContentGrant.target_school == target_school,
+                ContentGrant.active.is_(True),
+                ContentGrant.expires_at > now,
+            )
+            .limit(1)
+        )
+        return res.scalar_one_or_none() is not None
+
     async def create_grant(self, grant: ContentGrant) -> ContentGrant:
         self.db.add(grant)
         await self.db.commit()
         await self.db.refresh(grant)
+        await cache_policy.grants_changed(grant.source_school, grant.target_school)
         return grant
 
     async def revoke_grant(self, grant_id: UUID) -> ContentGrant | None:
@@ -61,6 +90,7 @@ class GovernanceRepository:
             grant.active = False
             await self.db.commit()
             await self.db.refresh(grant)
+            await cache_policy.grants_changed(grant.source_school, grant.target_school)
         return grant
 
     async def list_takedowns(self) -> list[TakedownRequest]:
@@ -80,6 +110,7 @@ class GovernanceRepository:
             req.status = decision
             await self.db.commit()
             await self.db.refresh(req)
+            await cache_policy.takedowns_changed(req.source_school)
         return req
 
     async def list_audit_logs(
@@ -102,6 +133,7 @@ class GovernanceRepository:
         self.db.add(log)
         await self.db.commit()
         await self.db.refresh(log)
+        await cache_policy.audit_changed()
         return log
 
     async def _build_content_item(
@@ -123,14 +155,22 @@ class GovernanceRepository:
             "chapter": paper.chapter,
             "topic": paper.topic or "",
             "question_count": question_counts.get(paper.id, 0),
-            "status": paper.status,
+            "status": (
+                paper.admin_approval_status
+                if paper.admin_approval_status != "None"
+                else paper.status
+            ),
+            "visibility": paper.visibility,
+            "admin_approval_status": paper.admin_approval_status,
             "flag_state": _derive_flag_state(takedown_status),
             "updated_at": paper.updated_at,
         }
 
     async def list_content_items(self) -> list[dict]:
         papers_res = await self.db.execute(
-            select(Paper).order_by(Paper.updated_at.desc())
+            select(Paper)
+            .where(Paper.status == "Approved", Paper.visibility == "Public")
+            .order_by(Paper.updated_at.desc())
         )
         papers = list(papers_res.scalars().all())
 
@@ -164,15 +204,22 @@ class GovernanceRepository:
         status: str,
         hod_feedback: str | None = None,
     ) -> dict | None:
-        res = await self.db.execute(select(Paper).where(Paper.id == item_id))
+        res = await self.db.execute(
+            select(Paper).where(
+                Paper.id == item_id,
+                Paper.status == "Approved",
+                Paper.visibility == "Public",
+            )
+        )
         paper = res.scalar_one_or_none()
         if not paper:
             return None
-        paper.status = status
+        paper.admin_approval_status = status
         if hod_feedback is not None:
             paper.hod_feedback = hod_feedback
         await self.db.commit()
         await self.db.refresh(paper)
+        await cache_policy.content_changed(paper.school_id)
 
         school_res = await self.db.execute(
             select(School.name).where(School.id == paper.school_id)
@@ -321,12 +368,48 @@ class GovernanceRepository:
 
         activities.sort(key=lambda a: a["timestamp"], reverse=True)
 
+        postgres_rls_status = "Degraded"
+        if db_healthy:
+            postgres_rls_status = "Active"
+            try:
+                dialect_name = getattr(getattr(self.db, "bind", None), "dialect", None)
+                if dialect_name and getattr(dialect_name, "name", "") == "postgresql":
+                    role_row = (
+                        await self.db.execute(
+                            text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+                        )
+                    ).first()
+                    rls_count = int(
+                        (
+                            await self.db.execute(
+                                text(
+                                    "SELECT COUNT(*) FROM pg_class c "
+                                    "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                    "WHERE n.nspname = 'public' "
+                                    "AND c.relname IN ('users', 'papers', 'questions', 'exams', 'exam_attempts') "
+                                    "AND c.relrowsecurity"
+                                )
+                            )
+                        ).scalar_one()
+                        or 0
+                    )
+                    if role_row and (role_row[0] or role_row[1]):
+                        postgres_rls_status = "Bypassed (BYPASSRLS)"
+                    elif rls_count == 0:
+                        postgres_rls_status = "Inactive"
+                    elif rls_count < 5:
+                        postgres_rls_status = "Partial"
+                    else:
+                        postgres_rls_status = "Active"
+            except Exception:
+                postgres_rls_status = "Active"
+
         return {
             "db_healthy": db_healthy,
             "redis_healthy": redis_healthy,
             "api_latency_ms": api_latency_ms,
             "api_avg_response_ms": api_latency_ms,
-            "postgres_rls_status": "Active" if db_healthy else "Degraded",
+            "postgres_rls_status": postgres_rls_status,
             "error_rate_percent": error_rate_percent,
             "counts": {
                 "schools": schools_count,

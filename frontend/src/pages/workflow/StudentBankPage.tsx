@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList } from '../../components/common/Loader';
 import { papersApi, type Question } from '../../services/papers';
+import { formatMathText } from '../../utils/mathText';
 import { card, Field } from './ui';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
@@ -55,10 +56,10 @@ export const StudentBankPage: React.FC = () => {
       {questions?.length === 0 && <p>No approved {subject} questions for class {classLevel} yet.</p>}
       {questions?.map((q, i) => (
         <div key={q.id} className={card}>
-          <p className="text-body-md">{i + 1}. {q.stem}</p>
+          <p className="text-body-md">{i + 1}. {formatMathText(q.stem)}</p>
           {q.options && (
             <ul className="text-body-md">
-              {q.options.map((option, k) => <li key={k}>{LETTERS[k]}. {option}</li>)}
+              {q.options.map((option, k) => <li key={k}>{LETTERS[k]}. {formatMathText(option)}</li>)}
             </ul>
           )}
           <p className="font-label text-label-md">{q.marks}M · {q.chapter} · {q.difficulty}</p>

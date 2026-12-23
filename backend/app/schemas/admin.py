@@ -45,12 +45,24 @@ class SchoolOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+def validate_password_strength(password: str) -> str:
+    """Enforce minimum 8 chars with at least one letter and one digit."""
+    if len(password) < 8 or not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
+        raise ValueError("Password must be at least 8 characters and include at least one letter and one digit")
+    return password
+
+
 class UserCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=255)
     email: EmailStr
     school_id: UUID
     role: str = Field(..., pattern="^(Admin|HOD|Teacher|Student)$")
-    password: str = Field(..., min_length=6)
+    password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, v: str) -> str:
+        return validate_password_strength(v)
 
     @field_validator("role", mode="before")
     @classmethod
@@ -123,12 +135,14 @@ class SchoolContentItemOut(BaseModel):
     topic: str
     question_count: int
     status: str
+    visibility: str = "Public"
+    admin_approval_status: str = "Pending"
     flag_state: str
     updated_at: datetime
 
 
 class ContentStatusUpdateRequest(BaseModel):
-    status: str = Field(..., pattern="^(Draft|Submitted|Approved|Rejected)$")
+    status: str = Field(..., pattern="^(Approved|Rejected)$")
     hod_feedback: str | None = Field(default=None, max_length=1000)
 
 
@@ -160,3 +174,5 @@ class TelemetryOut(BaseModel):
     error_rate_percent: float
     counts: TelemetryCountsOut
     recent_activities: list[ActivityItemOut]
+    # This worker's response-cache counters since it started: hit, miss, bypass, error.
+    cache: dict[str, int] = {}

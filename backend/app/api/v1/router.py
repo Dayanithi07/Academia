@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     auth,
     hod,
     hod_reports,
+    notifications,
     question_bank,
     registration,
     student_analytics,
@@ -24,6 +25,7 @@ api_router.include_router(question_bank.router)
 api_router.include_router(teacher_exams.router)
 api_router.include_router(student_exams.router)
 api_router.include_router(student_analytics.router)
+api_router.include_router(notifications.router)
 
 
 @api_router.get("/ping", tags=["Health"])

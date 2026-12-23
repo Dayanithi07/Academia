@@ -33,21 +33,6 @@ interface AdminContentPageProps {
   takedowns: TakedownRequest[];
   grants: ContentGrant[];
   contentItems: SchoolContentItem[];
-  onResolveTakedown: (
-    id: string,
-    decision: 'Approved' | 'Dismissed'
-  ) => Promise<void>;
-  onCreateGrant: (input: {
-    sourceSchool: string;
-    targetSchool: string;
-    resourceTitle: string;
-    expiresAt: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  onRevokeGrant: (id: string) => Promise<void>;
-  onUpdateContentStatus: (
-    id: string,
-    nextStatus: WorkflowStatus
-  ) => Promise<void>;
 }
 
 type ContentTab = 'takedowns' | 'grants' | 'status';
@@ -110,10 +95,6 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
   takedowns: propTakedowns,
   grants: propGrants,
   contentItems: propContentItems,
-  onResolveTakedown: _onResolveTakedown,
-  onCreateGrant: _onCreateGrant,
-  onRevokeGrant: _onRevokeGrant,
-  onUpdateContentStatus: _onUpdateContentStatus,
 }) => {
   const queryClient = useQueryClient();
   const { data: liveSchools, isLoading: schoolsLoading } = useQuery({

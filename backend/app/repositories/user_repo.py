@@ -13,8 +13,10 @@ class UserRepository:
         res = await self.db.execute(select(func.count()).select_from(User))
         return int(res.scalar_one())
 
-    async def list_all(self) -> list[User]:
-        res = await self.db.execute(select(User).order_by(User.created_at.desc()))
+    async def list_all(self, limit: int = 100, offset: int = 0) -> list[User]:
+        res = await self.db.execute(
+            select(User).order_by(User.created_at.desc()).offset(offset).limit(limit)
+        )
         return list(res.scalars().all())
 
     async def get_by_id(self, user_id: UUID) -> User | None:

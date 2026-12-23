@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { formatMathText } from '../../utils/mathText';
 import type { Question } from '../../types/academia';
 import { StatusBadge } from '../common/StatusBadge';
 
@@ -40,7 +41,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       </div>
 
       <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-        {question.stem}
+        {formatMathText(question.stem)}
       </p>
 
       {question.aiExplanation && (

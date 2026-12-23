@@ -1,10 +1,13 @@
 import csv
 import io
+import secrets
 from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import cache_policy
 from app.core.security import hash_password
+from app.dependencies.auth import invalidate_user_cache
 from app.models.governance import ContentGrant
 from app.models.school import School
 from app.models.user import User
@@ -49,7 +52,9 @@ class AdminService:
             classes=data.classes,
             status=data.status,
         )
-        return await self.schools.create(school)
+        created = await self.schools.create(school)
+        await cache_policy.schools_changed()
+        return created
 
     async def update_school(self, school_id: UUID, data: SchoolUpdate) -> School:
         school = await self.schools.get_by_id(school_id)
@@ -73,7 +78,9 @@ class AdminService:
             school.classes = data.classes
         if data.status is not None:
             school.status = data.status
-        return await self.schools.save(school)
+        saved = await self.schools.save(school)
+        await cache_policy.schools_changed()
+        return saved
 
     async def create_user(self, data: UserCreate) -> User:
         if await self.users.count() >= MAX_USERS_CAP:
@@ -98,7 +105,9 @@ class AdminService:
             role=data.role,
             password_hash=hash_password(data.password),
         )
-        return await self.users.create(user)
+        created = await self.users.create(user)
+        await cache_policy.users_changed()
+        return created
 
     async def update_user(self, user_id: UUID, data: UserUpdate) -> User:
         user = await self.users.get_by_id(user_id)
@@ -126,7 +135,10 @@ class AdminService:
             user.role = data.role
         if data.status is not None:
             user.status = data.status
-        return await self.users.save(user)
+        saved = await self.users.save(user)
+        invalidate_user_cache(str(user.id))
+        await cache_policy.users_changed()
+        return saved
 
     async def bulk_import_users(self, csv_text: str) -> int:
         if not csv_text.strip():
@@ -160,16 +172,28 @@ class AdminService:
             if role not in ("Admin", "HOD", "Teacher", "Student"):
                 role = "Student"
 
+            raw_password = row.get("password")
+            if raw_password:
+                if len(raw_password) < 8:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail=f"Password for {email} must be at least 8 characters",
+                    )
+            else:
+                raw_password = secrets.token_urlsafe(16)
+
             user = User(
                 name=name,
                 email=email,
                 school_id=school.id,
                 school_name=school.name,
                 role=role,
-                password_hash=hash_password(row.get("password") or "Academia#2026"),
+                password_hash=hash_password(raw_password),
             )
             await self.users.create(user)
             imported += 1
+        if imported:
+            await cache_policy.users_changed()
         return imported
 
     async def create_grant(

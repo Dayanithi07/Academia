@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Library, Sparkles } from 'lucide-react';
 import { SkeletonCard, SkeletonList } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { getUserName } from '../../services/apiClient';
 import type {
   StudentAiRecommendation,
   StudentAssignedExam,
@@ -50,7 +51,15 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
     exams.find((e) => e.status === 'Upcoming') ??
     exams[0];
 
-  const topWeakTopic = weakTopics[1] ?? weakTopics[0];
+  const topWeakTopic = weakTopics[0];
+  const firstName = getUserName().split(' ')[0];
+  const welcomeLine = liveOrNextExam
+    ? liveOrNextExam.status === 'Live Now'
+      ? `${liveOrNextExam.title} is live now.`
+      : liveOrNextExam.status === 'Upcoming'
+      ? `Your next examination is ${liveOrNextExam.title}.`
+      : 'You have no examinations waiting.'
+    : 'No examinations have been assigned to you yet.';
   const topRecommendation = recommendations[0];
 
   const goPracticeRecommendation = (rec?: StudentAiRecommendation) => {
@@ -71,10 +80,10 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
       <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md lg:gap-gutter-lg">
         <div className="flex flex-col gap-1">
           <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-            Welcome back, Ananya!
+            {firstName ? `Welcome back, ${firstName}!` : 'Welcome back!'}
           </h2>
           <p className="font-body text-body-sm lg:text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Your Physics board mock exam is live until 6:00 PM today. AI practice sets are updated from your last attempt.
+            {welcomeLine} Practice topics are based on your submitted attempts.
           </p>
         </div>
 
@@ -106,15 +115,20 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Upcoming / Live Exam
               </span>
-              <StatusBadge label="Due in 4h 20m" tone="success" />
+              {liveOrNextExam && (
+                <StatusBadge
+                  label={liveOrNextExam.startsInLabel ?? liveOrNextExam.dueLabel ?? liveOrNextExam.status}
+                  tone="success"
+                />
+              )}
             </div>
             <h3 className="font-title text-title-md lg:text-title-lg text-light-on-surface dark:text-dark-on-surface">
-              {liveOrNextExam?.title ?? 'Class 12 Physics Mock Test 3'}
+              {liveOrNextExam?.title ?? 'No exam assigned'}
             </h3>
             <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
               {liveOrNextExam
                 ? `${liveOrNextExam.totalMarks} Marks · ${liveOrNextExam.durationMinutes} mins`
-                : '80 Marks · 180 mins'}
+                : 'Check back once your teacher publishes one.'}
             </p>
           </div>
           <button
@@ -158,34 +172,34 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
           </button>
         </article>
 
-        {/* Card 3: Weak Topic Alert */}
+        {/* Card 3: Weak Topic Alert (only when real attempt data exists) */}
         <article className="bg-light-warning-tint dark:bg-dark-warning-tint border border-light-warning/30 dark:border-dark-warning/30 rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm lg:gap-gutter-md">
           <div className="flex flex-col gap-gutter-xs">
             <div className="flex items-center justify-between gap-gutter-sm">
               <span className="font-label text-label-md text-light-on-warning-tint dark:text-dark-on-warning-tint">
                 Weak Topic Alert
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-mono-sm tabular-nums">
-                {topWeakTopic?.accuracyPercent ?? 45}% accuracy
-              </span>
+              {topWeakTopic && (
+                <span className="px-2 py-0.5 rounded-full bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-mono-sm tabular-nums">
+                  {topWeakTopic.accuracyPercent}% accuracy
+                </span>
+              )}
             </div>
             <h3 className="font-title text-title-md lg:text-title-lg text-light-on-warning-tint dark:text-dark-on-warning-tint">
-              Electrostatics — Gauss&apos;s Law
+              {topWeakTopic ? topWeakTopic.topic : 'No weak topics yet'}
             </h3>
             <p className="font-body text-body-sm text-light-on-warning-tint dark:text-dark-on-warning-tint">
-              Carries {topWeakTopic?.boardWeightagePercent ?? 8}% board weightage in Class 12 Physics.
+              {topWeakTopic
+                ? `Carries ${topWeakTopic.boardWeightagePercent}% board weightage.`
+                : 'Submit an examination and the topics that need practice will appear here.'}
             </p>
           </div>
           <button
             type="button"
-            onClick={() =>
-              goPracticeRecommendation(
-                recommendations.find((r) => r.topic.includes('Gauss')) ?? topRecommendation
-              )
-            }
+            onClick={() => goPracticeRecommendation(topRecommendation)}
             className="self-start px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md cursor-pointer"
           >
-            Start Recommended Practice
+            {topRecommendation ? 'Start Recommended Practice' : 'Browse Question Bank'}
           </button>
         </article>
       </section>
@@ -202,7 +216,14 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
           </div>
 
           <div className="flex flex-col gap-gutter-sm">
-            {recommendations.map((rec, index) => (
+            {recommendations.length === 0 ? (
+              <div className="p-gutter-md rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-center flex flex-col items-center gap-gutter-xs">
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  No AI recommendations queued yet. Submit an examination or browse the question bank to practice.
+                </p>
+              </div>
+            ) : (
+              recommendations.map((rec, index) => (
               <div
                 key={rec.id}
                 className="p-gutter-sm lg:p-gutter-md rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm lg:gap-gutter-md"
@@ -230,7 +251,8 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
                   Practice
                 </button>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </article>
 
@@ -241,7 +263,7 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
               Approved Question Bank Quick Access
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Explore 1,420 HOD-verified previous year and sample board questions by subject and difficulty.
+              Explore HOD-verified previous year and sample board questions by subject and difficulty.
             </p>
             <button
               type="button"
@@ -258,32 +280,38 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
               Recent Exam Results
             </h2>
             <div className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-              {attempts.slice(0, 3).map((att) => {
-                const pct = Math.round((att.totalScore / att.maxScore) * 100);
-                const pillTone = pct >= 80 ? 'success' : 'accent';
-                return (
-                  <button
-                    key={att.id}
-                    type="button"
-                    onClick={() => navigate(`/student/results?attemptId=${att.id}`)}
-                    className="py-gutter-sm flex items-center justify-between gap-gutter-sm text-left hover:opacity-85 cursor-pointer"
-                  >
-                    <div className="flex flex-col min-w-0">
-                      <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
-                        {att.shortTitle}
-                      </span>
-                      <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        Submitted {att.submittedAt.split(',')[0]} · {att.timeTakenMinutes} mins
-                      </span>
-                    </div>
-                    <StatusBadge
-                      label={`${att.totalScore} / ${att.maxScore} · ${pct}%`}
-                      tone={pillTone}
-                      mono
-                    />
-                  </button>
-                );
-              })}
+              {attempts.length === 0 ? (
+                <p className="py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  No exam results yet. Completed examinations will appear here.
+                </p>
+              ) : (
+                attempts.slice(0, 3).map((att) => {
+                  const pct = Math.round((att.totalScore / Math.max(1, att.maxScore)) * 100);
+                  const pillTone = pct >= 80 ? 'success' : 'accent';
+                  return (
+                    <button
+                      key={att.id}
+                      type="button"
+                      onClick={() => navigate(`/student/results?attemptId=${att.id}`)}
+                      className="py-gutter-sm flex items-center justify-between gap-gutter-sm text-left hover:opacity-85 cursor-pointer"
+                    >
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">
+                          {att.shortTitle}
+                        </span>
+                        <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          Submitted {att.submittedAt.split(',')[0]} · {att.timeTakenMinutes} mins
+                        </span>
+                      </div>
+                      <StatusBadge
+                        label={`${att.totalScore} / ${att.maxScore} · ${pct}%`}
+                        tone={pillTone}
+                        mono
+                      />
+                    </button>
+                  );
+                })
+              )}
             </div>
           </article>
         </div>

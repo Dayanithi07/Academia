@@ -16,18 +16,6 @@ interface AdminUsersPageProps {
   users: User[];
   schools: School[];
   totalUsersCount: number;
-  onSaveUser: (input: {
-    id?: string;
-    name: string;
-    email: string;
-    schoolId: string;
-    role: UserRole;
-    tempPassword?: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  onToggleUserStatus: (userId: string) => Promise<void>;
-  onBulkImportCsv: (
-    csvText: string
-  ) => Promise<{ ok: boolean; importedCount: number; error?: string }>;
 }
 
 const SAMPLE_CSV = `Name,Email,School,Role
@@ -62,16 +50,13 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
   users,
   schools,
   totalUsersCount: _totalUsersCount,
-  onSaveUser: _onSaveUser,
-  onToggleUserStatus: _onToggleUserStatus,
-  onBulkImportCsv: _onBulkImportCsv,
 }) => {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [schoolFilter, setSchoolFilter] = useState('All 5 Schools');
+  const [schoolFilter, setSchoolFilter] = useState('All Schools');
   const [roleFilter, setRoleFilter] = useState('All Roles');
   const [statusFilter, setStatusFilter] = useState('All');
 
@@ -120,7 +105,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
       u.name.toLowerCase().includes(q) ||
       u.email.toLowerCase().includes(q);
     const matchesSchool =
-      schoolFilter === 'All 5 Schools' || u.schoolName === schoolFilter;
+      schoolFilter === 'All Schools' || u.schoolName === schoolFilter;
     const matchesRole = roleFilter === 'All Roles' || u.role === roleFilter;
     const matchesStatus = statusFilter === 'All' || u.status === statusFilter;
     return matchesSearch && matchesSchool && matchesRole && matchesStatus;
@@ -478,7 +463,10 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
             onChange={setSchoolFilter}
             ariaLabel="Filter by school"
             options={[
-              { value: 'All 5 Schools', label: 'All 5 Schools' },
+              {
+                value: 'All Schools',
+                label: schools.length > 0 ? `All Schools (${schools.length})` : 'All Schools',
+              },
               ...schools.map((s) => ({ value: s.name, label: s.name })),
             ]}
           />
@@ -540,7 +528,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
                       type="button"
                       onClick={() => {
                         setSearchQuery('');
-                        setSchoolFilter('All 5 Schools');
+                        setSchoolFilter('All Schools');
                         setRoleFilter('All Roles');
                         setStatusFilter('All');
                       }}

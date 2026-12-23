@@ -3,7 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { GraduationCap, Moon, Sun, Timer } from 'lucide-react';
 import { Spinner } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
+import { formatMathText } from '../../utils/mathText';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { getUserName } from '../../services/apiClient';
 import type { StudentAssignedExam } from '../../types/academia';
 
 interface StudentLiveExamPageProps {
@@ -174,12 +176,10 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
           <span className="hidden lg:inline text-light-outline dark:text-dark-outline">|</span>
           <div className="flex flex-col min-w-0">
             <h1 className="font-headline text-headline-sm leading-tight truncate">
-              {exam.title === 'Class 12 Physics Mock Test 3'
-                ? 'Class 12 Physics Board Mock'
-                : exam.title}
+              {exam.title}
             </h1>
             <span className="hidden lg:inline font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Ananya Iyer · Class {exam.classLevel} {exam.board}
+              {getUserName() || 'Student'} · Class {exam.classLevel} {exam.board}
             </span>
             <span className="lg:hidden font-label text-label-sm text-light-on-success-tint dark:text-dark-on-success-tint">
               ✓ Autosaved {autosaveSecondsAgo}s ago
@@ -268,7 +268,7 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
 
             <div className="flex flex-col gap-gutter-md">
               <p className="font-body text-body-md lg:text-body-lg leading-relaxed">
-                {activeQuestion.stem}
+                {formatMathText(activeQuestion.stem)}
               </p>
 
               {activeQuestion.type === 'MCQ' && activeQuestion.options ? (

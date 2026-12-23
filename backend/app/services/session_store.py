@@ -28,6 +28,46 @@ MAX_FAILURES_PER_ACCOUNT = 10
 # Far above a whole school signing in from one campus address; only failures accumulate.
 MAX_FAILURES_PER_IP = 300
 
+OTP_WINDOW_SECONDS = 15 * 60
+OTP_MAX_PER_EMAIL = 5
+OTP_MAX_PER_IP = 25
+_otp_mem_counters: dict[str, tuple[int, float]] = {}
+
+
+def _mem_incr(key: str, window_seconds: int) -> int:
+    now = time.monotonic()
+    count, expires_at = _otp_mem_counters.get(key, (0, 0.0))
+    if now >= expires_at:
+        count = 0
+        expires_at = now + window_seconds
+    count += 1
+    _otp_mem_counters[key] = (count, expires_at)
+    return count
+
+
+async def check_otp_rate_limit(scope: str, email: str, ip: str) -> bool:
+    """Rate limit OTP send/verify attempts (max 5 / 15 min per email), with in-memory fallback."""
+    global _redis_down_until
+    email_key = f"otp:rl:{scope}:email:{email.lower()}"
+    ip_key = f"otp:rl:{scope}:ip:{ip}"
+    pairs = ((email_key, OTP_MAX_PER_EMAIL), (ip_key, OTP_MAX_PER_IP))
+
+    if time.monotonic() < _redis_down_until:
+        return all(_mem_incr(k, OTP_WINDOW_SECONDS) <= lim for k, lim in pairs)
+
+    allowed = True
+    try:
+        for key, limit in pairs:
+            count = await _redis.incr(key)
+            if count == 1:
+                await _redis.expire(key, OTP_WINDOW_SECONDS)
+            allowed = allowed and count <= limit
+        return allowed
+    except RedisError:
+        _redis_down_until = time.monotonic() + _REDIS_COOLDOWN_SECONDS
+        log.warning("OTP rate limit Redis unavailable; using in-memory fallback", exc_info=True)
+        return all(_mem_incr(k, OTP_WINDOW_SECONDS) <= lim for k, lim in pairs)
+
 
 async def revoke_session(session_id: str, ttl_seconds: int) -> None:
     """Record a revoked session ID in Redis, failing open if Redis is unreachable."""

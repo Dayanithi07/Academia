@@ -44,6 +44,7 @@ def _issue(user: User, session_id: str) -> tuple[TokenResponse, str]:
         role=user.role,
         school_id=school_id,
         user_id=uid,
+        name=user.name,
     )
     return response, _create_refresh_token(uid, session_id)
 

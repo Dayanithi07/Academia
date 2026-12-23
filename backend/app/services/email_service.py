@@ -1,12 +1,16 @@
 """Resend email + Valkey OTP verification service."""
 
 import secrets
+import time
 import httpx
 import redis.asyncio as aioredis
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 
 _redis_client: aioredis.Redis | None = None
+_otp_mem_store: dict[str, tuple[str, float]] = {}
+_OTP_TTL_SECONDS = 15 * 60
 
 
 def _get_redis() -> aioredis.Redis:
@@ -38,8 +42,12 @@ async def send_email(to_email: str, subject: str, html_body: str) -> None:
 
 async def send_otp_email(email: str) -> str:
     otp = f"{secrets.randbelow(1_000_000):06d}"
-    r = _get_redis()
-    await r.setex(f"otp:{email.lower()}", 600, otp)
+    key = f"otp:{email.lower()}"
+    try:
+        r = _get_redis()
+        await r.setex(key, _OTP_TTL_SECONDS, otp)
+    except RedisError:
+        _otp_mem_store[key] = (otp, time.monotonic() + _OTP_TTL_SECONDS)
     html_body = f"""
     <div style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#f8fafc;padding:32px 16px;color:#0f172a;">
       <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
@@ -67,10 +75,28 @@ async def send_otp_email(email: str) -> str:
 
 
 async def verify_otp_code(email: str, otp: str) -> bool:
-    r = _get_redis()
     key = f"otp:{email.lower()}"
-    stored = await r.get(key)
+    stored: str | None = None
+    used_mem = False
+    try:
+        r = _get_redis()
+        stored = await r.get(key)
+    except RedisError:
+        used_mem = True
+        entry = _otp_mem_store.get(key)
+        if entry and entry[1] > time.monotonic():
+            stored = entry[0]
+        else:
+            _otp_mem_store.pop(key, None)
+
     if not stored or stored != otp.strip():
         return False
-    await r.delete(key)
+
+    if used_mem:
+        _otp_mem_store.pop(key, None)
+    else:
+        try:
+            await _get_redis().delete(key)
+        except RedisError:
+            _otp_mem_store.pop(key, None)
     return True

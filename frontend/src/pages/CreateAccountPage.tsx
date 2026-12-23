@@ -7,9 +7,7 @@ import {
   type StudentRegistrationPayload,
   type TeacherOption,
 } from '../create-student-account';
-
-const API_BASE =
-  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
+import { apiRequest } from '../services/apiClient';
 
 interface CreateAccountPageProps {
   isDark: boolean;
@@ -27,6 +25,7 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
 }) => {
   const navigate = useNavigate();
   const [schoolOptions, setSchoolOptions] = useState<SchoolOption[]>([]);
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string>('');
   const [teacherOptions, setTeacherOptions] = useState<TeacherOption[]>([]);
   const [isOtpSent, setIsOtpSent] = useState(false);
   const [isOtpVerified, setIsOtpVerified] = useState(false);
@@ -48,15 +47,32 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
   useEffect(() => {
     void (async () => {
       try {
-        const res = await fetch(`${API_BASE}/auth/registration-options`);
-        if (!res.ok) return;
-        const data = (await res.json()) as {
+        const data = await apiRequest<{
           schools: { id: string; name: string; code: string }[];
           teachers: { id: string; name: string; school_id: string }[];
-        };
-        setSchoolOptions(
-          data.schools.map((s) => ({ id: s.id, name: s.name, board: s.code }))
-        );
+        }>('/auth/registration-options');
+        const mappedSchools = data.schools.map((s) => ({ id: s.id, name: s.name, board: s.code }));
+        setSchoolOptions(mappedSchools);
+        if (mappedSchools.length > 0) {
+          setSelectedSchoolId((prev) => prev || mappedSchools[0].id);
+        }
+      } catch (err) {
+        setError(`Could not load the school list. ${(err as Error).message}`);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!selectedSchoolId) {
+      setTeacherOptions([]);
+      return;
+    }
+    void (async () => {
+      try {
+        const data = await apiRequest<{
+          schools: { id: string; name: string; code: string }[];
+          teachers: { id: string; name: string; school_id: string }[];
+        }>(`/auth/registration-options?school_id=${encodeURIComponent(selectedSchoolId)}`);
         setTeacherOptions(
           data.teachers.map((t) => ({
             id: t.id,
@@ -66,32 +82,23 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
           }))
         );
       } catch {
-        // Handled gracefully if backend is waking up
+        setTeacherOptions([]);
       }
     })();
-  }, []);
+  }, [selectedSchoolId]);
 
   const handleSendOtp = async (email: string) => {
     setError(null);
     setIsSendingOtp(true);
     try {
-      const res = await fetch(`${API_BASE}/auth/send-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { detail?: string };
-        setError(err.detail ?? 'Failed to send OTP.');
-        return;
-      }
+      await apiRequest('/auth/send-otp', { method: 'POST', body: JSON.stringify({ email }) });
       setIsOtpSent(true);
       setIsOtpVerified(false);
       setOtpToken(null);
       setResendCooldown(30);
       setOtpHelperText('A 6-digit verification code has been sent to your email.');
-    } catch {
-      setError('Network error while sending OTP.');
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setIsSendingOtp(false);
     }
@@ -101,23 +108,16 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
     setError(null);
     setIsVerifyingOtp(true);
     try {
-      const res = await fetch(`${API_BASE}/auth/verify-otp`, {
+      const data = await apiRequest<{ otp_token: string }>('/auth/verify-otp', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, otp }),
       });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { detail?: string };
-        setError(err.detail ?? 'Invalid or expired OTP.');
-        return false;
-      }
-      const data = (await res.json()) as { otp_token: string };
       setOtpToken(data.otp_token);
       setIsOtpVerified(true);
       setOtpHelperText(null);
       return true;
-    } catch {
-      setError('Network error while verifying OTP.');
+    } catch (err) {
+      setError((err as Error).message);
       return false;
     } finally {
       setIsVerifyingOtp(false);
@@ -132,9 +132,8 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
     setError(null);
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/auth/request-account`, {
+      await apiRequest('/auth/request-account', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           otp_token: otpToken,
           role: payload.role,
@@ -142,18 +141,13 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
           roll_no: payload.rollNo || '',
           class_grade: Number(payload.classValue) || 10,
           school_id: payload.schoolId,
-          teacher_id: null,
+          teacher_id: payload.role === 'Student' && payload.teacherId ? payload.teacherId : null,
           password: payload.password,
         }),
       });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { detail?: string };
-        setError(err.detail ?? 'Failed to submit registration request.');
-        return;
-      }
       setIsSubmitted(true);
-    } catch {
-      setError('Network error while submitting request.');
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setIsLoading(false);
     }
@@ -163,6 +157,7 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
     <CreateStudentAccount
       schools={schoolOptions}
       teachers={teacherOptions}
+      onSchoolChange={setSelectedSchoolId}
       classOptions={CLASS_OPTIONS}
       isDark={isDark}
       onToggleTheme={onToggleTheme}

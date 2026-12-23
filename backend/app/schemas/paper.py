@@ -16,8 +16,11 @@ class PaperOut(BaseModel):
     year: str
     r2_key: str
     status: str
+    visibility: str = "Private"
+    admin_approval_status: str = "None"
     hod_feedback: str | None
     created_at: datetime
+    question_count: int = 0
 
     model_config = {"from_attributes": True}
 
@@ -60,14 +63,63 @@ class QuestionOut(BaseModel):
     difficulty: str
     confidence: float
     status: str
+    version: int | None = 1
+    pending_edit: dict | None = None
+    edit_status: str | None = "None"
+    edit_feedback: str | None = None
     options: list[str] | None = None
     correct_option: int | None = None
+    # Filled in by the question bank listing, which joins the paper the question came from.
+    paper_title: str | None = None
+    resource_type: str | None = None
+    created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
 
+class QuestionVersionOut(BaseModel):
+    id: UUID
+    question_id: UUID
+    paper_id: UUID
+    version: int
+    stem: str
+    chapter: str
+    topic: str
+    marks: int
+    difficulty: str
+    options: list[str] | None = None
+    correct_option: int | None = None
+    edited_by_id: UUID | None = None
+    approved_by_id: UUID | None = None
+    change_summary: str | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class HodApproveRequest(BaseModel):
+    visibility: str = Field(default="Private", pattern="^(Private|Public)$")
+
+
 class HodRejectRequest(BaseModel):
     feedback: str = Field(..., min_length=3, max_length=1000)
+
+
+class DuplicateSideOut(BaseModel):
+    id: UUID
+    stem: str
+    marks: int
+    chapter: str
+    subject: str
+    class_level: int
+
+
+class DuplicateOut(BaseModel):
+    id: UUID
+    similarity_score: float
+    resolution: str
+    source: DuplicateSideOut | None = None
+    candidate: DuplicateSideOut | None = None
 
 
 class DuplicateResolveRequest(BaseModel):

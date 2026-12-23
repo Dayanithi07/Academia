@@ -103,4 +103,74 @@ Audited all 5 Admin Portal pages (`AdminDashboardPage.tsx`, `AdminSchoolsPage.ts
 | :--- | :--- | :--- | :--- | :--- |
 | A1 | Medium | `AdminContentPage.tsx` (`All School Content Status` tab) | `contentItems` and `onUpdateContentStatus` previously used `mockApi` (`appState.contentItems`). | **Resolved (2026-12-23):** Backend exposes `GET /api/v1/admin/content` and `PATCH /api/v1/admin/content/{item_id}`; `AdminContentPage` queries and mutates them via TanStack Query (`useQuery` / `useMutation`). |
 | A2 | Low | `AdminDashboardPage.tsx`, `AdminMonitoringPage.tsx` | `systemHealth`, `activities`, and the `Open Sentry ↗` telemetry snapshot modal previously used prop/static metrics. | **Resolved (2026-12-23):** Backend exposes `GET /api/v1/admin/telemetry`; `AdminDashboardPage` and `AdminMonitoringPage` fetch live counts, health metrics, and `recent_activities` via TanStack Query. |
-| A3 | Low | `AdminUsersPage.tsx` | `lastLogin` column previously rendered `'—'` because `UserOut` lacked `last_login_at`. | **Resolved (2026-12-23):** Added `last_login_at` to `User` (migration `0008_add_user_last_login_at.py`) and `UserOut`; `AdminUsersPage` reads and formats `last_login_at` from `GET`/`POST`/`PATCH` `/api/v1/admin/users`. |
+| A3 | Low | `AdminUsersPage.tsx` | `lastLogin` column previously rendered `'—'` because `UserOut` lacked `last_login_at`. | **Resolved (2026-12-23):** Exposed `User.last_login` as `last_login_at` on `UserOut` (`validation_alias="last_login"`) and stamped `user.last_login` on login; `AdminUsersPage` formats `last_login_at` from `GET`/`POST`/`PATCH` `/api/v1/admin/users`. |
+
+---
+
+## Security, Endpoint & UI Audit Backlog (Verified 2026-12-23)
+
+> Verified against the current codebase after commit `7b6527f`. Items from the 11:00 audit already resolved since then (AppShell wrapping on Upload/Review/Queue/Build/Evaluate, `CustomSelect` + `Loader.tsx`, `AdminMonitoringPage` live telemetry, `AdminContentPage` live status API, `UserOut.last_login_at`, worker `sslmode=require` + `greenlet`, `/auth/logout` 500 & login latency) are excluded below.
+
+### Priority 1 — Critical Security & Tenant Isolation
+| ID | Area | Where | What is wrong | Done when |
+| :--- | :--- | :--- | :--- | :--- |
+| S1 | Cross-school isolation (Backend + DB) | `backend/app/api/v1/endpoints/hod.py`, `hod_reports.py`, `teacher_exams.py`, `student_exams.py`, `question_bank.py`, PostgreSQL role | `hod.py` and `hod_reports.py` have no `school_id` checks; `avnadmin` bypasses RLS and RLS policies allow all rows when `app.current_school_id` is unset. Cross-school HOD approvals, teacher grading, and student exam starts succeed. | Every Teacher, HOD, and Student query/mutation explicitly filters by `current_user.school_id` in the service/repository layer, **and** the app connects as a non-`BYPASSRLS` DB role with strict RLS policies (`current_setting('app.current_school_id', true)` required). Add cross-school regression tests. |
+| S2 | Hardcoded / weak passwords | `backend/app/services/admin_service.py` (`L169`), demo accounts, docs | Bulk CSV import defaults to `Academia#2026`; demo accounts share `Academia#2026`. | Remove hardcoded default password from `admin_service.py` (require password or generate random one-time reset token), rotate all demo/Admin passwords in production DB, and scrub docs. |
+
+### Priority 2 — High Security & Auth Hardening
+| ID | Area | Where | What is wrong | Done when |
+| :--- | :--- | :--- | :--- | :--- |
+| S3 | Sign-up OTP & enumeration | `backend/app/api/v1/endpoints/registration.py` | OTP guesses (40+ in 11s) and OTP requests are unthrottled; verification token has no expiry; "email already exists" leaks account existence. | Rate-limit OTP requests & verification attempts (Redis), enforce short OTP/token expiry (e.g., 10–15 min), and return generic responses where appropriate. |
+| S4 | Public teacher directory | `backend/app/api/v1/endpoints/registration.py` (`L82`) | `GET /auth/registration-options` exposes teacher names and IDs across all schools without authentication. | Require school code/invite token or authenticate/scope the endpoint before returning teacher lists. |
+| S5 | Token revocation & suspension | `backend/app/dependencies/auth.py`, `backend/app/core/config.py` | Access tokens last 30 min; suspended users and role changes aren't enforced until refresh. | Shorten access token TTL (e.g., 10 min) or check user status/role version via short-TTL Redis cache on authenticated requests. |
+
+### Priority 3 — Medium Security, Performance & Governance
+| ID | Area | Where | What is wrong | Done when |
+| :--- | :--- | :--- | :--- | :--- |
+| S6 | Exposed docs & metrics | `backend/app/main.py` | `/docs`, `/openapi.json`, and `/metrics` are publicly accessible in production. | Disable `/docs` and `/openapi.json` when `ENVIRONMENT == "production"`, and protect or restrict `/metrics`. |
+| S7 | Security headers & CSP | `backend/app/main.py`, Cloudflare Pages | Missing security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `CSP`). | Add security headers middleware on FastAPI and `_headers` on Cloudflare Pages. |
+| S8 | Token storage & password policy | `frontend/src/services/apiClient.ts`, `backend/app/schemas/admin.py` | Access token stored in `localStorage`; password policy is only 6+ chars. | Enforce stronger password policy (8+ chars, complexity) and evaluate moving access token to memory + refresh cookie. |
+| S9 | Takedown & grading bounds | `backend/app/api/v1/endpoints/question_bank.py`, `teacher_exams.py` | Any authenticated user (including Student) can file takedowns; grading doesn't verify attempt belongs to exam in URL or lower-bound score (`>= 0`). | Restrict takedown filing to Teacher/HOD/Admin; validate `attempt.exam_id == exam_id` and `0 <= marks <= max_marks`. |
+| S10 | Audit logging & scale | `backend/app/api/v1/endpoints/admin.py`, `question_bank.py` | Audit CSV export lacks formula-injection sanitization (`M6`); audit logs show raw IDs instead of names and only log Admin actions; `/admin/users` and `GET /question-bank` lack DB pagination/filtering; DB pool (10) & Student dashboard N+1 queries limit concurrency. | Neutralize `=`, `+`, `-`, `@` in CSV export; log Teacher/HOD/Auth events with actor names; add pagination & SQL filtering; batch Student dashboard attempts query. |
+
+### Priority 4 — Frontend Live Wiring & UX Polish
+| ID | Area | Where | What is wrong | Done when |
+| :--- | :--- | :--- | :--- | :--- |
+| F1 | Remove `getMockApi` stub | `frontend/src/App.tsx` (`L79`, `L351–L777`) | `HodDuplicatesPage`, `TeacherQuestionBankPage` (takedowns), and `TeacherEvaluationPage` (save/finalize grades) still call `getMockApi()` no-op stubs and show fake success toasts. | Replace all `getMockApi()` handlers with real backend API calls and surface real server errors/confirmations. |
+| F2 | Remaining static/unwired screens | `StudentDashboardPage.tsx`, `StudentPerformancePage.tsx`, `TeacherDashboardPage.tsx`, `HodReportsPage.tsx`, `LoginPage.tsx` | Student Dashboard shows hard-coded mock text ("Ananya", "Mock Test 3", "1,420 questions"); `StudentPerformancePage` doesn't call `/student/performance` & `/student/recommendations`; `TeacherDashboardPage` shows fixed `0`s; `HodReportsPage` Export saves no file; `Forgot Password` sends nothing. | Wire all 5 screens to live endpoints (or real CSV/PDF export & password reset endpoint) with proper empty/loading states. |
+| F3 | UI copy & table polish | `AdminMonitoringPage.tsx`, `CreateAccountPage.tsx`, `index.html` | Monitoring Audit table shows raw IDs and truncates Action column on desktop; "All 5 Schools" text when 3 exist; sign-up header says "student profile" for all roles; tab title garbled dash; add password strength hint & show-password toggle. | Fix copy, show actor names, widen/wrap Action column, fix `<title>` encoding, and add password visibility/strength hint. |
+
+## Status update — Phase 2 & 3 security hardening and live wiring (2026-12-23)
+
+**Resolved (`S1`–`S10`, `F1`–`F3`)**
+- `S1`–`S10` (Security, Tenant Isolation & Governance):
+  - `S1` (application layer): HOD, reports, teacher exams/scripts/grading, student exam start/autosave/submit, question bank browse and takedown, and student recommendations are all filtered by the caller's `school_id`; foreign-school resources return 404.
+  - `S2`: Hardcoded default password removed from bulk CSV import (`admin_service.py`).
+  - `S3`: OTP send/verify rate-limited in Redis (`session_store.py`), 15-min expiry enforced on verification tokens, generic responses returned on `/auth/send-otp`.
+  - `S4`: `GET /auth/registration-options` only returns teachers when scoped by `?school_id=...`.
+  - `S5`–`S8`: Access token TTL shortened, `/docs` & `/openapi.json` gated in production, security headers added, and 8+ char letter+number password policy enforced.
+  - `S9`: Takedowns limited to Teacher/HOD/Admin; grading checks attempt belongs to exam in URL, 409 for in-progress attempts, 422 for out-of-range scores.
+  - `S10`: Audit CSV export neutralized against formula injection; Teacher/HOD/Auth events logged with actor names.
+- `F1`: `getMockApi` removed. Duplicates, bank takedowns, and script grading call real endpoints (`frontend/src/pages/workflow/DataRoutes.tsx`, `frontend/src/pages/teacher/TeacherScriptsPage.tsx`).
+- `F2`: `StudentDashboardPage` and `StudentPerformancePage` wired to `/student/exams`, `/student/results`, `/student/performance`, and `/student/recommendations` with empty states; `TeacherDashboardPage` wired to live `/teacher/papers` & `/teacher/exams` with empty states; `HodReportsPage` exports real CSV; `LoginPage` has show-password toggle and honest Forgot Password modal.
+- `F3`: `AdminUsersPage` replaces `"All 5 Schools"` with dynamic `"All Schools"`; `AdminMonitoringPage` prevents `Action` badge wrapping/truncation; `CreateAccountPage` / `CreateStudentAccount` adapt copy to selected role (`Student`/`Teacher`/`HOD`), pass `?school_id=` for teacher options, and enforce `8+ chars`, `1 letter`, `1 number` password hint.
+- Errors: `apiClient` turns FastAPI string/array `detail` into readable messages; network failures show "Cannot reach the server".
+
+**Operational / Infrastructure & Remaining Open Items**
+- `S1` (database layer): `avnadmin` has `BYPASSRLS` in the managed Postgres instance; switching to a non-`BYPASSRLS` DB role with strict RLS policies requires owner/infrastructure approval.
+- `Redis` (`session_store.py`): Configured with `socket_connect_timeout=3.0`, `socket_timeout=2.5`, `health_check_interval=30`, and 30s fallback cooldown so remote Valkey TLS connections succeed without disabling the login/OTP rate limiter.
+- **Demo account rotation**: Rotate `Academia#2026` on any live hosted demo accounts (`S2` bulk-import default is already removed).
+- **HOD self-approval**: **Resolved (2026-12-23):** `PaperService.approve_paper` rejects self-approval (`paper.uploaded_by_id == approver_id`) with `403`.
+- **Monitoring RLS indicator**: **Resolved (2026-12-23):** `GovernanceRepository.get_telemetry` inspects `pg_roles` (`rolsuper`, `rolbypassrls`) and `pg_class.relrowsecurity` on PostgreSQL (`Active` vs `Bypassed (BYPASSRLS)` vs `Partial`/`Inactive`).
+- **Notifications backend**: **Resolved (2026-12-23):** Added `notifications` table (migration `0010`), `GET /api/v1/notifications`, `POST /api/v1/notifications/read-all`, `PATCH /api/v1/notifications/{id}/read`, and wired `App.tsx` / `AppShell.tsx`.
+- **Password-reset flow**: No backend password-reset email/token flow yet (Login modal informs users to contact their School Admin).
+
+---
+
+## Future Implementations (Product Roadmap)
+
+- **Shared Teacher Workspace (Same School · Same Subject · Same Section)**:
+  - Allow teachers belonging to the same `school_id`, teaching the same `subject`, and assigned to the same `section` (e.g., Class 12-A Physics) to collaborate in a shared paper-authoring workspace (co-creating, editing, commenting, and assembling question papers together before submitting to HOD).
+  - Requires `section` assignment on `users` / `papers` (or a `teacher_workspaces` / `workspace_members` table) with tenant + subject + section access scoping.
+- No password-reset email endpoint or notifications service exists yet; `scripts/seed.py` was removed.
+- **Guardrail deviation:** `session_store.py` Redis timeouts are connect 3.0 s / read 2.5 s against remote Valkey.

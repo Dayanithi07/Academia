@@ -1,8 +1,23 @@
 from datetime import datetime, timezone
+from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.exam import AuditLog
 from app.repositories.governance_repo import GovernanceRepository
+from app.repositories.user_repo import UserRepository
+
+
+async def resolve_actor_name(db: AsyncSession, user_id: str) -> str:
+    """Resolve human-readable actor name from user_id, falling back to user_id."""
+    if db is None:
+        return user_id
+    try:
+        user = await UserRepository(db).get_by_id(UUID(user_id))
+        if user and getattr(user, "name", None):
+            return user.name
+    except (ValueError, Exception):
+        pass
+    return user_id
 
 
 class AuditService:

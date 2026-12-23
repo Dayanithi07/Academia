@@ -30,12 +30,29 @@ async def lifespan(_: FastAPI):
     yield
 
 
+_is_prod = settings.ENVIRONMENT == "production"
+
 app = FastAPI(
     title="Academia API",
     version="1.0.0",
     description="Multi-School Board Examination & Intelligent Question Bank Platform",
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def security_headers_and_metrics_guard(request: Request, call_next):
+    if settings.ENVIRONMENT == "production" and request.url.path == "/metrics":
+        return JSONResponse(status_code=403, content={"detail": "Metrics disabled in production"})
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
 
 app.add_middleware(
     CORSMiddleware,

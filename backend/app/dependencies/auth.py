@@ -1,3 +1,6 @@
+import time
+from uuid import UUID
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
@@ -5,8 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.database import get_db
+from app.repositories.user_repo import UserRepository
 
 bearer_scheme = HTTPBearer(auto_error=False)
+_USER_CACHE_TTL_SECONDS = 60.0
+_user_status_cache: dict[str, tuple[str, str, str, float]] = {}
+
+
+def invalidate_user_cache(user_id: str) -> None:
+    """Evict a user's cached status/role so updates take effect immediately."""
+    _user_status_cache.pop(user_id, None)
 
 
 class CurrentUser:
@@ -20,8 +31,9 @@ class CurrentUser:
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
 ) -> CurrentUser:
-    """Validate Bearer JWT access token and return user claims."""
+    """Validate Bearer JWT access token, verify active status, and return user claims."""
     if not credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -41,12 +53,47 @@ async def get_current_user(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token payload",
             )
-        return CurrentUser(user_id=user_id, role=role, school_id=school_id)
     except JWTError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
         ) from exc
+
+    if db is not None:
+        now = time.monotonic()
+        cached = _user_status_cache.get(user_id)
+        if cached and cached[3] > now:
+            user_status, role, school_id, _ = cached
+        else:
+            try:
+                user_uuid = UUID(user_id)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid token subject",
+                ) from exc
+            user = await UserRepository(db).get_by_id(user_uuid)
+            if not user:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="User not found",
+                )
+            user_status = user.status
+            role = user.role
+            school_id = str(user.school_id)
+            _user_status_cache[user_id] = (
+                user_status,
+                role,
+                school_id,
+                now + _USER_CACHE_TTL_SECONDS,
+            )
+        if user_status != "Active":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is suspended",
+            )
+
+    return CurrentUser(user_id=user_id, role=role, school_id=school_id)
 
 
 def require_roles(*allowed_roles: str):
