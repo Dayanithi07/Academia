@@ -46,7 +46,7 @@ PASSWORD = "correct horse battery"
 def user(monkeypatch):
     account = SimpleNamespace(
         id=uuid4(), school_id=uuid4(), role="Student", status="Active",
-        email="a@example.com", password_hash=hash_password(PASSWORD), last_login=None,
+        name="Test Student", email="a@example.com", password_hash=hash_password(PASSWORD), last_login=None,
     )
 
     async def by_email(self, email):

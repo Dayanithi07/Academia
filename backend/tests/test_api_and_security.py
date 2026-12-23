@@ -7,7 +7,10 @@ import pytest
 client = TestClient(app)
 
 
-def test_health_and_metrics():
+def test_health_and_metrics(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "development")
     res = client.get("/health")
     assert res.status_code == 200
     assert res.json()["status"] == "ok"

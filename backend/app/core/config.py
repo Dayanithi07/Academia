@@ -12,11 +12,12 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@postgres:5432/academia"
     REDIS_URL: str = "redis://redis:6379/0"
+    CACHE_ENABLED: bool = True  # response cache on Valkey; see docs/architecture/CACHING.md
     CELERY_BROKER_URL: str = "amqp://guest:guest@rabbitmq:5672//"
 
     JWT_SECRET_KEY: str = "change-me-in-production"
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 10
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     R2_ENDPOINT_URL: str = ""

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { papersApi, type Question } from '../../services/papers';
+import { formatMathText } from '../../utils/mathText';
 import { button, card, Field, input, Page } from './ui';
 
 export const BuildExamPage: React.FC = () => {
@@ -87,7 +88,7 @@ export const BuildExamPage: React.FC = () => {
           bank.map((q) => (
             <label key={q.id} className="flex items-start gap-gutter-sm py-1 cursor-pointer">
               <input type="checkbox" checked={picked.includes(q.id)} onChange={() => toggle(q.id)} />
-              <span className="flex-1">{q.stem}</span>
+              <span className="flex-1">{formatMathText(q.stem)}</span>
               <span className="font-label text-label-md">{q.marks}M · {q.chapter}</span>
             </label>
           ))

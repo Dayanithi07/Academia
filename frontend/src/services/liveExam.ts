@@ -1,6 +1,12 @@
 // Student exam flow, backed by the real API.
 import { apiRequest } from './apiClient';
-import type { StudentAssignedExam, StudentAttemptRecord } from '../types/academia';
+import type {
+  StudentAiRecommendation,
+  StudentAssignedExam,
+  StudentAttemptRecord,
+  StudentSubjectMastery,
+  StudentWeakTopic,
+} from '../types/academia';
 
 const KEYS = ['A', 'B', 'C', 'D'] as const;
 const toKey = (index: string) => KEYS[Number(index)] ?? index;
@@ -24,10 +30,27 @@ interface ApiReview {
   awarded: number; correct: boolean; explanation: string;
 }
 
+interface ApiPerformance {
+  total_attempts: number;
+  overall_accuracy_percent: number;
+}
+interface ApiRecommendation {
+  question_id: string;
+  subject: string;
+  chapter: string;
+  topic: string;
+  marks: number;
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  rank: number;
+  reason: string;
+}
+
 export async function loadStudentData() {
-  const [exams, attempts] = await Promise.all([
+  const [exams, attempts, performance, rawRecommendations] = await Promise.all([
     apiRequest<ApiExam[]>('/student/exams'),
     apiRequest<ApiAttempt[]>('/student/results'),
+    apiRequest<ApiPerformance>('/student/performance').catch(() => null),
+    apiRequest<ApiRecommendation[]>('/student/recommendations').catch(() => []),
   ]);
   const done = attempts.filter((a) => a.status !== 'In Progress');
 
@@ -89,13 +112,87 @@ export async function loadStudentData() {
     })
   );
 
-  const overallAccuracy = studentAttempts.length
+  const computedAccuracy = studentAttempts.length
     ? Math.round(
         (studentAttempts.reduce((s, a) => s + a.totalScore / Math.max(1, a.maxScore), 0) / studentAttempts.length) * 100
       )
     : 0;
+  const overallAccuracy =
+    performance && performance.total_attempts > 0
+      ? Math.round(performance.overall_accuracy_percent)
+      : computedAccuracy;
+  const totalAttempts = performance?.total_attempts ?? studentAttempts.length;
 
-  return { studentExams, studentAttempts, studentOverallAccuracy: overallAccuracy, studentTotalAttempts: studentAttempts.length };
+  const bySubject = new Map<string, { score: number; max: number }>();
+  for (const att of studentAttempts) {
+    if (!att.subject) continue;
+    const prev = bySubject.get(att.subject) ?? { score: 0, max: 0 };
+    bySubject.set(att.subject, {
+      score: prev.score + att.totalScore,
+      max: prev.max + Math.max(1, att.maxScore),
+    });
+  }
+  const studentMastery: StudentSubjectMastery[] = Array.from(bySubject.entries()).map(([subject, totals]) => {
+    const percent = Math.round((totals.score / Math.max(1, totals.max)) * 100);
+    return {
+      subject,
+      percent,
+      tone: percent >= 75 ? 'success' : 'accent',
+    };
+  });
+
+  const byTopic = new Map<string, { awarded: number; max: number }>();
+  for (const att of studentAttempts) {
+    for (const q of att.questionReviews) {
+      if (!q.topic) continue;
+      const prev = byTopic.get(q.topic) ?? { awarded: 0, max: 0 };
+      byTopic.set(q.topic, {
+        awarded: prev.awarded + q.marksAwarded,
+        max: prev.max + Math.max(1, q.maxMarks),
+      });
+    }
+  }
+  const studentWeakTopics: StudentWeakTopic[] = Array.from(byTopic.entries())
+    .map(([topic, totals], idx) => {
+      const accuracyPercent = Math.round((totals.awarded / Math.max(1, totals.max)) * 100);
+      return {
+        id: `wt-${idx}`,
+        topic,
+        boardWeightagePercent: 10,
+        accuracyPercent,
+        severity: (accuracyPercent < 45 ? 'error' : 'warning') as 'error' | 'warning',
+      };
+    })
+    .filter((w) => w.accuracyPercent < 60)
+    .sort((a, b) => a.accuracyPercent - b.accuracyPercent)
+    .slice(0, 5);
+
+  const studentAiRecommendations: StudentAiRecommendation[] = rawRecommendations.map((r, idx) => ({
+    id: r.question_id,
+    priorityRank: idx + 1,
+    subject: r.subject,
+    chapter: r.chapter,
+    topic: r.topic || r.chapter,
+    difficulty: r.difficulty,
+    marksSet: r.marks,
+    accuracyPercent: overallAccuracy,
+    boardWeightagePercent: 10,
+    reasonText: r.reason || 'Recommended based on your curriculum and recent attempts.',
+    historyDetail: `Subject: ${r.subject} · Chapter: ${r.chapter} · Marks: ${r.marks}`,
+    approvedQuestionsCount: 1,
+    tagLabel: idx === 0 ? 'Top Priority' : r.difficulty,
+    tagTone: idx === 0 ? 'warning' : 'accent',
+  }));
+
+  return {
+    studentExams,
+    studentAttempts,
+    studentOverallAccuracy: overallAccuracy,
+    studentTotalAttempts: totalAttempts,
+    studentMastery,
+    studentWeakTopics,
+    studentAiRecommendations,
+  };
 }
 
 export async function startExam(exam: StudentAssignedExam) {

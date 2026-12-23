@@ -68,7 +68,12 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
             Subject &amp; Chapter Mastery Chart
           </h3>
           <div className="flex flex-col gap-gutter-sm pt-1">
-            {mastery.map((item) => (
+            {mastery.length === 0 ? (
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-gutter-sm">
+                Complete at least one examination to view your subject mastery breakdown.
+              </p>
+            ) : (
+              mastery.map((item) => (
               <div key={item.subject} className="flex flex-col gap-1">
                 <div className="flex justify-between font-label text-label-md">
                   <span className="text-light-on-surface dark:text-dark-on-surface">
@@ -87,7 +92,8 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
                   />
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </article>
 
@@ -97,7 +103,12 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
             Identified Weak Topics
           </h3>
           <div className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-            {weakTopics.map((wt) => (
+            {weakTopics.length === 0 ? (
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant py-gutter-sm">
+                No weak topics identified yet.
+              </p>
+            ) : (
+              weakTopics.map((wt) => (
               <div
                 key={wt.id}
                 className="py-gutter-sm flex items-center justify-between gap-gutter-sm"
@@ -120,7 +131,8 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
                   {wt.accuracyPercent}%
                 </span>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </article>
       </section>
@@ -131,7 +143,21 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
           AI Recommended Practice Queue
         </h3>
 
-        {recommendations.map((rec, index) => {
+        {recommendations.length === 0 ? (
+          <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg text-center flex flex-col items-center gap-gutter-sm">
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              No AI practice recommendations available yet. Browse the approved question bank or complete an examination first.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/student/bank')}
+              className="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+            >
+              Browse Question Bank
+            </button>
+          </div>
+        ) : (
+          recommendations.map((rec, index) => {
           const isTop = index === 0;
           const isWhyOpen = Boolean(whyOpenMap[rec.id]);
           const shortChapter = rec.chapter.includes(':')
@@ -212,7 +238,8 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
               </div>
             </article>
           );
-        })}
+          })
+        )}
       </section>
     </div>
   );

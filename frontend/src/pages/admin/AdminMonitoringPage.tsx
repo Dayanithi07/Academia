@@ -257,7 +257,7 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md sm:text-label-lg hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover whitespace-nowrap cursor-pointer"
           >
             <ExternalLink className="w-4 h-4" aria-hidden="true" />
-            <span>Open Sentry ↗</span>
+            <span>Health Snapshot</span>
           </button>
           <button
             type="button"
@@ -295,7 +295,7 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
           </p>
           <div className="flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-            <span>Healthy · p95 nominal</span>
+            <span>Average over recent requests</span>
           </div>
         </article>
 
@@ -311,7 +311,7 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
               className={`w-2 h-2 rounded-full shrink-0 ${redisHealthy ? 'bg-emerald-500' : 'bg-red-500'}`}
               aria-hidden="true"
             />
-            <span>{redisHealthy ? 'Redis healthy · OCR workers online' : 'Redis degraded · check broker'}</span>
+            <span>{redisHealthy ? 'Redis reachable' : 'Redis unreachable · sessions fall back to the database'}</span>
           </div>
         </article>
 
@@ -345,7 +345,7 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
           </p>
           <div className="flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-            <span>Within 99.9% SLA</span>
+            <span>Share of recent requests that failed</span>
           </div>
         </article>
       </section>
@@ -643,7 +643,7 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
                     <td className="px-gutter-sm py-gutter-sm font-body text-body-sm">
                       {l.school}
                     </td>
-                    <td className="px-gutter-sm py-gutter-sm">
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
                       <StatusBadge
                         label={l.action}
                         tone={ACTION_BADGE_TONE[l.action] ?? 'neutral'}
@@ -675,8 +675,8 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
       {/* Infrastructure Telemetry Snapshot Modal */}
       <Modal
         isOpen={telemetryOpen}
-        title="Grafana & Sentry Telemetry Snapshot"
-        subtitle="Live FastAPI, Celery OCR Worker, and PostgreSQL RLS diagnostics"
+        title="Platform Health Snapshot"
+        subtitle="Live API, database and Redis diagnostics"
         onClose={() => setTelemetryOpen(false)}
         maxWidthClass="max-w-2xl"
       >
@@ -705,16 +705,6 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
               {postgresRlsStatus}
             </span>
           </div>
-        </div>
-
-        <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-md flex flex-col gap-gutter-xs">
-          <span className="font-title text-title-md">Recent Sentry Security Events</span>
-          <span className="font-mono text-mono-sm text-light-error dark:text-dark-error">
-            AUD-98410 · 403 Blocked RLS · Attempted cross-tenant read on bank_dpa_private
-          </span>
-          <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            No unhandled FastAPI exceptions in the last 24 hours. Error budget remaining: 99.98%.
-          </span>
         </div>
 
         <div className="flex justify-end">

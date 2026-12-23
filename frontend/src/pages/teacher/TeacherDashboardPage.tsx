@@ -118,7 +118,7 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
           type="button"
           onClick={() =>
             navigate(
-              `/teacher/exams/${firstPendingExam?.id ?? 'exam-sci-10'}/evaluate`
+              firstPendingExam ? `/teacher/exams/${firstPendingExam.id}/evaluate` : '/teacher/evaluate'
             )
           }
           className="px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg transition-colors cursor-pointer"
@@ -163,7 +163,21 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
           </h2>
 
           <div className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-            {papers.map((paper) => (
+            {papers.length === 0 ? (
+              <div className="py-gutter-md flex flex-col items-start gap-gutter-xs">
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  No papers uploaded yet. Upload a PDF question paper to extract and review questions.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/teacher/upload')}
+                  className="font-label text-label-md text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
+                >
+                  Upload Paper
+                </button>
+              </div>
+            ) : (
+              papers.map((paper) => (
               <div
                 key={paper.id}
                 className="py-gutter-sm flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-sm"
@@ -207,9 +221,21 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
                       Review OCR
                     </button>
                   )}
+                  {paper.status === 'Approved' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(`/teacher/papers/${paper.id}/extract`)
+                      }
+                      className="font-label text-label-md text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
+                    >
+                      Edit / Versions
+                    </button>
+                  )}
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </article>
 
@@ -219,7 +245,21 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
           </h2>
 
           <div className="flex flex-col gap-gutter-md">
-            {exams.map((exam) => {
+            {exams.length === 0 ? (
+              <div className="py-gutter-sm flex flex-col items-start gap-gutter-xs">
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  No examinations created yet. Assemble an exam from the approved question bank.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/teacher/exams/new')}
+                  className="font-label text-label-md text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
+                >
+                  Create Examination
+                </button>
+              </div>
+            ) : (
+              exams.map((exam) => {
               const progressPct =
                 exam.totalScripts > 0
                   ? Math.round((exam.evaluatedCount / exam.totalScripts) * 100)
@@ -267,7 +307,8 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
                   )}
                 </div>
               );
-            })}
+              })
+            )}
           </div>
         </article>
       </section>

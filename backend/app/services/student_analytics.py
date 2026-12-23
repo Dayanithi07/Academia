@@ -19,11 +19,12 @@ class StudentAnalyticsService:
     async def recommendations(
         self,
         student_id: UUID,
+        school_id: UUID,
         subject: str | None = None,
         limit: int = 10,
         focus_chapters: list[str] | None = None,
     ) -> list[dict]:
-        questions = await self.papers.list_approved_questions(subject=subject)
+        questions = await self.papers.list_approved_questions(subject=subject, school_id=school_id)
         question_ids = [str(q.id) for q in questions]
         if not question_ids:
             return []
@@ -37,7 +38,7 @@ class StudentAnalyticsService:
             question_ids, target_chapters
         )
 
-        attempts = await self.exams.list_student_attempts(student_id)
+        attempts = await self.exams.list_student_attempts(student_id, school_id=school_id)
         interaction_data = self._interaction_data(attempts)
         warm_ranked, results = self.recommender.warm_start_rank(
             question_ids, interaction_data, syllabus_db, cold_ranked

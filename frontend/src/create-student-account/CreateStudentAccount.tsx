@@ -53,6 +53,8 @@ export interface CreateStudentAccountProps {
   classOptions: ClassOption[];
   /** Available teachers; automatically filtered by schoolId when provided. */
   teachers: TeacherOption[];
+  /** Called when the selected school changes so the host can fetch school-scoped teachers. */
+  onSchoolChange?: (schoolId: string) => void;
   /** Called when the user clicks "Send OTP". */
   onSendOtp: (email: string) => void | Promise<void>;
   /** Called when the user clicks "Verify OTP". Return false to reject the code. */
@@ -90,6 +92,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
     schools,
     classOptions,
     teachers,
+    onSchoolChange,
     onSendOtp,
     onVerifyOtp,
     onSubmitRequest,
@@ -159,9 +162,11 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
 
   useEffect(() => {
     if (!schoolId && schools.length > 0) {
-      setSchoolId(schools[0].id);
+      const firstId = schools[0].id;
+      setSchoolId(firstId);
+      onSchoolChange?.(firstId);
     }
-  }, [schoolId, schools]);
+  }, [schoolId, schools, onSchoolChange]);
 
   useEffect(() => {
     if (!classValue && classOptions.length > 0) {
@@ -351,7 +356,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
         <div className="flex flex-col gap-6 max-w-md">
           <div className="flex flex-col gap-3">
             <span className="font-label text-label-md text-dark-accent tracking-wider uppercase">
-              Student Onboarding · Classes 10 &amp; 12
+              {role} Onboarding · Classes 10 &amp; 12
             </span>
             <h1 className="font-display text-display-lg text-light-on-primary leading-tight">
               Request Your School-Verified Academia Account
@@ -384,7 +389,11 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                   2. School &amp; Class Mapping
                 </span>
                 <span className="font-body text-body-sm text-dark-on-surface-variant">
-                  Select your school, Class 10 or 12, roll number, and teacher.
+                  {role === 'Student'
+                    ? 'Select your school, Class 10 or 12, roll number, and teacher.'
+                    : role === 'Teacher'
+                    ? 'Select your school, subject handled, and class level.'
+                    : 'Select your school and department class level.'}
                 </span>
               </div>
             </li>
@@ -425,7 +434,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
               </span>
             </div>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Verify your email via OTP, then submit your student profile for admin approval.
+              Verify your email via OTP, then submit your {role.toLowerCase()} profile for admin approval.
             </p>
           </header>
 
@@ -583,7 +592,11 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                     <select
                       id={schoolIdField}
                       value={schoolId}
-                      onChange={(e) => setSchoolId(e.target.value)}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSchoolId(nextId);
+                        onSchoolChange?.(nextId);
+                      }}
                       className={`${inputBaseClass} appearance-none pr-9`}
                     >
                       {schools.length === 0 ? (
@@ -682,7 +695,35 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                   </div>
                 </div>
 
-
+                {role === 'Student' && (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor={teacherFieldId} className={labelClass}>
+                      Class Teacher <span className="opacity-70">(Optional)</span>
+                    </label>
+                    <div className="relative">
+                      <select
+                        id={teacherFieldId}
+                        value={teacherId}
+                        onChange={(e) => setTeacherId(e.target.value)}
+                        className={`${inputBaseClass} appearance-none pr-9`}
+                      >
+                        {filteredTeachers.length === 0 ? (
+                          <option value="">No teachers listed for this school</option>
+                        ) : (
+                          filteredTeachers.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <ChevronDown
+                        className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1 min-w-0">
@@ -750,9 +791,9 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                 {password.length > 0 && (
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
                     {[
-                      { ok: password.length >= 6, label: '6+ chars' },
+                      { ok: password.length >= 8, label: '8+ chars' },
+                      { ok: /[A-Za-z]/.test(password), label: '1 letter' },
                       { ok: /\d/.test(password), label: '1 number' },
-                      { ok: /[^A-Za-z0-9]/.test(password), label: '1 special char' },
                       { ok: password === confirmPassword && confirmPassword.length > 0, label: 'Passwords match' },
                     ].map((rule) => (
                       <span

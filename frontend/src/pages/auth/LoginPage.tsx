@@ -28,8 +28,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
   const [submitting, setSubmitting] = useState(false);
 
   const [showForgotModal, setShowForgotModal] = useState(false);
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetSent, setResetSent] = useState(false);
 
   const handlePortalSelect = (portal: 'Admin' | 'HOD' | 'Teacher' | 'Student') => {
     setSelectedPortal(portal);
@@ -50,12 +48,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
       setSubmitting(false);
       setErrorMsg(err instanceof Error ? err.message : 'Invalid credentials. Please check your email and password.');
     }
-  };
-
-  const handleForgotSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!resetEmail.trim()) return;
-    setResetSent(true);
   };
 
   return (
@@ -262,11 +254,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
           <footer className="flex flex-col items-center gap-gutter-md pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
             <button
               type="button"
-              onClick={() => {
-                setResetEmail(identifier);
-                setResetSent(false);
-                setShowForgotModal(true);
-              }}
+              onClick={() => setShowForgotModal(true)}
               className="font-label text-label-lg text-light-accent dark:text-dark-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-accent rounded px-1 cursor-pointer"
             >
               Forgot Password
@@ -292,54 +280,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
 
       <Modal
         isOpen={showForgotModal}
-        title="Reset Admin Password"
-        subtitle="School-scoped institutional credential recovery"
+        title="Forgot your password?"
+        subtitle="Password recovery"
         onClose={() => setShowForgotModal(false)}
       >
-        {resetSent ? (
-          <div className="flex flex-col gap-gutter-md">
-            <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-              A recovery link has been dispatched to{' '}
-              <span className="font-mono text-mono-sm">{resetEmail}</span>.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowForgotModal(false)}
-              className="w-full px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
-            >
-              Return to Sign In
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleForgotSubmit} className="flex flex-col gap-gutter-md">
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-md">Institutional Email</span>
-              <input
-                type="email"
-                required
-                value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
-                placeholder="admin@dpa-cbse.edu.in"
-                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-sm"
-              />
-            </label>
-            <div className="flex items-center justify-end gap-gutter-sm">
-              <button
-                type="button"
-                onClick={() => setShowForgotModal(false)}
-                className="px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
-              >
-                Send Recovery Link
-              </button>
-            </div>
-          </form>
-        )}
+        <div className="flex flex-col gap-gutter-md">
+          <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+            Password recovery by email is not available yet. Please contact your school
+            administrator, who can help you regain access to your account.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowForgotModal(false)}
+            className="w-full px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
+          >
+            Return to Sign In
+          </button>
+        </div>
       </Modal>
     </div>
   );

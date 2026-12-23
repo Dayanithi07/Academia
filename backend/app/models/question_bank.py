@@ -7,6 +7,7 @@ from typing import Optional
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
+    JSON,
     CheckConstraint,
     DateTime,
     Float,
@@ -15,7 +16,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -39,6 +40,16 @@ class Question(Base):
     difficulty: Mapped[str] = mapped_column(String(16), nullable=False)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="Draft")
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    pending_edit: Mapped[Optional[dict]] = mapped_column(
+        JSONB().with_variant(JSON(), "sqlite"), nullable=True
+    )
+    edit_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="None", server_default="None"
+    )
+    edit_feedback: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     options: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True)
     correct_option: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     ai_explanation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -66,6 +77,41 @@ class Question(Base):
         CheckConstraint(
             "confidence >= 0 AND confidence <= 1", name="ck_questions_confidence"
         ),
+        CheckConstraint(
+            "edit_status IN ('None', 'Pending', 'Rejected')",
+            name="ck_questions_edit_status",
+        ),
+    )
+
+
+class QuestionVersion(Base):
+    __tablename__ = "question_versions"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    question_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    school_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    stem: Mapped[str] = mapped_column(Text, nullable=False)
+    chapter: Mapped[str] = mapped_column(String(100), nullable=False)
+    topic: Mapped[str] = mapped_column(String(100), nullable=False)
+    marks: Mapped[int] = mapped_column(Integer, nullable=False)
+    difficulty: Mapped[str] = mapped_column(String(16), nullable=False)
+    options: Mapped[Optional[list[str]]] = mapped_column(
+        ARRAY(String).with_variant(JSON(), "sqlite"), nullable=True
+    )
+    correct_option: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    edited_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    approved_by_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    change_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
 
@@ -88,6 +134,10 @@ class Paper(Base):
     r2_key: Mapped[str] = mapped_column(String(512), nullable=False)
     file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="Draft")
+    visibility: Mapped[str] = mapped_column(String(16), nullable=False, default="Private")
+    admin_approval_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="None"
+    )
     hod_feedback: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -105,6 +155,14 @@ class Paper(Base):
         CheckConstraint(
             "status IN ('Draft', 'Submitted', 'Approved', 'Rejected')",
             name="ck_papers_status",
+        ),
+        CheckConstraint(
+            "visibility IN ('Private', 'Public')",
+            name="ck_papers_visibility",
+        ),
+        CheckConstraint(
+            "admin_approval_status IN ('None', 'Pending', 'Approved', 'Rejected')",
+            name="ck_papers_admin_approval_status",
         ),
     )
 

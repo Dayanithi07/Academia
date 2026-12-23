@@ -8,7 +8,9 @@ import {
 } from 'react-router-dom';
 import type { PortalType } from './components/layout/AppShell';
 import { LoginPage } from './pages/auth/LoginPage';
-import { backendApi, getAccessToken, renewSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
+import { queryClient } from './lib/queryClient';
+import { clearApiCache } from './services/apiCache';
+import { apiRequest, backendApi, downloadFile, getAccessToken, resumeSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
 import { loadStudentData } from './services/liveExam';
 import type {
   BoardType,
@@ -75,34 +77,17 @@ const EMPTY_STATE: PersistedState = {
   },
 };
 
-// Temporary stub while remaining Admin/HOD/Teacher pages migrate to per-page useQuery
-const getMockApi = async () => ({
-  markAllNotificationsRead: async () => [],
-  exportAcademicReportCsv: (..._args: unknown[]) => {},
-  saveSchool: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
-  toggleSchoolStatus: async (..._args: unknown[]) => {},
-  saveUser: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
-  toggleUserStatus: async (..._args: unknown[]) => {},
-  bulkImportUsers: async (..._args: unknown[]) => ({ ok: true, importedCount: 0, error: undefined as string | undefined }),
-  resolveTakedown: async (..._args: unknown[]) => {},
-  createGrant: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
-  revokeGrant: async (..._args: unknown[]) => {},
-  updateContentStatus: async (..._args: unknown[]) => {},
-  resolveDuplicatePair: async (..._args: unknown[]) => {},
-  requestBankQuestionTakedown: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
-  saveSubjectiveGrade: async (..._args: unknown[]) => ({ ok: true, error: undefined as string | undefined }),
-  finalizeExamResults: async (..._args: unknown[]) => {},
-});
-
 const CreateAccountPage = lazy(() => import('./pages/CreateAccountPage').then((m) => ({ default: m.CreateAccountPage })));
-const AppShell = lazy(() => import('./components/layout/AppShell').then((m) => ({ default: m.AppShell })));
+const importAppShell = () => import('./components/layout/AppShell');
+const AppShell = lazy(() => importAppShell().then((m) => ({ default: m.AppShell })));
+// Start downloading the shell now, in parallel with everything else, if the user is signed in.
+if (getAccessToken()) void importAppShell();
 const AdminContentPage = lazy(() => import('./pages/admin/AdminContentPage').then((m) => ({ default: m.AdminContentPage })));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
 const AdminMonitoringPage = lazy(() => import('./pages/admin/AdminMonitoringPage').then((m) => ({ default: m.AdminMonitoringPage })));
 const AdminSchoolsPage = lazy(() => import('./pages/admin/AdminSchoolsPage').then((m) => ({ default: m.AdminSchoolsPage })));
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
 const HodDashboardPage = lazy(() => import('./pages/hod/HodDashboardPage').then((m) => ({ default: m.HodDashboardPage })));
-const HodDuplicatesPage = lazy(() => import('./pages/hod/HodDuplicatesPage').then((m) => ({ default: m.HodDuplicatesPage })));
 const HodReportsPage = lazy(() => import('./pages/hod/HodReportsPage').then((m) => ({ default: m.HodReportsPage })));
 const StudentDashboardPage = lazy(() => import('./pages/student/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
 const StudentExamsPage = lazy(() => import('./pages/student/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
@@ -110,9 +95,10 @@ const LiveExamRoute = lazy(() => import('./pages/student/LiveExamRoute').then((m
 const StudentPerformancePage = lazy(() => import('./pages/student/StudentPerformancePage').then((m) => ({ default: m.StudentPerformancePage })));
 const StudentBankPage = lazy(() => import('./pages/workflow/StudentBankPage').then((m) => ({ default: m.StudentBankPage })));
 const StudentResultsPage = lazy(() => import('./pages/student/StudentResultsPage').then((m) => ({ default: m.StudentResultsPage })));
-const TeacherDashboardPage = lazy(() => import('./pages/teacher/TeacherDashboardPage').then((m) => ({ default: m.TeacherDashboardPage })));
-const TeacherEvaluationPage = lazy(() => import('./pages/teacher/TeacherEvaluationPage').then((m) => ({ default: m.TeacherEvaluationPage })));
-const TeacherQuestionBankPage = lazy(() => import('./pages/teacher/TeacherQuestionBankPage').then((m) => ({ default: m.TeacherQuestionBankPage })));
+const TeacherScriptsPage = lazy(() => import('./pages/teacher/TeacherScriptsPage').then((m) => ({ default: m.TeacherScriptsPage })));
+const TeacherDashboardRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.TeacherDashboardRoute })));
+const TeacherBankRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.TeacherBankRoute })));
+const HodDuplicatesRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.HodDuplicatesRoute })));
 const BuildExamPage = lazy(() => import('./pages/workflow/BuildExamPage').then((m) => ({ default: m.BuildExamPage })));
 const HodQueuePage = lazy(() => import('./pages/workflow/HodQueuePage').then((m) => ({ default: m.HodQueuePage })));
 const PaperReviewPage = lazy(() => import('./pages/workflow/PaperReviewPage').then((m) => ({ default: m.PaperReviewPage })));
@@ -157,6 +143,7 @@ function AcademiaRoutes() {
   const [pendingScriptsCount, setPendingScriptsCount] = useState(18);
   const [activeStudentExamsCount, setActiveStudentExamsCount] = useState(2);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -170,12 +157,36 @@ function AcademiaRoutes() {
 
   const refreshSnapshot = async () => {
     let state: PersistedState = { ...EMPTY_STATE };
+    // Show the app at once; the student's data fills in when it arrives.
+    setAppState((prev) => prev ?? state);
+    if (getAccessToken()) {
+      try {
+        const liveNotifs = await apiRequest<
+          Array<{ id: string; title: string; detail: string; time_ago: string; path: string; unread: boolean }>
+        >('/notifications');
+        state = {
+          ...state,
+          notifications: liveNotifs.map((n) => ({
+            id: n.id,
+            title: n.title,
+            detail: n.detail,
+            timeAgo: n.time_ago,
+            path: n.path,
+            unread: n.unread,
+          })),
+        };
+      } catch {
+        // Non-blocking: keep empty notifications if endpoint unavailable.
+      }
+    }
     if (getAccessToken() && localStorage.getItem(ROLE_STORAGE_KEY) === 'Student') {
+      setSnapshotLoading(true);
       try {
         state = { ...state, ...(await loadStudentData()) };
       } catch (err) {
         showToast(`Could not load exams: ${(err as Error).message}`);
       }
+      setSnapshotLoading(false);
     }
     setAppState(state);
     setTotalUsersCount(state.users.length);
@@ -203,6 +214,7 @@ function AcademiaRoutes() {
   };
 
   const handleLoginSuccess = async (email: string, role: UserRole) => {
+    queryClient.clear(); // never start from the previous user's cached screens
     localStorage.setItem(AUTH_STORAGE_KEY, email);
     localStorage.setItem(ROLE_STORAGE_KEY, role);
     setUserEmail(email);
@@ -224,6 +236,8 @@ function AcademiaRoutes() {
   const endSession = () => {
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(ROLE_STORAGE_KEY);
+    queryClient.clear();
+    clearApiCache();
     setIsAuthenticated(false);
     navigate('/login', { replace: true });
   };
@@ -235,10 +249,18 @@ function AcademiaRoutes() {
   };
 
   useEffect(() => {
+    // While the user types their password, fetch the app shell so it is ready after sign-in.
+    if (!isAuthenticated) {
+      const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 500));
+      idle(() => void importAppShell());
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
     window.addEventListener(SESSION_EXPIRED_EVENT, endSession);
-    // A stored login may be stale or edited: confirm it, and take the role from the server.
+    // Take the role from the signed token; ask the server only when the token is about to expire.
     if (isAuthenticated) {
-      renewSession()
+      resumeSession()
         .then((role) => {
           if (role) {
             localStorage.setItem(ROLE_STORAGE_KEY, role);
@@ -348,9 +370,19 @@ function AcademiaRoutes() {
         teacherExams={appState.teacherExams}
         notifications={appState.notifications}
         onMarkAllRead={async () => {
-          const mockApi = await getMockApi();
-          const next = await (await getMockApi()).markAllNotificationsRead();
-          setAppState(next);
+          try {
+            await apiRequest('/notifications/read-all', { method: 'POST' });
+            setAppState((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    notifications: prev.notifications.map((n: Record<string, unknown>) => ({ ...n, unread: false })),
+                  }
+                : prev
+            );
+          } catch (err) {
+            showToast((err as Error).message);
+          }
         }}
       >
         {element}
@@ -358,14 +390,13 @@ function AcademiaRoutes() {
     );
   };
 
-  const handleExportAcademicReport = async (
-    classLabel: string,
-    subjectLabel: string,
-    rows: TopicGapRecord[]
-  ) => {
-    const mockApi = await getMockApi();
-    mockApi.exportAcademicReportCsv(classLabel, subjectLabel, rows);
-    showToast(`Exported academic report (${classLabel})`);
+  const handleExportAcademicReport = async (..._filters: unknown[]) => {
+    try {
+      await downloadFile('/hod/reports?export_csv=true', 'hod_academic_report.csv');
+      showToast('Academic report downloaded');
+    } catch (err) {
+      showToast((err as Error).message);
+    }
   };
 
   return (
@@ -415,29 +446,6 @@ function AcademiaRoutes() {
             },
             <AdminSchoolsPage
               schools={appState.schools}
-              onSaveSchool={async (input: {
-                id?: string;
-                name: string;
-                code: string;
-                board: BoardType;
-                classes: (10 | 12)[];
-              }) => {
-                const res = await (await getMockApi()).saveSchool(input);
-                if (res.ok) {
-                  await refreshSnapshot();
-                  showToast(
-                    input.id
-                      ? `Updated ${input.name}`
-                      : `Registered ${input.name}`
-                  );
-                }
-                return { ok: res.ok, error: res.error };
-              }}
-              onToggleSchoolStatus={async (schoolId: string) => {
-                await (await getMockApi()).toggleSchoolStatus(schoolId);
-                await refreshSnapshot();
-                showToast('School status updated');
-              }}
             />
           ))}
         />
@@ -455,42 +463,6 @@ function AcademiaRoutes() {
               users={appState.users}
               schools={appState.schools}
               totalUsersCount={totalUsersCount}
-              onSaveUser={async (input: {
-                id?: string;
-                name: string;
-                email: string;
-                schoolId: string;
-                role: UserRole;
-                tempPassword?: string;
-              }) => {
-                const res = await (await getMockApi()).saveUser(input);
-                if (res.ok) {
-                  await refreshSnapshot();
-                  showToast(
-                    input.id
-                      ? `Updated ${input.name}`
-                      : `Provisioned ${input.name}`
-                  );
-                }
-                return { ok: res.ok, error: res.error };
-              }}
-              onToggleUserStatus={async (userId: string) => {
-                await (await getMockApi()).toggleUserStatus(userId);
-                await refreshSnapshot();
-                showToast('User account status updated');
-              }}
-              onBulkImportCsv={async (csvText: string) => {
-                const res = await (await getMockApi()).bulkImportUsers(csvText);
-                if (res.ok) {
-                  await refreshSnapshot();
-                  showToast(`Imported ${res.importedCount} user accounts`);
-                }
-                return {
-                  ok: res.ok,
-                  importedCount: res.importedCount,
-                  error: res.error,
-                };
-              }}
             />
           ))}
         />
@@ -509,32 +481,6 @@ function AcademiaRoutes() {
               takedowns={appState.takedowns}
               grants={appState.grants}
               contentItems={appState.contentItems}
-              onResolveTakedown={async (id, decision) => {
-                await (await getMockApi()).resolveTakedown(id, decision);
-                await refreshSnapshot();
-                showToast(`Takedown ${decision.toLowerCase()}`);
-              }}
-              onCreateGrant={async (input) => {
-                const res = await (await getMockApi()).createGrant(input);
-                if (res.ok) {
-                  await refreshSnapshot();
-                  showToast('Cross-school RLS grant activated');
-                }
-                return { ok: res.ok, error: res.error };
-              }}
-              onRevokeGrant={async (id) => {
-                await (await getMockApi()).revokeGrant(id);
-                await refreshSnapshot();
-                showToast('Cross-school grant revoked');
-              }}
-              onUpdateContentStatus={async (
-                id: string,
-                nextStatus: WorkflowStatus
-              ) => {
-                await (await getMockApi()).updateContentStatus(id, nextStatus);
-                await refreshSnapshot();
-                showToast(`Content status updated to ${nextStatus}`);
-              }}
             />
           ))}
         />
@@ -615,18 +561,7 @@ function AcademiaRoutes() {
               showSearch: false,
               showNotifications: false,
             },
-            <HodDuplicatesPage
-              pairs={appState.duplicatePairs}
-              onResolvePair={async (pairId, decision) => {
-                await (await getMockApi()).resolveDuplicatePair(pairId, decision);
-                await refreshSnapshot();
-                showToast(
-                  decision === 'Retained'
-                    ? 'Both questions retained in bank'
-                    : 'Pair flagged for teacher resolution'
-                );
-              }}
-            />
+            <HodDuplicatesRoute onToast={showToast} />
           ))}
         />
 
@@ -670,14 +605,7 @@ function AcademiaRoutes() {
               showNotifications: false,
               mobileHeaderBadge: 'Teacher',
             },
-            <TeacherDashboardPage
-              papers={appState.teacherPapers}
-              exams={appState.teacherExams}
-              uploadedPapersCount={uploadedPapersCount}
-              rejectedPapersCount={rejectedPapersCount}
-              publishedExamsCount={publishedExamsCount}
-              pendingScriptsCount={pendingScriptsCount}
-            />
+            <TeacherDashboardRoute />
           ))}
         />
 
@@ -719,20 +647,7 @@ function AcademiaRoutes() {
               showSearch: false,
               showNotifications: false,
             },
-            <TeacherQuestionBankPage
-              questions={appState.bankQuestions}
-              onRequestTakedown={async (questionId, reason) => {
-                const res = await (await getMockApi()).requestBankQuestionTakedown(
-                  questionId,
-                  reason
-                );
-                if (res.ok) {
-                  await refreshSnapshot();
-                  showToast('Takedown request submitted to School Admin');
-                }
-                return { ok: res.ok, error: res.error };
-              }}
-            />
+            <TeacherBankRoute onToast={showToast} />
           ))}
         />
 
@@ -751,6 +666,20 @@ function AcademiaRoutes() {
         />
 
         <Route
+          path="/teacher/evaluate"
+          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Evaluate Scripts',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <TeacherScriptsPage />
+          ))}
+        />
+
+        <Route
           path="/teacher/exams/:examId/evaluate"
           element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
             {
@@ -760,25 +689,7 @@ function AcademiaRoutes() {
               showSearch: false,
               showNotifications: false,
             },
-            <TeacherEvaluationPage
-              exams={appState.teacherExams}
-              scripts={appState.subjectiveScripts}
-              isDark={isDark}
-              onToggleTheme={() => setIsDark((prev) => !prev)}
-              onSaveGrade={async (input) => {
-                const res = await (await getMockApi()).saveSubjectiveGrade(input);
-                if (res.ok) {
-                  await refreshSnapshot();
-                  showToast('Script grade saved');
-                }
-                return { ok: res.ok, error: res.error };
-              }}
-              onFinalizeResults={async (examId) => {
-                await (await getMockApi()).finalizeExamResults(examId);
-                await refreshSnapshot();
-                showToast('Results finalized and published');
-              }}
-            />
+            <TeacherScriptsPage />
           ))}
         />
 
@@ -803,6 +714,7 @@ function AcademiaRoutes() {
               weakTopics={appState.studentWeakTopics}
               overallAccuracy={appState.studentOverallAccuracy}
               totalAttempts={appState.studentTotalAttempts}
+              loading={snapshotLoading}
             />
           ))}
         />

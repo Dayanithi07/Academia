@@ -1,12 +1,14 @@
 """Student self-registration (Email OTP via Resend) + Admin approval endpoints."""
 
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from jose import JWTError, jwt
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import cache_policy
 from app.core.config import settings
 from app.core.security import hash_password
 from app.db.database import get_db
@@ -14,8 +16,9 @@ from app.dependencies.auth import CurrentUser, require_roles
 from app.models.registration import RegistrationRequest
 from app.models.school import School
 from app.models.user import User
-from app.schemas.admin import normalize_role
+from app.schemas.admin import normalize_role, validate_password_strength
 from app.services.email_service import send_email, send_otp_email, verify_otp_code
+from app.services.session_store import check_otp_rate_limit
 
 router = APIRouter(tags=["Registration"])
 
@@ -38,6 +41,11 @@ class AccountRequestIn(BaseModel):
     school_id: uuid.UUID
     teacher_id: uuid.UUID | None = None
     password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def _validate_password(cls, v: str) -> str:
+        return validate_password_strength(v)
 
 
 class DecisionIn(BaseModel):
@@ -80,35 +88,75 @@ def _serialize_registration_request(r: RegistrationRequest) -> dict:
 
 
 @router.get("/auth/registration-options")
-async def get_registration_options(db: AsyncSession = Depends(get_db)):
-    schools_res = await db.execute(select(School).where(School.status == "Active"))
-    teachers_res = await db.execute(
-        select(User).where(User.role == "Teacher", User.status == "Active")
+async def get_registration_options(
+    request: Request,
+    school_id: uuid.UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    async def load():
+        schools_res = await db.execute(select(School).where(School.status == "Active"))
+        schools = [{"id": str(s.id), "name": s.name, "code": s.code} for s in schools_res.scalars()]
+        if school_id is None:
+            return {"schools": schools, "teachers": []}
+        teachers_res = await db.execute(
+            select(User).where(
+                User.role == "Teacher",
+                User.status == "Active",
+                User.school_id == school_id,
+            )
+        )
+        teachers = [
+            {"id": str(t.id), "name": t.name, "school_id": str(t.school_id)}
+            for t in teachers_res.scalars()
+        ]
+        return {"schools": schools, "teachers": teachers}
+
+    return await cache_policy.serve(
+        request,
+        cache_policy.PUBLIC,
+        cache_policy.REGISTRATION,
+        load,
+        params={"school": str(school_id) if school_id else None},
     )
-    schools = [{"id": str(s.id), "name": s.name, "code": s.code} for s in schools_res.scalars()]
-    teachers = [
-        {"id": str(t.id), "name": t.name, "school_id": str(t.school_id)}
-        for t in teachers_res.scalars()
-    ]
-    return {"schools": schools, "teachers": teachers}
 
 
 @router.post("/auth/send-otp")
-async def send_otp(payload: SendOtpIn, db: AsyncSession = Depends(get_db)):
+async def send_otp(
+    payload: SendOtpIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    ip = request.client.host if request.client else "unknown"
+    if not await check_otp_rate_limit("send", payload.email, ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many OTP requests. Please try again in 15 minutes.",
+        )
     existing = await db.execute(select(User).where(User.email == payload.email.lower()))
     if existing.scalar_one_or_none():
-        raise HTTPException(status_code=400, detail="An account with this email already exists")
+        # Avoid leaking whether an email is already registered.
+        return {"status": "otp_sent"}
     await send_otp_email(payload.email.lower())
     return {"status": "otp_sent"}
 
 
 @router.post("/auth/verify-otp")
-async def verify_otp(payload: VerifyOtpIn):
+async def verify_otp(payload: VerifyOtpIn, request: Request):
+    ip = request.client.host if request.client else "unknown"
+    if not await check_otp_rate_limit("verify", payload.email, ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many OTP verification attempts. Please try again in 15 minutes.",
+        )
     ok = await verify_otp_code(payload.email.lower(), payload.otp)
     if not ok:
         raise HTTPException(status_code=400, detail="Invalid or expired OTP")
     otp_token = jwt.encode(
-        {"sub": payload.email.lower(), "type": "otp_verified"},
+        {
+            "sub": payload.email.lower(),
+            "type": "otp_verified",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=15),
+        },
         settings.JWT_SECRET_KEY,
         algorithm="HS256",
     )
@@ -123,7 +171,7 @@ async def request_account(payload: AccountRequestIn, db: AsyncSession = Depends(
             raise ValueError("invalid token type")
         email = str(claims["sub"]).lower()
     except (JWTError, KeyError, ValueError):
-        raise HTTPException(status_code=401, detail="Invalid or expired OTP verification token")
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP verification token")
 
     school = await db.get(School, payload.school_id)
     if not school:
@@ -249,6 +297,7 @@ async def decide_registration_request(
             )
         )
         await db.commit()
+        await cache_policy.users_changed()
         await send_email(
             req.email,
             "Academia — Your Account Has Been Approved",

@@ -13,20 +13,10 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 
 interface AdminSchoolsPageProps {
   schools: School[];
-  onSaveSchool: (input: {
-    id?: string;
-    name: string;
-    code: string;
-    board: BoardType;
-    classes: (10 | 12)[];
-  }) => Promise<{ ok: boolean; error?: string }>;
-  onToggleSchoolStatus: (schoolId: string) => Promise<void>;
 }
 
 export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
   schools: propSchools,
-  onSaveSchool: _onSaveSchool,
-  onToggleSchoolStatus: _onToggleSchoolStatus,
 }) => {
   const queryClient = useQueryClient();
   const nameInputRef = useRef<HTMLInputElement>(null);

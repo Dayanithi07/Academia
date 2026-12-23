@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { getUserName } from '../../services/apiClient';
 import {
   Activity,
   BarChart3,
@@ -103,7 +104,7 @@ const TEACHER_NAV_ITEMS = [
   { path: '/teacher/bank', label: 'Question Bank', Icon: Library },
   { path: '/teacher/exams/new', label: 'Create Examination', Icon: FileSpreadsheet },
   {
-    path: '/teacher/exams/exam-sci-10/evaluate',
+    path: '/teacher/evaluate',
     label: 'Evaluate Scripts',
     Icon: ClipboardCheck,
   },
@@ -208,27 +209,22 @@ export const AppShell: React.FC<AppShellProps> = ({
       : isHod
         ? 'Search papers, teachers, topics...'
         : 'Search schools, users, audit IDs...');
-  const avatarInitials = isStudent
-    ? 'AI'
+  const roleLabel = isStudent
+    ? 'Student'
     : isTeacher
-      ? 'RV'
+      ? 'Teacher'
       : isHod
-        ? 'MN'
-        : 'AK';
-  const profileName = isStudent
-    ? 'Ananya Iyer'
-    : isTeacher
-      ? 'Rohan Verma'
-      : isHod
-        ? 'Dr. Meera Nair'
-        : 'Arjun Kulkarni';
-  const profileRoleTitle = isStudent
-    ? 'Class 12 · CBSE Cohort'
-    : isTeacher
-      ? 'Senior Faculty · Physics & Science'
-      : isHod
-        ? 'Head of Department · CBSE'
-        : 'Platform Super Admin';
+        ? 'Head of Department'
+        : 'Platform Admin';
+  const profileName = getUserName() || userEmail || roleLabel;
+  const avatarInitials =
+    profileName
+      .split(/[\s@.]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || roleLabel[0];
+  const profileRoleTitle = roleLabel;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -279,7 +275,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       title: `${pendingScriptsCount} Scripts Pending Evaluation`,
       detail: 'Class 10 Science Mid-Term subjective answers queued.',
       timeAgo: '18m ago',
-      path: '/teacher/exams/exam-sci-10/evaluate',
+      path: '/teacher/evaluate',
       unread: pendingScriptsCount > 0,
     },
     {
@@ -485,9 +481,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   );
 
   return (
-    <div className="min-h-screen w-full flex flex-row bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
+    <div className="h-dvh w-full overflow-hidden flex flex-row bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
       {/* Desktop Fixed Sidebar (256px) */}
-      <aside className="hidden lg:flex w-[256px] shrink-0 min-h-screen bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline dark:border-dark-outline flex-col justify-between p-gutter-md">
+      <aside className="hidden lg:flex w-[256px] shrink-0 h-full overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline dark:border-dark-outline flex-col justify-between p-gutter-md">
         <div className="flex flex-col gap-gutter-lg">
           <div className="flex flex-col gap-gutter-sm pb-gutter-md border-b border-light-outline dark:border-dark-outline">
             <div className="flex items-center justify-between gap-gutter-sm">
@@ -535,7 +531,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             className="fixed inset-0 bg-light-primary/40 dark:bg-black/60"
             aria-hidden="true"
           />
-          <aside className="relative w-[260px] max-w-[80vw] min-h-screen bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline dark:border-dark-outline p-gutter-md flex flex-col justify-between z-10">
+          <aside className="relative w-[260px] max-w-[80vw] h-full overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container border-r border-light-outline dark:border-dark-outline p-gutter-md flex flex-col justify-between z-10">
             <div className="flex flex-col gap-gutter-lg">
               <div className="flex items-center justify-between pb-gutter-md border-b border-light-outline dark:border-dark-outline">
                 <div className="flex items-center gap-gutter-sm">
@@ -599,9 +595,9 @@ export const AppShell: React.FC<AppShellProps> = ({
       )}
 
       {/* Main Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Desktop Sticky Top Bar (64px) */}
-        <header className="hidden lg:flex h-16 px-gutter-lg border-b border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface items-center justify-between gap-gutter-md sticky top-0 z-20">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        {/* Desktop Pinned Top Bar (64px) */}
+        <header className="hidden lg:flex shrink-0 h-16 px-gutter-lg border-b border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface items-center justify-between gap-gutter-md z-20">
           <div className="flex items-center gap-gutter-sm">
             <button
               type="button"
@@ -963,8 +959,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </header>
 
-        {/* Mobile Sticky Top Bar (56px) */}
-        <header className="lg:hidden h-14 px-gutter-md border-b border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm sticky top-0 z-20">
+        {/* Mobile Pinned Top Bar (56px) */}
+        <header className="lg:hidden shrink-0 h-14 px-gutter-md border-b border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm z-20">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <button
               type="button"
@@ -1038,7 +1034,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </header>
 
         {/* Main Viewport */}
-        <main className="p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md lg:gap-gutter-lg">
+        <main className="flex-1 min-h-0 overflow-y-auto p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md lg:gap-gutter-lg">
           {children}
         </main>
       </div>

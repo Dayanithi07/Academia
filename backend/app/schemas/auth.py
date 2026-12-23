@@ -12,3 +12,4 @@ class TokenResponse(BaseModel):
     role: str
     school_id: str
     user_id: str
+    name: str = ""

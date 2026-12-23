@@ -1,0 +1,114 @@
+// Teacher / HOD data for the dashboard, question bank, duplicate review and grading screens.
+import { apiRequest } from './apiClient';
+import type {
+  BankQuestionItem,
+  BoardType,
+  DuplicatePair,
+  TeacherExamRecord,
+  TeacherPaperRecord,
+} from '../types/academia';
+
+export interface ApiPaper {
+  id: string; title: string; board: BoardType; class_level: 10 | 12; subject: string; chapter: string;
+  topic: string | null; resource_type: TeacherPaperRecord['resourceType']; year: string;
+  status: TeacherPaperRecord['status']; hod_feedback: string | null; created_at: string; question_count: number;
+}
+
+export interface ApiBankQuestion {
+  id: string; stem: string; board: BoardType; class_level: 10 | 12; subject: string; chapter: string; topic: string;
+  marks: number; difficulty: 'Easy' | 'Medium' | 'Hard'; confidence: number; paper_title: string | null;
+  resource_type: string | null; created_at: string | null;
+}
+
+export interface ApiExam {
+  id: string; title: string; class_level: 10 | 12; subject: string; duration_minutes: number; total_marks: number;
+  status: string;
+}
+
+export interface ApiScript {
+  id: string; exam_id: string; student_id: string; student_name: string; started_at: string;
+  submitted_at: string | null; score: number | null; max_score: number; status: string;
+}
+
+interface ApiDuplicateSide {
+  id: string; stem: string; marks: number; chapter: string; subject: string; class_level: number;
+}
+
+export interface ApiDuplicate {
+  id: string; similarity_score: number; resolution: 'Pending' | 'Retained' | 'Flagged';
+  source: ApiDuplicateSide | null; candidate: ApiDuplicateSide | null;
+}
+
+export const schoolApi = {
+  papers: () => apiRequest<ApiPaper[]>('/teacher/papers'),
+  exams: () => apiRequest<ApiExam[]>('/teacher/exams'),
+  scripts: (examId: string) => apiRequest<ApiScript[]>(`/teacher/exams/${examId}/scripts`),
+  grade: (examId: string, attemptId: string, score: number) =>
+    apiRequest<ApiScript>(`/teacher/exams/${examId}/scripts/${attemptId}/grade`, {
+      method: 'PATCH',
+      body: JSON.stringify({ score }),
+    }),
+  bank: () => apiRequest<ApiBankQuestion[]>('/question-bank'),
+  requestTakedown: (questionId: string, reason: string) =>
+    apiRequest<unknown>(`/question-bank/${questionId}/takedown-request`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  duplicates: () => apiRequest<ApiDuplicate[]>('/hod/duplicates'),
+  resolveDuplicate: (id: string, resolution: 'Retained' | 'Flagged') =>
+    apiRequest<unknown>(`/hod/duplicates/${id}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolution }),
+    }),
+};
+
+export const toPaperRecord = (p: ApiPaper): TeacherPaperRecord => ({
+  id: p.id, title: p.title, board: p.board, classLevel: p.class_level, subject: p.subject, chapter: p.chapter,
+  topic: p.topic ?? undefined, resourceType: p.resource_type, year: p.year, filename: '', fileSizeLabel: '',
+  questionCount: p.question_count, status: p.status, hodFeedback: p.hod_feedback ?? undefined,
+  updatedAt: p.created_at, totalPages: 0, pages: [], extractedItems: [],
+});
+
+export const toBankItem = (q: ApiBankQuestion): BankQuestionItem => ({
+  id: q.id, stem: q.stem, board: q.board, classLevel: q.class_level, subject: q.subject, chapter: q.chapter,
+  topic: q.topic, marks: q.marks, difficulty: q.difficulty,
+  isPyq: q.resource_type === 'Previous Year Paper',
+  isImportant: q.resource_type === 'Important Questions',
+  pyqLabel: q.resource_type === 'Previous Year Paper' ? q.paper_title ?? undefined : undefined,
+  sourcePaper: q.paper_title ?? 'Unknown paper',
+  approvedAt: q.created_at ?? '',
+  aiConfidence: q.confidence,
+});
+
+const examStatus = (status: string): TeacherExamRecord['status'] =>
+  status === 'Live' ? 'Published' : status === 'Scheduled' ? 'Draft' : 'Results Published';
+
+export const toExamRecord = (e: ApiExam, scripts: ApiScript[]): TeacherExamRecord => ({
+  id: e.id, title: e.title, classLevel: e.class_level, subject: e.subject, totalMarks: e.total_marks,
+  durationMinutes: e.duration_minutes, status: examStatus(e.status),
+  evaluatedCount: scripts.filter((s) => s.status === 'Evaluated').length,
+  totalScripts: scripts.filter((s) => s.status !== 'In Progress').length,
+  sections: [],
+});
+
+export const toDuplicatePair = (d: ApiDuplicate): DuplicatePair | null => {
+  if (!d.source || !d.candidate) return null;
+  const percent = Math.round(d.similarity_score * (d.similarity_score <= 1 ? 100 : 1));
+  return {
+    id: d.id,
+    similarityPercent: percent,
+    matchLabel: percent >= 95 ? 'Near-identical' : percent >= 85 ? 'Very similar' : 'Similar',
+    classSubjectLabel: `Class ${d.source.class_level} ${d.source.subject} · ${d.source.chapter}`,
+    existingId: d.source.id,
+    existingMarks: d.source.marks,
+    existingStem: d.source.stem,
+    existingSource: 'Question bank',
+    submittedId: d.candidate.id,
+    submittedMarks: d.candidate.marks,
+    submittedStem: d.candidate.stem,
+    submittedUploader: 'Recent upload',
+    submittedConfidence: 0,
+    relatedQuestions: [],
+    status: d.resolution,
+  };
+};

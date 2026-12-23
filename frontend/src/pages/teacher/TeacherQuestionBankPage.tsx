@@ -22,7 +22,7 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
   const [subjectFilter, setSubjectFilter] = useState<string>('All');
   const [chapterFilter, setChapterFilter] = useState<string>('All');
   const [difficultyFilter, setDifficultyFilter] = useState<string>('All');
-  const [pyqOnly, setPyqOnly] = useState(true);
+  const [pyqOnly, setPyqOnly] = useState(false);
   const [importantOnly, setImportantOnly] = useState(false);
 
   const [sourceModalQ, setSourceModalQ] = useState<BankQuestionItem | null>(null);

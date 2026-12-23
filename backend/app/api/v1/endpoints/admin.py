@@ -1,10 +1,11 @@
 import csv
 import io
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import cache, cache_policy as cp
 from app.db.database import get_db
 from app.dependencies.auth import CurrentUser, require_roles
 from app.models.registration import RegistrationRequest
@@ -37,8 +38,11 @@ router = APIRouter(
 
 
 @router.get("/schools", response_model=list[SchoolOut])
-async def list_schools(db: AsyncSession = Depends(get_db)):
-    return await SchoolRepository(db).list_all()
+async def list_schools(request: Request, db: AsyncSession = Depends(get_db)):
+    async def load():
+        return await SchoolRepository(db).list_all()
+
+    return await cp.serve(request, cp.ADMIN, cp.SCHOOLS, load, response_type=list[SchoolOut])
 
 
 @router.post("/schools", response_model=SchoolOut)
@@ -77,8 +81,19 @@ async def update_school(
 
 
 @router.get("/users", response_model=list[UserOut])
-async def list_users(db: AsyncSession = Depends(get_db)):
-    return await UserRepository(db).list_all()
+async def list_users(
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+):
+    async def load():
+        return await UserRepository(db).list_all(limit=limit, offset=offset)
+
+    return await cp.serve(
+        request, cp.ADMIN, cp.USERS, load,
+        response_type=list[UserOut], params={"limit": limit, "offset": offset},
+    )
 
 
 @router.post("/users", response_model=UserOut)
@@ -154,8 +169,11 @@ async def bulk_import_users(
 
 
 @router.get("/grants", response_model=list[ContentGrantOut])
-async def list_grants(db: AsyncSession = Depends(get_db)):
-    return await GovernanceRepository(db).list_grants()
+async def list_grants(request: Request, db: AsyncSession = Depends(get_db)):
+    async def load():
+        return await GovernanceRepository(db).list_grants()
+
+    return await cp.serve(request, cp.ADMIN, cp.GRANTS, load, response_type=list[ContentGrantOut])
 
 
 @router.post("/grants", response_model=ContentGrantOut)
@@ -195,8 +213,11 @@ async def revoke_grant(
 
 
 @router.get("/takedowns")
-async def list_takedowns(db: AsyncSession = Depends(get_db)):
-    return await GovernanceRepository(db).list_takedowns()
+async def list_takedowns(request: Request, db: AsyncSession = Depends(get_db)):
+    async def load():
+        return await GovernanceRepository(db).list_takedowns()
+
+    return await cp.serve(request, cp.ADMIN, cp.TAKEDOWNS, load)
 
 
 @router.post("/takedowns/{takedown_id}/resolve")
@@ -221,19 +242,34 @@ async def resolve_takedown(
     return takedown
 
 
+def _sanitize_csv_cell(value: object) -> str:
+    """Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
+
+
 @router.get("/audit-logs")
 async def list_audit_logs(
+    request: Request,
     school: str | None = None,
     actor_role: str | None = None,
     action: str | None = None,
     export_csv: bool = False,
     db: AsyncSession = Depends(get_db),
 ):
-    logs = await GovernanceRepository(db).list_audit_logs(
-        school=school, actor_role=actor_role, action=action
-    )
+    async def load():
+        return await GovernanceRepository(db).list_audit_logs(
+            school=school, actor_role=actor_role, action=action
+        )
+
     if not export_csv:
-        return logs
+        return await cp.serve(
+            request, cp.ADMIN, cp.AUDIT, load,
+            params={"school": school, "role": actor_role, "action": action},
+        )
+    logs = await load()
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -241,7 +277,21 @@ async def list_audit_logs(
     )
     for l in logs:
         writer.writerow(
-            [str(l.id), l.timestamp, l.date, l.actor, l.actor_role, l.school, l.action, l.target_resource, l.ip_address, l.http_status]
+            [
+                _sanitize_csv_cell(v)
+                for v in (
+                    l.id,
+                    l.timestamp,
+                    l.date,
+                    l.actor,
+                    l.actor_role,
+                    l.school,
+                    l.action,
+                    l.target_resource,
+                    l.ip_address,
+                    l.http_status,
+                )
+            ]
         )
     return Response(
         content=buf.getvalue(),
@@ -251,8 +301,13 @@ async def list_audit_logs(
 
 
 @router.get("/content", response_model=list[SchoolContentItemOut])
-async def list_all_content(db: AsyncSession = Depends(get_db)):
-    return await GovernanceRepository(db).list_content_items()
+async def list_all_content(request: Request, db: AsyncSession = Depends(get_db)):
+    async def load():
+        return await GovernanceRepository(db).list_content_items()
+
+    return await cp.serve(
+        request, cp.ADMIN, cp.CONTENT, load, response_type=list[SchoolContentItemOut]
+    )
 
 
 @router.patch("/content/{item_id}", response_model=SchoolContentItemOut)
@@ -280,5 +335,8 @@ async def update_content_status(
 
 
 @router.get("/telemetry", response_model=TelemetryOut)
-async def get_telemetry(db: AsyncSession = Depends(get_db)):
-    return await GovernanceRepository(db).get_telemetry()
+async def get_telemetry(request: Request, db: AsyncSession = Depends(get_db)):
+    async def load():
+        return {**await GovernanceRepository(db).get_telemetry(), "cache": dict(cache.stats)}
+
+    return await cp.serve(request, cp.ADMIN, cp.TELEMETRY, load, response_type=TelemetryOut)

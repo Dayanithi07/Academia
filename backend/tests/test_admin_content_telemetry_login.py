@@ -163,7 +163,9 @@ def governance_env(monkeypatch):
         year="2026",
         r2_key="papers/physics.pdf",
         file_size_bytes=1024,
-        status="Submitted",
+        status="Approved",
+        visibility="Public",
+        admin_approval_status="Pending",
         created_at=now,
         updated_at=now,
     )
@@ -282,7 +284,9 @@ def test_admin_content_list_and_status_update(governance_env):
     assert items[0]["id"] == str(paper.id)
     assert items[0]["school"] == school.name
     assert items[0]["question_count"] == 1
-    assert items[0]["status"] == "Submitted"
+    assert items[0]["status"] == "Pending"
+    assert items[0]["visibility"] == "Public"
+    assert items[0]["admin_approval_status"] == "Pending"
     assert items[0]["flag_state"] == "Flagged"
 
     patch_res = client.patch(
@@ -292,6 +296,8 @@ def test_admin_content_list_and_status_update(governance_env):
     assert patch_res.status_code == 200
     updated = patch_res.json()
     assert updated["status"] == "Approved"
+    assert updated["admin_approval_status"] == "Approved"
+    assert paper.admin_approval_status == "Approved"
     assert paper.status == "Approved"
     assert paper.hod_feedback == "Verified by admin"
     assert len(recorded_audits) == 1
@@ -365,8 +371,8 @@ def test_login_sets_last_login_at_and_user_out_exposes_it(governance_env, monkey
     async def save(self, value):
         return value
 
-    async def list_users(self):
-        return db.users
+    async def list_users(self, limit=100, offset=0):
+        return db.users[offset : offset + limit]
 
     monkeypatch.setattr(session_store, "_redis", NoopRedis())
     monkeypatch.setattr(settings, "ENVIRONMENT", "development")

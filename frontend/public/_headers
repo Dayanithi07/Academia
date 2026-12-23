@@ -1,0 +1,15 @@
+# Cloudflare Pages / Netlify response headers. See docs/architecture/CACHING.md.
+
+# Vite writes a content hash into every file name here, so a changed file gets a new URL.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The entry page must always be revalidated: it is what points at the newest hashed files.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+
+# Unhashed copies of src/assets (see vite.config.ts): a day is safe.
+/src/assets/*
+  Cache-Control: public, max-age=86400

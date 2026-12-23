@@ -1,3 +1,5 @@
+import { clearApiCache, invalidateForWrite, readRule, readThrough } from './apiCache';
+
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
 
@@ -29,6 +31,51 @@ function scheduleSilentRefresh(accessToken: string): void {
   }
 }
 
+const NAME_KEY = 'academia_user_name_v1';
+
+/** Display name of the signed-in user, as returned by the server at login. */
+export function getUserName(): string {
+  return localStorage.getItem(NAME_KEY) ?? '';
+}
+
+function rememberName(name: unknown): void {
+  if (typeof name === 'string' && name) localStorage.setItem(NAME_KEY, name);
+}
+
+/** Turns a failed response into one readable sentence, using the server's `detail` when it has one. */
+export function describeApiError(status: number, body: unknown): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    // FastAPI validation errors: [{ loc: ['body', 'password'], msg: '...' }]
+    return detail
+      .map((item: { loc?: unknown[]; msg?: string }) => {
+        const field = (item.loc ?? []).filter((part) => part !== 'body' && part !== 'query').join('.');
+        const text = (item.msg ?? 'is invalid').replace(/^Value error, /, '');
+        return field ? `${field}: ${text}` : text;
+      })
+      .join('; ');
+  }
+  if (status === 401) return 'Your session has expired. Please sign in again.';
+  if (status === 403) return 'You do not have permission to do this.';
+  if (status === 404) return 'The requested item was not found.';
+  if (status === 409) return 'This action conflicts with the current state. Refresh and try again.';
+  if (status === 413) return 'The file is too large.';
+  if (status === 429) return 'Too many attempts. Please wait a few minutes and try again.';
+  if (status >= 500) return 'The server had a problem. Please try again in a moment.';
+  return `Request failed (${status}).`;
+}
+
+const NETWORK_ERROR = 'Cannot reach the server. Check your connection and try again.';
+
+async function safeFetch(input: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new Error(NETWORK_ERROR);
+  }
+}
+
 export function setAccessToken(accessToken: string): void {
   localStorage.setItem(ACCESS_KEY, accessToken);
   localStorage.removeItem(LEGACY_REFRESH_KEY);
@@ -42,6 +89,8 @@ export function clearAuthTokens(): void {
   }
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(LEGACY_REFRESH_KEY);
+  localStorage.removeItem(NAME_KEY);
+  clearApiCache();
 }
 
 type Role = 'Admin' | 'HOD' | 'Teacher' | 'Student';
@@ -53,15 +102,16 @@ let renewing: Promise<Role | null> | null = null;
  */
 export function renewSession(): Promise<Role | null> {
   renewing ??= (async () => {
-    const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    const res = await safeFetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
     if (res.status === 401) {
       clearAuthTokens();
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
       return null;
     }
-    if (!res.ok) throw new Error(`API error (${res.status})`);
+    if (!res.ok) throw new Error(describeApiError(res.status, await res.json().catch(() => null)));
     const data = await res.json();
     setAccessToken(data.access_token);
+    rememberName(data.name);
     return data.role as Role;
   })().finally(() => {
     renewing = null;
@@ -69,10 +119,7 @@ export function renewSession(): Promise<Role | null> {
   return renewing;
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
+async function fetchJson<T>(path: string, options: RequestInit): Promise<T> {
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
@@ -81,7 +128,7 @@ export async function apiRequest<T>(
   const send = () => {
     const token = getAccessToken();
     if (token) headers.set('Authorization', `Bearer ${token}`);
-    return fetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
+    return safeFetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
   };
   let res = await send();
 
@@ -91,10 +138,68 @@ export async function apiRequest<T>(
   }
 
   if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    throw new Error(typeof errBody.detail === 'string' ? errBody.detail : `API error (${res.status})`);
+    throw new Error(describeApiError(res.status, await res.json().catch(() => null)));
   }
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+/**
+ * Every API call goes through here. Listed GETs are answered from the browser cache while fresh;
+ * a successful write drops whatever it may have changed (rules in lib/cachePolicy.ts).
+ */
+/**
+ * Reopening the app: trust the signed token already in the browser while it has more than two
+ * minutes left (and schedule its renewal), instead of asking the server on every page load.
+ */
+export function resumeSession(): Promise<Role | null> {
+  const token = getAccessToken();
+  try {
+    const payload = JSON.parse(atob((token?.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as {
+      exp?: number;
+      role?: Role;
+    };
+    if (token && payload.role && payload.exp && payload.exp * 1000 - Date.now() > 120_000) {
+      scheduleSilentRefresh(token);
+      return Promise.resolve(payload.role);
+    }
+  } catch {
+    // Unreadable token: fall through to the server.
+  }
+  return renewSession();
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  if ((options.method ?? 'GET').toUpperCase() === 'GET') {
+    const rule = readRule(path);
+    return rule ? readThrough(path, rule, () => fetchJson<T>(path, options)) : fetchJson<T>(path, options);
+  }
+  const result = await fetchJson<T>(path, options);
+  invalidateForWrite(path);
+  return result;
+}
+
+/** Downloads a file the API generates (for example a CSV report), sending the access token. */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const send = () => {
+    const token = getAccessToken();
+    return safeFetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  };
+  let res = await send();
+  if (res.status === 401 && (await renewSession())) res = await send();
+  if (!res.ok) throw new Error(describeApiError(res.status, await res.json().catch(() => null)));
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export const backendApi = {
@@ -104,11 +209,14 @@ export const backendApi = {
       role: 'Admin' | 'HOD' | 'Teacher' | 'Student';
       school_id: string;
       user_id: string;
+      name?: string;
     }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
+    clearApiCache(); // a new sign-in never starts from the previous user's data
     setAccessToken(data.access_token);
+    rememberName(data.name);
     return data;
   },
 
