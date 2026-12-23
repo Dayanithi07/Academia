@@ -1,3 +1,4 @@
+import { enterFullscreen } from '../../lib/useExamIntegrity';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SkeletonList } from '../../components/common/Loader';
@@ -24,6 +25,10 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
     (e) => e.status === 'Live Now' || e.status === 'Upcoming'
   );
   const completedExams = exams.filter((e) => e.status === 'Submitted');
+  const resolvedSelectedId =
+    selectedExamId && exams.some((e) => e.id === selectedExamId)
+      ? selectedExamId
+      : activeExams[0]?.id ?? null;
 
   return (
     <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
@@ -81,7 +86,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
       ) : activeTab === 'active' && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md lg:gap-gutter-lg items-stretch">
           {activeExams.map((exam) => {
-            const isSelected = selectedExamId === exam.id;
+            const isSelected = resolvedSelectedId === exam.id;
             const isLive = exam.status === 'Live Now';
 
             return (
@@ -296,6 +301,8 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
                 onClick={() => {
                   const targetId = instructionsExam.id;
                   setInstructionsExam(null);
+                  // Must run inside this click: browsers refuse fullscreen without a user gesture.
+                  void enterFullscreen();
                   navigate(`/student/exams/${targetId}/live`);
                 }}
                 className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"

@@ -1,8 +1,9 @@
 import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Plus } from 'lucide-react';
 import { MAX_SCHOOLS_CAP } from '../../constants/academia';
+import { useApi, apiKey } from '../../lib/useApi';
 import { apiRequest } from '../../services/apiClient';
 import type { BoardType, School } from '../../types/academia';
 import { CustomSelect } from '../../components/common/CustomSelect';
@@ -21,10 +22,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
   const queryClient = useQueryClient();
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  const { data: liveSchools, isLoading: schoolsLoading } = useQuery({
-    queryKey: ['admin', 'schools'],
-    queryFn: () => apiRequest<School[]>('/admin/schools'),
-  });
+  const { data: liveSchools, isLoading: schoolsLoading } = useApi<School[]>('/admin/schools');
   const schools = liveSchools ?? propSchools;
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -80,7 +78,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         method: 'PATCH',
         body: JSON.stringify({ status: nextStatus }),
       });
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'schools'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/schools') });
       setSuccessMessage(`${school.name} marked ${nextStatus}.`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not update school status.');
@@ -139,7 +137,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         });
         setSuccessMessage(`Registered ${trimmedName} (${trimmedCode}).`);
       }
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'schools'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/schools') });
       setSchoolModalOpen(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not save school.');

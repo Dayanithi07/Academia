@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     RESEND_API_KEY: str = ""
     RESEND_FROM_EMAIL: str = "Academia <onboarding@resend.dev>"
+    # Public address of the web app, used in emailed links. Falls back to the first CORS origin.
+    FRONTEND_URL: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 
     @field_validator("DATABASE_URL")

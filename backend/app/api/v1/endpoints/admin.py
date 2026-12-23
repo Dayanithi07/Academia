@@ -1,10 +1,11 @@
 import csv
 import io
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.pagination import Page, page_params, serve_paged, sliced
 from app.core import cache, cache_policy as cp
 from app.db.database import get_db
 from app.dependencies.auth import CurrentUser, require_roles
@@ -83,16 +84,16 @@ async def update_school(
 @router.get("/users", response_model=list[UserOut])
 async def list_users(
     request: Request,
-    limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    page: Page = Depends(page_params),
     db: AsyncSession = Depends(get_db),
 ):
-    async def load():
-        return await UserRepository(db).list_all(limit=limit, offset=offset)
+    repo = UserRepository(db)
 
-    return await cp.serve(
-        request, cp.ADMIN, cp.USERS, load,
-        response_type=list[UserOut], params={"limit": limit, "offset": offset},
+    async def load():
+        return await repo.list_all(limit=page.limit, offset=page.offset)
+
+    return await serve_paged(
+        request, cp.ADMIN, cp.USERS, load, repo.count, page, response_type=list[UserOut]
     )
 
 
@@ -257,19 +258,21 @@ async def list_audit_logs(
     actor_role: str | None = None,
     action: str | None = None,
     export_csv: bool = False,
+    page: Page = Depends(page_params),
     db: AsyncSession = Depends(get_db),
 ):
-    async def load():
+    async def load_all():
         return await GovernanceRepository(db).list_audit_logs(
             school=school, actor_role=actor_role, action=action
         )
 
     if not export_csv:
-        return await cp.serve(
-            request, cp.ADMIN, cp.AUDIT, load,
+        load, count = sliced(load_all, page)
+        return await serve_paged(
+            request, cp.ADMIN, cp.AUDIT, load, count, page,
             params={"school": school, "role": actor_role, "action": action},
         )
-    logs = await load()
+    logs = await load_all()
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -301,12 +304,17 @@ async def list_audit_logs(
 
 
 @router.get("/content", response_model=list[SchoolContentItemOut])
-async def list_all_content(request: Request, db: AsyncSession = Depends(get_db)):
-    async def load():
+async def list_all_content(
+    request: Request,
+    page: Page = Depends(page_params),
+    db: AsyncSession = Depends(get_db),
+):
+    async def load_all():
         return await GovernanceRepository(db).list_content_items()
 
-    return await cp.serve(
-        request, cp.ADMIN, cp.CONTENT, load, response_type=list[SchoolContentItemOut]
+    load, count = sliced(load_all, page)
+    return await serve_paged(
+        request, cp.ADMIN, cp.CONTENT, load, count, page, response_type=list[SchoolContentItemOut]
     )
 
 

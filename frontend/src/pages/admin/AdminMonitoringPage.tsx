@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Calendar, Download, ExternalLink, FileSearch, RefreshCw, RotateCcw } from 'lucide-react';
-import { apiRequest } from '../../services/apiClient';
+import { useApi } from '../../lib/useApi';
+import { invalidatePath } from '../../services/apiCache';
 import type {
   AdminTelemetryResponse,
   AuditActionType,
@@ -123,26 +123,10 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
     };
   }, [customOpen]);
 
-  const {
-    data: liveAuditLogs,
-    isLoading: auditLogsLoading,
-    isFetching,
-    refetch,
-  } = useQuery({
-    queryKey: ['admin', 'audit-logs'],
-    queryFn: () => apiRequest<ApiAuditLogRow[]>('/admin/audit-logs'),
-    staleTime: 60_000,
-  });
-
-  const {
-    data: liveTelemetry,
-    isFetching: telemetryFetching,
-    refetch: refetchTelemetry,
-  } = useQuery({
-    queryKey: ['admin', 'telemetry'],
-    queryFn: () => apiRequest<AdminTelemetryResponse>('/admin/telemetry'),
-    staleTime: 30_000,
-  });
+  const { data: liveAuditLogs, isLoading: auditLogsLoading, isFetching } =
+    useApi<ApiAuditLogRow[]>('/admin/audit-logs');
+  const { data: liveTelemetry, isFetching: telemetryFetching } =
+    useApi<AdminTelemetryResponse>('/admin/telemetry');
 
   const effectiveLogs: AuditLogEntry[] = liveAuditLogs
     ? liveAuditLogs.map((row) => {
@@ -239,8 +223,8 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
           <button
             type="button"
             onClick={() => {
-              void refetch();
-              void refetchTelemetry();
+              invalidatePath('/admin/audit-logs');
+              invalidatePath('/admin/telemetry');
             }}
             disabled={isFetching || telemetryFetching}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-md sm:text-label-lg hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover whitespace-nowrap cursor-pointer disabled:opacity-60"

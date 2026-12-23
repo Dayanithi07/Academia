@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+
 import { Building2, Flag, Search, Users } from 'lucide-react';
 import { MAX_SCHOOLS_CAP, MAX_USERS_CAP } from '../../constants/academia';
-import { apiRequest } from '../../services/apiClient';
+import { useApi } from '../../lib/useApi';
 import type {
   ActivityEvent,
   AdminTelemetryResponse,
@@ -49,16 +49,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const navigate = useNavigate();
   const [mobileSearch, setMobileSearch] = useState('');
 
-  const { data: liveSchools, isLoading: schoolsLoading } = useQuery({
-    queryKey: ['admin', 'schools'],
-    queryFn: () => apiRequest<School[]>('/admin/schools'),
-  });
+  const { data: liveSchools, isLoading: schoolsLoading } = useApi<School[]>('/admin/schools');
 
-  const { data: liveUsers, isLoading: usersLoading } = useQuery({
-    queryKey: ['admin', 'users'],
-    queryFn: () =>
-      apiRequest<
-        {
+  const { data: liveUsers, isLoading: usersLoading } = useApi<
+    {
           id: string;
           name: string;
           email: string;
@@ -67,24 +61,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           role: UserRole;
           status: 'Active' | 'Suspended';
         }[]
-      >('/admin/users'),
-  });
+  >('/admin/users');
 
-  const { data: liveTakedowns, isLoading: takedownsLoading } = useQuery({
-    queryKey: ['admin', 'takedowns'],
-    queryFn: () => apiRequest<TakedownRequest[]>('/admin/takedowns'),
-  });
+  const { data: liveTakedowns, isLoading: takedownsLoading } = useApi<TakedownRequest[]>('/admin/takedowns');
 
-  const { data: liveAuditLogs, isLoading: auditLogsLoading } = useQuery({
-    queryKey: ['admin', 'audit-logs'],
-    queryFn: () => apiRequest<AuditLogEntry[]>('/admin/audit-logs'),
-  });
+  const { data: liveAuditLogs, isLoading: auditLogsLoading } = useApi<AuditLogEntry[]>('/admin/audit-logs');
 
-  const { data: liveTelemetry } = useQuery({
-    queryKey: ['admin', 'telemetry'],
-    queryFn: () => apiRequest<AdminTelemetryResponse>('/admin/telemetry'),
-    staleTime: 30_000,
-  });
+  const { data: liveTelemetry } = useApi<AdminTelemetryResponse>('/admin/telemetry');
 
   const kpiLoading = schoolsLoading || usersLoading || takedownsLoading;
 

@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 CACHE_VERSION = "v1"  # bump to drop every cached entry at once
 MAX_ENTRY_BYTES = 2 * 1024 * 1024
 TAG_TTL_SECONDS = 2 * 60 * 60  # longer than any entry TTL, so a tag never expires first
+VERSION_TTL_SECONDS = 7 * 24 * 60 * 60  # change counters behind GET /sync
 LOCAL_FALLBACK_MAX_TTL = 10.0
 _COOLDOWN_SECONDS = 30.0
 
@@ -62,8 +63,14 @@ def make_key(scope: str, resource: str, params: dict[str, Any] | None = None) ->
     return key
 
 
-def _tag(scope: str, resource: str) -> str:
+def tag_key(scope: str, resource: str) -> str:
     return f"{CACHE_VERSION}:tag:{scope}:{resource}"
+
+
+def version_key(scope: str, resource: str) -> str:
+    """Counter bumped by every invalidation of (scope, resource); read by GET /sync.
+    The worker (worker/tasks/cache_bust.py) mirrors this format; a test fails if they drift."""
+    return f"{CACHE_VERSION}:ver:{scope}:{resource}"
 
 
 def _redis_ready() -> bool:
@@ -112,10 +119,35 @@ async def get(key: str) -> str | None:
         return _local_get(key)
 
 
+async def get_many(keys: list[str]) -> list[str | None]:
+    """Several reads in one Valkey round trip."""
+    if not enabled():
+        return [None] * len(keys)
+    if not _redis_ready():
+        return [_local_get(k) for k in keys]
+    try:
+        return list(await _client.mget(keys))
+    except RedisError:
+        _mark_down("read")
+        return [_local_get(k) for k in keys]
+
+
+async def versions(tags: list[Tag]) -> list[int] | None:
+    """Change counters for the given (scope, resource) pairs, or None if the cache is unavailable."""
+    if not enabled() or not _redis_ready():
+        return None
+    try:
+        raw = await _client.mget([version_key(*t) for t in tags])
+    except RedisError:
+        _mark_down("read")
+        return None
+    return [int(v) if v else 0 for v in raw]
+
+
 async def put(key: str, value: str, ttl: int, tags: Iterable[Tag]) -> None:
     if not enabled() or len(value) > MAX_ENTRY_BYTES:
         return
-    tag_names = [_tag(*t) for t in tags]
+    tag_names = [tag_key(*t) for t in tags]
     if not _redis_ready():
         _local_put(key, value, ttl, tag_names)
         return
@@ -135,7 +167,7 @@ async def invalidate(scope: str, *resources: str) -> None:
     """Delete every cached entry of the given resources for one scope. Never raises."""
     if not resources:
         return
-    tag_names = [_tag(scope, r) for r in resources]
+    tag_names = [tag_key(scope, r) for r in resources]
     _local_drop(tag_names)
     if not enabled() or not _redis_ready():
         return
@@ -143,7 +175,11 @@ async def invalidate(scope: str, *resources: str) -> None:
         async with _client.pipeline(transaction=False) as pipe:
             for name in tag_names:
                 pipe.smembers(name)
-            members = await pipe.execute()
+            for r in resources:  # bump even if nothing was cached: other users' /sync must see it
+                vkey = version_key(scope, r)
+                pipe.incr(vkey)
+                pipe.expire(vkey, VERSION_TTL_SECONDS)
+            members = (await pipe.execute())[: len(tag_names)]
         keys = {k for m in members for k in m}
         await _client.delete(*keys, *tag_names)
     except RedisError:

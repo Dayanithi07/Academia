@@ -1,12 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+import logging
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.database import get_db
-from app.schemas.auth import LoginRequest, TokenResponse
+from app.repositories.user_repo import UserRepository
+from app.schemas.auth import ForgotPasswordRequest, LoginRequest, ResetPasswordRequest, TokenResponse
 from app.services.audit_service import AuditService
+from app.services import email_service, session_store
 from app.services.auth_service import AuthService
 
+log = logging.getLogger(__name__)
 REFRESH_COOKIE_NAME = "refresh_token"
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -77,3 +82,52 @@ async def logout(request: Request, response: Response) -> dict[str, str]:
         samesite="none" if is_prod else "lax",
     )
     return {"status": "logged_out"}
+
+
+FORGOT_PASSWORD_MESSAGE = "If an account exists for that email, a reset link has been sent."
+
+
+async def _issue_and_send_reset(user_id: str, email: str) -> None:
+    try:
+        token = await email_service.create_reset_token(user_id)
+        await email_service.send_password_reset_email(email, token)
+    except Exception:  # never let a mail outage surface, it would also reveal the account
+        log.warning("Password reset email failed", exc_info=True)
+
+
+@router.post("/forgot-password")
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    background: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    ip = request.client.host if request.client else "unknown"
+    if not await session_store.check_otp_rate_limit("reset", body.email, ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many reset requests. Try again in 15 minutes.",
+        )
+    user = await UserRepository(db).get_by_email(body.email)
+    if user and user.status == "Active":
+        # Sent after the response so timing does not show whether the account exists.
+        background.add_task(_issue_and_send_reset, str(user.id), user.email)
+    return {"detail": FORGOT_PASSWORD_MESSAGE}
+
+
+@router.post("/reset-password")
+async def reset_password(
+    body: ResetPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    user = await AuthService(db).reset_password(body.token, body.password)
+    await AuditService(db).record(
+        actor=user.name or str(user.id),
+        actor_role=user.role,
+        school=str(user.school_id),
+        action="auth.password_reset",
+        target_resource=user.email.lower(),
+        ip_address=request.client.host if request.client else "unknown",
+    )
+    return {"detail": "Password updated. You can now sign in."}

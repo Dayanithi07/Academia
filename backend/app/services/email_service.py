@@ -1,5 +1,6 @@
 """Resend email + Valkey OTP verification service."""
 
+import hashlib
 import secrets
 import time
 import httpx
@@ -11,6 +12,8 @@ from app.core.config import settings
 _redis_client: aioredis.Redis | None = None
 _otp_mem_store: dict[str, tuple[str, float]] = {}
 _OTP_TTL_SECONDS = 15 * 60
+_reset_mem_store: dict[str, tuple[str, float]] = {}
+RESET_TTL_SECONDS = 30 * 60
 
 
 def _get_redis() -> aioredis.Redis:
@@ -100,3 +103,52 @@ async def verify_otp_code(email: str, otp: str) -> bool:
         except RedisError:
             _otp_mem_store.pop(key, None)
     return True
+
+
+def _reset_key(token: str) -> str:
+    """Only a hash is stored, so a leaked cache does not hand out working reset links."""
+    return f"pwreset:{hashlib.sha256(token.encode()).hexdigest()}"
+
+
+def reset_link(token: str) -> str:
+    base = (settings.FRONTEND_URL or settings.CORS_ORIGINS[0]).rstrip("/")
+    return f"{base}/reset-password?token={token}"
+
+
+async def create_reset_token(user_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    key = _reset_key(token)
+    try:
+        await _get_redis().setex(key, RESET_TTL_SECONDS, user_id)
+    except RedisError:
+        _reset_mem_store[key] = (user_id, time.monotonic() + RESET_TTL_SECONDS)
+    return token
+
+
+async def consume_reset_token(token: str) -> str | None:
+    """Return the user id for a valid token and delete it, so a link works once."""
+    key = _reset_key(token)
+    try:
+        found = await _get_redis().getdel(key)
+    except RedisError:
+        found = None
+    entry = _reset_mem_store.pop(key, None)
+    if found is None and entry and entry[1] > time.monotonic():
+        found = entry[0]
+    return found
+
+
+async def send_password_reset_email(email: str, token: str) -> None:
+    link = reset_link(token)
+    html_body = f"""
+    <div style="font-family:Inter,system-ui,-apple-system,sans-serif;padding:24px;color:#0f172a;">
+      <h2 style="margin:0 0 8px;font-size:16px;">Reset your Academia password</h2>
+      <p style="font-size:14px;line-height:1.5;color:#475569;">
+        Use the button below to choose a new password. The link works once and expires in
+        <strong>30 minutes</strong>.
+      </p>
+      <p><a href="{link}" style="display:inline-block;background:#0f172a;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;font-size:14px;">Choose a new password</a></p>
+      <p style="font-size:12px;color:#64748b;">If you did not ask for this, you can ignore this email.</p>
+    </div>
+    """
+    await send_email(email, "Academia — Reset your password", html_body)

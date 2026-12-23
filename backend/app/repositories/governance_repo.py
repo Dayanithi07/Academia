@@ -132,8 +132,9 @@ class GovernanceRepository:
     async def append_audit(self, log: AuditLog) -> AuditLog:
         self.db.add(log)
         await self.db.commit()
+        # No cache invalidation here: login writes an audit entry too, and the audit view
+        # lives only 20 s (cache_policy.TTL), so it is not worth a Valkey trip on every sign-in.
         await self.db.refresh(log)
-        await cache_policy.audit_changed()
         return log
 
     async def _build_content_item(

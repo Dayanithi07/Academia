@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
     registration,
     student_analytics,
     student_exams,
+    sync,
     teacher_exams,
     teacher_papers,
 )
@@ -26,6 +27,7 @@ api_router.include_router(teacher_exams.router)
 api_router.include_router(student_exams.router)
 api_router.include_router(student_analytics.router)
 api_router.include_router(notifications.router)
+api_router.include_router(sync.router)
 
 
 @api_router.get("/ping", tags=["Health"])

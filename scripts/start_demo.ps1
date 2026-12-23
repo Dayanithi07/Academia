@@ -17,6 +17,7 @@ $env:PYTHONPATH = '.;..'
 
 & $python -m alembic upgrade head
 if ($LASTEXITCODE -ne 0) { throw 'Database migration failed' }
+# DEMO_PASSWORD (env) sets the demo accounts' password; otherwise a random one is printed once.
 $seedArgs = @('..\scripts\demo_seed.py')
 if ($Reset) { $seedArgs += '--reset' }
 & $python @seedArgs

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +8,8 @@ from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.repositories.exam_repo import ExamRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas.exam import (
+    AttemptEventsRequest,
+    AttemptEventsResponse,
     AutosaveRequest,
     ExamAttemptOut,
     ExamOut,
@@ -70,8 +73,23 @@ async def autosave_exam(
     )
     if attempt.status != "In Progress":
         raise HTTPException(status_code=409, detail="Attempt already submitted")
+    if attempt.deadline_at is not None and datetime.now(timezone.utc) > attempt.deadline_at:
+        raise HTTPException(status_code=409, detail="Time is up")
     await save_autosave_state(str(body.attempt_id), body.answers, body.marked_ids)
     return {"status": "autosaved", "exam_id": str(exam_id)}
+
+
+@router.post("/exams/{exam_id}/events", response_model=AttemptEventsResponse)
+async def report_attempt_events(
+    exam_id: UUID,
+    body: AttemptEventsRequest,
+    current_user: CurrentUser = Depends(require_roles("Student")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Tab switches, fullscreen exits and similar. Timestamps are taken on the server."""
+    return await ExamService(db).record_events(
+        body, UUID(current_user.user_id), exam_id, UUID(current_user.school_id)
+    )
 
 
 @router.post("/exams/{exam_id}/submit", response_model=ExamAttemptOut)

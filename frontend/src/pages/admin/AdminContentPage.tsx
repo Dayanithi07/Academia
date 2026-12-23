@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   BookOpen,
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { SYLLABUS_HIERARCHY } from '../../constants/academia';
+import { useApi, apiKey } from '../../lib/useApi';
 import { apiRequest } from '../../services/apiClient';
 import type {
   BoardType,
@@ -97,22 +98,10 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
   contentItems: propContentItems,
 }) => {
   const queryClient = useQueryClient();
-  const { data: liveSchools, isLoading: schoolsLoading } = useQuery({
-    queryKey: ['admin', 'schools'],
-    queryFn: () => apiRequest<School[]>('/admin/schools'),
-  });
-  const { data: liveTakedowns, isLoading: takedownsLoading } = useQuery({
-    queryKey: ['admin', 'takedowns'],
-    queryFn: () => apiRequest<TakedownRequest[]>('/admin/takedowns'),
-  });
-  const { data: liveGrants, isLoading: grantsLoading } = useQuery({
-    queryKey: ['admin', 'grants'],
-    queryFn: () => apiRequest<ContentGrant[]>('/admin/grants'),
-  });
-  const { data: liveContent, isLoading: contentLoading } = useQuery({
-    queryKey: ['admin', 'content'],
-    queryFn: () => apiRequest<SchoolContentItemOut[]>('/admin/content'),
-  });
+  const { data: liveSchools, isLoading: schoolsLoading } = useApi<School[]>('/admin/schools');
+  const { data: liveTakedowns, isLoading: takedownsLoading } = useApi<TakedownRequest[]>('/admin/takedowns');
+  const { data: liveGrants, isLoading: grantsLoading } = useApi<ContentGrant[]>('/admin/grants');
+  const { data: liveContent, isLoading: contentLoading } = useApi<SchoolContentItemOut[]>('/admin/content');
 
   const schools =
     liveSchools && liveSchools.length > 0 ? liveSchools : propSchools;
@@ -157,7 +146,7 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
       setStatusMessage(null);
     },
     onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'content'] });
+      void queryClient.invalidateQueries({ queryKey: apiKey('/admin/content') });
       setStatusMessage(`Content status updated to ${variables.status}.`);
     },
     onError: (err) => {
@@ -354,7 +343,7 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
         method: 'POST',
         body: JSON.stringify({ decision }),
       });
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'takedowns'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/takedowns') });
       setInspectedTakedown((prev) =>
         prev && prev.id === id ? { ...prev, status: decision } : prev
       );
@@ -372,7 +361,7 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
     setStatusMessage(null);
     try {
       await apiRequest(`/admin/grants/${id}`, { method: 'DELETE' });
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'grants'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/grants') });
       setStatusMessage('Cross-school grant revoked.');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Could not revoke grant.');
@@ -413,7 +402,7 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
           expires_at: expiresIso,
         }),
       });
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'grants'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/grants') });
       setResourceTitle('');
       setGrantModalOpen(false);
       setStatusMessage(`Created cross-school grant from ${sourceSchool} to ${targetSchool}.`);

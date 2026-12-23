@@ -10,8 +10,10 @@ import type { PortalType } from './components/layout/AppShell';
 import { LoginPage } from './pages/auth/LoginPage';
 import { queryClient } from './lib/queryClient';
 import { clearApiCache } from './services/apiCache';
-import { apiRequest, backendApi, downloadFile, getAccessToken, resumeSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
+import { backendApi, downloadFile, getAccessToken, resumeSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
 import { loadStudentData } from './services/liveExam';
+import { useBackgroundSync } from './lib/useBackgroundSync';
+import { useNotifications } from './lib/useNotifications';
 import type {
   BoardType,
   TopicGapRecord,
@@ -77,6 +79,7 @@ const EMPTY_STATE: PersistedState = {
   },
 };
 
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
 const CreateAccountPage = lazy(() => import('./pages/CreateAccountPage').then((m) => ({ default: m.CreateAccountPage })));
 const importAppShell = () => import('./components/layout/AppShell');
 const AppShell = lazy(() => importAppShell().then((m) => ({ default: m.AppShell })));
@@ -133,17 +136,19 @@ function AcademiaRoutes() {
   });
 
   const [appState, setAppState] = useState<PersistedState | null>(null);
-  const [totalUsersCount, setTotalUsersCount] = useState(842);
-  const [pendingTakedownsCount, setPendingTakedownsCount] = useState(3);
-  const [pendingSubmissionsCount, setPendingSubmissionsCount] = useState(7);
-  const [pendingDuplicatesCount, setPendingDuplicatesCount] = useState(12);
-  const [uploadedPapersCount, setUploadedPapersCount] = useState(14);
-  const [rejectedPapersCount, setRejectedPapersCount] = useState(2);
-  const [publishedExamsCount, setPublishedExamsCount] = useState(5);
-  const [pendingScriptsCount, setPendingScriptsCount] = useState(18);
-  const [activeStudentExamsCount, setActiveStudentExamsCount] = useState(2);
+  const [totalUsersCount, setTotalUsersCount] = useState(0);
+  const [pendingTakedownsCount, setPendingTakedownsCount] = useState(0);
+  const [pendingSubmissionsCount, setPendingSubmissionsCount] = useState(0);
+  const [pendingDuplicatesCount, setPendingDuplicatesCount] = useState(0);
+  const [uploadedPapersCount, setUploadedPapersCount] = useState(0);
+  const [rejectedPapersCount, setRejectedPapersCount] = useState(0);
+  const [publishedExamsCount, setPublishedExamsCount] = useState(0);
+  const [pendingScriptsCount, setPendingScriptsCount] = useState(0);
+  const [activeStudentExamsCount, setActiveStudentExamsCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const notifications = useNotifications(isAuthenticated);
+  useBackgroundSync(authRole, isAuthenticated && appState !== null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -159,26 +164,6 @@ function AcademiaRoutes() {
     let state: PersistedState = { ...EMPTY_STATE };
     // Show the app at once; the student's data fills in when it arrives.
     setAppState((prev) => prev ?? state);
-    if (getAccessToken()) {
-      try {
-        const liveNotifs = await apiRequest<
-          Array<{ id: string; title: string; detail: string; time_ago: string; path: string; unread: boolean }>
-        >('/notifications');
-        state = {
-          ...state,
-          notifications: liveNotifs.map((n) => ({
-            id: n.id,
-            title: n.title,
-            detail: n.detail,
-            timeAgo: n.time_ago,
-            path: n.path,
-            unread: n.unread,
-          })),
-        };
-      } catch {
-        // Non-blocking: keep empty notifications if endpoint unavailable.
-      }
-    }
     if (getAccessToken() && localStorage.getItem(ROLE_STORAGE_KEY) === 'Student') {
       setSnapshotLoading(true);
       try {
@@ -277,6 +262,7 @@ function AcademiaRoutes() {
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading...</div>}>
         <Routes>
           <Route path="/login" element={<LoginPage onLoginSuccess={handleLoginSuccess} onCreateAccount={() => navigate('/register')} />} />
+          <Route path="/reset-password" element={<ResetPasswordPage onBackToLogin={() => navigate('/login')} />} />
           <Route path="/register" element={<CreateAccountPage isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
@@ -310,6 +296,10 @@ function AcademiaRoutes() {
     }
     return <>{children}</>;
   };
+
+  // The class comes from the student's own exams; no exams yet means no class to show.
+  const studentClass = appState.studentExams[0]?.classLevel;
+  const studentLabel = studentClass ? `Class ${studentClass}` : 'Student';
 
   const withShell = (
     options: {
@@ -365,21 +355,14 @@ function AcademiaRoutes() {
         hodSubmissions={appState.hodSubmissions}
         duplicatePairs={appState.duplicatePairs}
         topicGaps={appState.topicGaps}
+        studentLabel={studentLabel}
         teacherPapers={appState.teacherPapers}
         bankQuestions={appState.bankQuestions}
         teacherExams={appState.teacherExams}
-        notifications={appState.notifications}
+        notifications={notifications.items}
         onMarkAllRead={async () => {
           try {
-            await apiRequest('/notifications/read-all', { method: 'POST' });
-            setAppState((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    notifications: prev.notifications.map((n: Record<string, unknown>) => ({ ...n, unread: false })),
-                  }
-                : prev
-            );
+            await notifications.markAllRead();
           } catch (err) {
             showToast((err as Error).message);
           }
@@ -528,7 +511,7 @@ function AcademiaRoutes() {
           element={RequireRole({ allowedRoles: ['HOD'] }, withShell(
             {
               portal: 'HOD',
-              pageTitle: 'Paper Approval Queue',
+              pageTitle: 'Approved Submissions',
               mobileSubtitle: 'Academia · HOD',
               showSearch: false,
               showNotifications: false,
@@ -700,7 +683,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Student Dashboard',
-              mobileSubtitle: 'Academia · Class 12 CBSE',
+              mobileSubtitle: `Academia · ${studentLabel}`,
               showSearch: false,
               showNotifications: false,
               showProfileName: true,
@@ -725,7 +708,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Assigned Examinations',
-              mobileSubtitle: 'Academia · Class 12 CBSE',
+              mobileSubtitle: `Academia · ${studentLabel}`,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,
@@ -747,6 +730,7 @@ function AcademiaRoutes() {
                   isDark={isDark}
                   onToggleTheme={() => setIsDark((prev) => !prev)}
                   onSubmitted={async () => {
+                    clearApiCache();
                     await refreshSnapshot();
                     showToast('Examination submitted and evaluated');
                   }}
@@ -763,7 +747,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Results & History',
-              mobileSubtitle: 'Academia · Class 12 CBSE',
+              mobileSubtitle: `Academia · ${studentLabel}`,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,
@@ -779,7 +763,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Question Bank',
-              mobileSubtitle: 'Academia · Class 12 CBSE',
+              mobileSubtitle: `Academia · ${studentLabel}`,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,
@@ -795,7 +779,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Performance & AI',
-              mobileSubtitle: 'Academia · Class 12 CBSE',
+              mobileSubtitle: `Academia · ${studentLabel}`,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,

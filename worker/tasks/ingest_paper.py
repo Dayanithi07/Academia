@@ -24,6 +24,7 @@ from ai_engine.question_extraction.splitter import QuestionSplitter
 
 from app.core.config import settings
 from app.models.question_bank import DuplicateFlag, Question
+from worker.tasks.cache_bust import bust_school_cache
 
 
 def _database_url() -> str:
@@ -132,6 +133,7 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
                         )
                     )
             session.commit()
+        bust_school_cache(school_id)
     finally:
         try:
             os.unlink(pdf_path)

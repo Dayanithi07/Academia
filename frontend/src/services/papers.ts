@@ -72,6 +72,23 @@ export const papersApi = {
   reject: (paperId: string, feedback: string) => post<Paper>(`/hod/papers/${paperId}/reject`, { feedback }),
   bank: (classLevel: number, subject: string) =>
     apiRequest<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`),
-  publish: (body: { title: string; class_level: number; subject: string; duration_minutes: number; total_marks: number; question_ids: string[] }) =>
+  publish: (body: { title: string; class_level: number; subject: string; duration_minutes: number; total_marks: number; question_ids: string[]; opens_at?: string; closes_at?: string; violation_policy?: 'warn' | 'auto_submit'; max_violations?: number }) =>
     post<{ id: string }>('/teacher/exams', { ...body, publish: true }),
+  exams: () =>
+    apiRequest<Array<{
+      id: string;
+      title: string;
+      class_level: 10 | 12;
+      subject: string;
+      duration_minutes: number;
+      total_marks: number;
+      question_ids?: string[] | null;
+      status: string;
+      opens_at?: string | null;
+      closes_at?: string | null;
+      created_at?: string;
+    }>>('/teacher/exams'),
+  deleteExam: (examId: string) =>
+    apiRequest<{ deleted: boolean; exam_id: string }>(`/teacher/exams/${examId}`, { method: 'DELETE' }),
+  usedQuestions: () => apiRequest<string[]>('/teacher/exams/used-questions'),
 };

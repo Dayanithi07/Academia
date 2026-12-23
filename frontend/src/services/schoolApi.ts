@@ -23,11 +23,15 @@ export interface ApiBankQuestion {
 export interface ApiExam {
   id: string; title: string; class_level: 10 | 12; subject: string; duration_minutes: number; total_marks: number;
   status: string;
+  opens_at?: string | null; closes_at?: string | null;
 }
+
+export interface ApiIntegrityEvent { kind: string; duration_ms: number | null; occurred_at: string }
 
 export interface ApiScript {
   id: string; exam_id: string; student_id: string; student_name: string; started_at: string;
   submitted_at: string | null; score: number | null; max_score: number; status: string;
+  submit_reason?: string | null; violation_count?: number;
 }
 
 interface ApiDuplicateSide {
@@ -42,6 +46,8 @@ export interface ApiDuplicate {
 export const schoolApi = {
   papers: () => apiRequest<ApiPaper[]>('/teacher/papers'),
   exams: () => apiRequest<ApiExam[]>('/teacher/exams'),
+  integrity: (examId: string) =>
+    apiRequest<Record<string, ApiIntegrityEvent[]>>(`/teacher/exams/${examId}/integrity`),
   scripts: (examId: string) => apiRequest<ApiScript[]>(`/teacher/exams/${examId}/scripts`),
   grade: (examId: string, attemptId: string, score: number) =>
     apiRequest<ApiScript>(`/teacher/exams/${examId}/scripts/${attemptId}/grade`, {

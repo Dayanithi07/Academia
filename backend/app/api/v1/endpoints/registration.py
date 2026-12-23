@@ -33,7 +33,7 @@ class VerifyOtpIn(BaseModel):
 
 
 class AccountRequestIn(BaseModel):
-    otp_token: str
+    otp_token: str = Field(max_length=512)
     role: str = Field(default="Student", pattern="^(Student|Teacher|HOD)$")
     name: str = Field(min_length=2, max_length=120)
     roll_no: str = Field(default="", max_length=60)

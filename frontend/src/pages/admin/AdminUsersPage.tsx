@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useApi, apiKey } from '../../lib/useApi';
 import { apiRequest } from '../../services/apiClient';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ChevronDown, Upload, UserCheck, UserPlus } from 'lucide-react';
@@ -80,10 +81,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
   const [csvError, setCsvError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
-  const { data: liveUsers, isLoading: usersLoading } = useQuery({
-    queryKey: ['admin', 'users'],
-    queryFn: () => apiRequest<ApiUserRow[]>('/admin/users'),
-  });
+  const { data: liveUsers, isLoading: usersLoading } = useApi<ApiUserRow[]>('/admin/users');
 
   const effectiveUsers: User[] = liveUsers
     ? liveUsers.map((u) => ({
@@ -158,7 +156,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
             role: assignRole,
           }),
         });
-        queryClient.setQueryData<ApiUserRow[]>(['admin', 'users'], (prev) =>
+        queryClient.setQueryData<ApiUserRow[]>(apiKey('/admin/users'), (prev) =>
           prev ? prev.map((u) => (u.id === updated.id ? updated : u)) : prev
         );
         setSuccessMessage(`Updated ${fullName.trim()} (${assignRole}).`);
@@ -173,12 +171,12 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
             password: tempPassword,
           }),
         });
-        queryClient.setQueryData<ApiUserRow[]>(['admin', 'users'], (prev) =>
+        queryClient.setQueryData<ApiUserRow[]>(apiKey('/admin/users'), (prev) =>
           prev ? [created, ...prev] : [created]
         );
         setSuccessMessage(`Created ${fullName.trim()} (${assignRole}).`);
       }
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/users') });
       await queryClient.invalidateQueries({ queryKey: ['admin', 'registration-requests'] });
       setUserModalOpen(false);
       resetForm();
@@ -198,10 +196,10 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
         method: 'PATCH',
         body: JSON.stringify({ status: nextStatus }),
       });
-      queryClient.setQueryData<ApiUserRow[]>(['admin', 'users'], (prev) =>
+      queryClient.setQueryData<ApiUserRow[]>(apiKey('/admin/users'), (prev) =>
         prev ? prev.map((u) => (u.id === updated.id ? updated : u)) : prev
       );
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/users') });
       setSuccessMessage(`${user.name} is now ${nextStatus}.`);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not update user status.');
@@ -232,7 +230,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
         method: 'POST',
         body: JSON.stringify({ csv_text: csvText }),
       });
-      await queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      await queryClient.invalidateQueries({ queryKey: apiKey('/admin/users') });
       setCsvModalOpen(false);
       setSuccessMessage(`Imported ${res.imported_count} account(s) from CSV.`);
     } catch (err) {
@@ -338,7 +336,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
     onSuccess: () => {
       setApprovalsError(null);
       void queryClient.invalidateQueries({ queryKey: ['admin', 'registration-requests'] });
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      void queryClient.invalidateQueries({ queryKey: apiKey('/admin/users') });
     },
     onError: (err) => {
       setApprovalsError(err instanceof Error ? err.message : 'Could not update request role.');
@@ -362,7 +360,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
     onSuccess: () => {
       setApprovalsError(null);
       void queryClient.invalidateQueries({ queryKey: ['admin', 'registration-requests'] });
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      void queryClient.invalidateQueries({ queryKey: apiKey('/admin/users') });
     },
     onError: (err) => {
       setApprovalsError(err instanceof Error ? err.message : 'Could not process decision.');

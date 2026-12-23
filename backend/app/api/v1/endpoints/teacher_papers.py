@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.pagination import Page, page_params, serve_paged, sliced
 from app.core import cache_policy as cp
 from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.models.question_bank import Paper, Question
@@ -111,10 +112,11 @@ async def own_paper(paper_id: UUID, user: CurrentUser, db: AsyncSession, editing
 @router.get("/papers", response_model=list[PaperOut])
 async def list_my_papers(
     request: Request,
+    page: Page = Depends(page_params),
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    async def load():
+    async def load_all():
         repo = PaperRepository(db)
         school_id = UUID(current_user.school_id)
         papers = await repo.list_papers(school_id=school_id)
@@ -124,8 +126,9 @@ async def list_my_papers(
             for p in papers
         ]
 
-    return await cp.serve(
-        request, current_user.school_id, cp.PAPERS, load,
+    load, count = sliced(load_all, page)
+    return await serve_paged(
+        request, current_user.school_id, cp.PAPERS, load, count, page,
         response_type=list[PaperOut], params={"v": "mine"},
     )
 

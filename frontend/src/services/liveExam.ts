@@ -20,7 +20,15 @@ const mapValues = (answers: Record<string, string>, fn: (v: string) => string) =
 interface ApiExam {
   id: string; title: string; subject: string; class_level: 10 | 12;
   duration_minutes: number; total_marks: number; status: string;
+  opens_at?: string | null; closes_at?: string | null;
 }
+const fmtTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const windowLabel = (e: ApiExam) => {
+  if (e.status === 'Live') return e.closes_at ? `Open until ${fmtTime(e.closes_at)}` : 'Available now';
+  if (e.status === 'Scheduled' && e.opens_at) return `Opens ${fmtTime(e.opens_at)}`;
+  return e.status === 'Completed' ? 'Closed' : 'Not yet open';
+};
+
 interface ApiAttempt {
   id: string; exam_id: string; started_at: string; submitted_at: string | null;
   score: number | null; max_score: number; status: string;
@@ -63,7 +71,7 @@ export async function loadStudentData() {
       classLevel: e.class_level,
       board: 'CBSE',
       status: attempt ? 'Submitted' : e.status === 'Live' ? 'Live Now' : 'Upcoming',
-      dueLabel: attempt ? 'Submitted' : e.status === 'Live' ? 'Available now' : 'Not yet open',
+      dueLabel: attempt ? 'Submitted' : windowLabel(e),
       totalMarks: e.total_marks,
       durationMinutes: e.duration_minutes,
       questionCount: e.total_marks,
@@ -202,12 +210,20 @@ export async function startExam(exam: StudentAssignedExam) {
     questions: { id: string; stem: string; marks: number; options: string[] | null }[];
     saved_answers: Record<string, string>;
     saved_marked_ids: string[];
+    violation_policy: string;
+    max_violations: number;
+    violation_count: number;
   }>(`/student/exams/${exam.id}/start`, { method: 'POST' });
 
   return {
     attemptId: data.attempt_id,
     answers: mapValues(data.saved_answers, toKey),
     markedIds: data.saved_marked_ids,
+    integrity: {
+      policy: data.violation_policy,
+      maxViolations: data.max_violations,
+      violationCount: data.violation_count,
+    },
     exam: {
       ...exam,
       // The server's deadline wins over the nominal duration (matters on resume).
@@ -226,6 +242,19 @@ export async function startExam(exam: StudentAssignedExam) {
       })),
     } satisfies StudentAssignedExam,
   };
+}
+
+export type ExamEventKind =
+  | 'tab_hidden' | 'fullscreen_exit' | 'window_blur' | 'copy' | 'paste' | 'contextmenu' | 'fullscreen_denied';
+export interface IntegrityState {
+  violation_count: number; max_violations: number; violation_policy: string; auto_submitted: boolean;
+}
+
+export function reportExamEvents(examId: string, attemptId: string, events: { kind: ExamEventKind; duration_ms?: number }[]) {
+  return apiRequest<IntegrityState>(`/student/exams/${examId}/events`, {
+    method: 'POST',
+    body: JSON.stringify({ attempt_id: attemptId, events }),
+  });
 }
 
 export function autosave(examId: string, attemptId: string, answers: Record<string, string>, markedIds: string[]) {

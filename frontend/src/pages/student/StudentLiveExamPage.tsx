@@ -5,6 +5,7 @@ import { Spinner } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
 import { formatMathText } from '../../utils/mathText';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { IntegrityGuard } from '../../components/exam/IntegrityGuard';
 import { getUserName } from '../../services/apiClient';
 import type { StudentAssignedExam } from '../../types/academia';
 
@@ -14,6 +15,9 @@ interface StudentLiveExamPageProps {
   savedMarkedByExam: Record<string, string[]>;
   isDark: boolean;
   onToggleTheme: () => void;
+  attemptId?: string;
+  integrity?: { policy: string; maxViolations: number; violationCount: number };
+  onAutoSubmitted?: () => void;
   onAutosaveProgress: (input: {
     examId: string;
     answers: Record<string, string>;
@@ -40,6 +44,9 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
   savedMarkedByExam,
   isDark,
   onToggleTheme,
+  attemptId,
+  integrity,
+  onAutoSubmitted,
   onAutosaveProgress,
   onSubmitExam,
 }) => {
@@ -164,6 +171,16 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
+      {attemptId && integrity && onAutoSubmitted && (
+        <IntegrityGuard
+          examId={exam.id}
+          attemptId={attemptId}
+          policy={integrity.policy}
+          maxViolations={integrity.maxViolations}
+          violationCount={integrity.violationCount}
+          onAutoSubmitted={onAutoSubmitted}
+        />
+      )}
       {/* Distraction-Free Sticky Exam Header */}
       <header className="px-gutter-md lg:px-gutter-lg py-2.5 lg:py-0 lg:h-16 border-b border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm sticky top-0 z-20">
         <div className="flex items-center gap-gutter-md min-w-0">
@@ -312,7 +329,7 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
                               : ''
                           }`}
                         >
-                          {opt.text}
+                          {formatMathText(opt.text)}
                         </span>
                       </label>
                     );
@@ -385,7 +402,7 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
                 }}
                 className="py-2 lg:px-gutter-md lg:py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md lg:text-label-lg cursor-pointer"
               >
-                Save &amp; Next
+                {currentIndex < questions.length - 1 ? 'Save & Next' : 'Finish'}
               </button>
             </div>
           </div>

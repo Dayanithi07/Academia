@@ -1,12 +1,17 @@
 // Screens that load their own data from the API: they show a spinner while loading, the server's
 // message when a request fails, and report the outcome of every action.
 import React from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SectionSpinner } from '../../components/common/Loader';
 import { TeacherDashboardPage } from '../teacher/TeacherDashboardPage';
 import { TeacherQuestionBankPage } from '../teacher/TeacherQuestionBankPage';
 import { HodDuplicatesPage } from '../hod/HodDuplicatesPage';
+import { apiKey, useApi } from '../../lib/useApi';
 import {
+  type ApiBankQuestion,
+  type ApiDuplicate,
+  type ApiExam,
+  type ApiPaper,
   schoolApi,
   toBankItem,
   toDuplicatePair,
@@ -30,15 +35,15 @@ export const LoadError: React.FC<{ error: unknown; onRetry?: () => void }> = ({ 
 );
 
 export const TeacherDashboardRoute: React.FC = () => {
-  const papers = useQuery({ queryKey: ['teacher', 'papers'], queryFn: schoolApi.papers });
-  const exams = useQuery({
-    queryKey: ['teacher', 'exams'],
-    queryFn: async () => {
-      const list = await schoolApi.exams();
-      // Script counts for the latest few exams only, so the dashboard stays quick.
-      const scripts = await Promise.all(list.slice(0, 8).map((e) => schoolApi.scripts(e.id).catch(() => [])));
-      return list.map((exam, i) => toExamRecord(exam, scripts[i] ?? []));
-    },
+  const papers = useApi<ApiPaper[]>('/teacher/papers');
+  const exams = useApi<ApiExam[]>('/teacher/exams');
+  // Script counts for the latest few exams only; they fill in after the dashboard has painted.
+  const latest = (exams.data ?? []).slice(0, 8);
+  const scripts = useQuery({
+    queryKey: ['teacher', 'script-counts', latest.map((e) => e.id)],
+    queryFn: () => Promise.all(latest.map((e) => schoolApi.scripts(e.id).catch(() => []))),
+    enabled: latest.length > 0,
+    placeholderData: keepPreviousData,
   });
 
   if (papers.isLoading || exams.isLoading) return <SectionSpinner label="Loading your dashboard..." />;
@@ -48,7 +53,7 @@ export const TeacherDashboardRoute: React.FC = () => {
   }
 
   const paperRecords = (papers.data ?? []).map(toPaperRecord);
-  const examRecords = exams.data ?? [];
+  const examRecords = (exams.data ?? []).map((exam, i) => toExamRecord(exam, scripts.data?.[i] ?? []));
   return (
     <TeacherDashboardPage
       papers={paperRecords}
@@ -62,7 +67,7 @@ export const TeacherDashboardRoute: React.FC = () => {
 };
 
 export const TeacherBankRoute: React.FC<{ onToast: (message: string) => void }> = ({ onToast }) => {
-  const bank = useQuery({ queryKey: ['bank'], queryFn: schoolApi.bank });
+  const bank = useApi<ApiBankQuestion[]>('/question-bank');
   if (bank.isLoading) return <SectionSpinner label="Loading the question bank..." />;
   if (bank.error) return <LoadError error={bank.error} onRetry={() => void bank.refetch()} />;
   return (
@@ -83,7 +88,7 @@ export const TeacherBankRoute: React.FC<{ onToast: (message: string) => void }> 
 
 export const HodDuplicatesRoute: React.FC<{ onToast: (message: string) => void }> = ({ onToast }) => {
   const queryClient = useQueryClient();
-  const duplicates = useQuery({ queryKey: ['hod', 'duplicates'], queryFn: schoolApi.duplicates });
+  const duplicates = useApi<ApiDuplicate[]>('/hod/duplicates');
   if (duplicates.isLoading) return <SectionSpinner label="Loading flagged pairs..." />;
   if (duplicates.error) return <LoadError error={duplicates.error} onRetry={() => void duplicates.refetch()} />;
   return (
@@ -92,7 +97,7 @@ export const HodDuplicatesRoute: React.FC<{ onToast: (message: string) => void }
       onResolvePair={async (pairId, decision) => {
         try {
           await schoolApi.resolveDuplicate(pairId, decision);
-          await queryClient.invalidateQueries({ queryKey: ['hod', 'duplicates'] });
+          await queryClient.invalidateQueries({ queryKey: apiKey('/hod/duplicates') });
           onToast(decision === 'Retained' ? 'Both questions retained in bank' : 'Pair flagged for teacher resolution');
         } catch (err) {
           onToast((err as Error).message);

@@ -1,12 +1,15 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.exam import Exam, ExamAttempt
+from app.models.exam import AttemptEvent, Exam, ExamAttempt
 from app.repositories.exam_repo import ExamRepository
 from app.repositories.paper_repo import PaperRepository
 from app.schemas.exam import (
+    COUNTED_EVENT_KINDS,
+    AttemptEventsRequest,
+    AttemptEventsResponse,
     AutoAssembleRequest,
     ExamCreate,
     ExamStartResponse,
@@ -20,6 +23,12 @@ from app.services.exam_timer import (
     get_exam_deadline,
     set_exam_deadline,
 )
+
+
+# Students may still send their final answers this long after the deadline (network lag).
+SUBMIT_GRACE = timedelta(seconds=30)
+# One attempt cannot store more integrity events than this (a noisy client cannot fill the table).
+MAX_EVENTS_PER_ATTEMPT = 200
 
 
 class ExamService:
@@ -52,8 +61,31 @@ class ExamService:
             "questions": selected,
         }
 
+    @staticmethod
+    def _validate_window(body: ExamCreate) -> tuple[datetime | None, datetime | None]:
+        now = datetime.now(timezone.utc)
+        opens_at, closes_at = body.opens_at, body.closes_at
+        if opens_at is None and closes_at is None:
+            return None, None
+        if body.publish and closes_at is None:
+            raise HTTPException(status_code=422, detail="Set when the examination closes")
+        if body.publish and opens_at is None:
+            opens_at = now
+        if closes_at is not None:
+            if opens_at is not None and closes_at <= opens_at:
+                raise HTTPException(status_code=422, detail="Closing time must be after the opening time")
+            if body.publish and closes_at <= now:
+                raise HTTPException(status_code=422, detail="Closing time must be in the future")
+            if opens_at is not None and closes_at - opens_at < timedelta(minutes=body.duration_minutes):
+                raise HTTPException(
+                    status_code=422,
+                    detail="The open window is shorter than the examination duration",
+                )
+        return opens_at, closes_at
+
     async def create_exam(self, school_id: UUID, body: ExamCreate) -> Exam:
         total_marks = body.total_marks
+        opens_at, closes_at = self._validate_window(body)
         if body.publish:
             approved = await self.papers.list_approved_questions(
                 class_level=body.class_level, subject=body.subject, school_id=school_id
@@ -75,6 +107,10 @@ class ExamService:
             total_marks=total_marks,
             question_ids=[str(i) for i in body.question_ids] if body.question_ids else None,
             status="Live" if body.publish else "Scheduled",
+            opens_at=opens_at,
+            closes_at=closes_at,
+            violation_policy=body.violation_policy,
+            max_violations=body.max_violations,
         )
         return await self.exams.create_exam(exam)
 
@@ -84,8 +120,13 @@ class ExamService:
         exam = await self.exams.get_exam(exam_id)
         if not exam or exam.school_id != school_id:
             raise HTTPException(status_code=404, detail="Examination not found")
+        now = datetime.now(timezone.utc)
         if exam.status != "Live":
             raise HTTPException(status_code=409, detail="Examination is not live")
+        if exam.opens_at is not None and now < exam.opens_at:
+            raise HTTPException(status_code=409, detail="Examination has not opened yet")
+        if exam.closes_at is not None and now >= exam.closes_at:
+            raise HTTPException(status_code=409, detail="Examination is closed")
 
         approved = await self.questions_for(exam)
         if not approved:
@@ -103,34 +144,46 @@ class ExamService:
                 continue
             if previous.status != "In Progress":
                 raise HTTPException(status_code=409, detail="You have already submitted this examination")
+            deadline = previous.deadline_at or await get_exam_deadline(str(previous.id))
+            if deadline is not None and now >= deadline:
+                await self.finalize_attempt(previous, exam, "timeout")
+                raise HTTPException(status_code=409, detail="Your time for this examination is over")
             saved = await get_autosave_state(str(previous.id)) or {}
-            deadline = await get_exam_deadline(str(previous.id))
             return ExamStartResponse(
                 attempt_id=previous.id,
                 exam_id=exam.id,
-                server_deadline=deadline or datetime.now(timezone.utc),
+                server_deadline=deadline or now,
                 questions=live_questions,
                 saved_answers=saved.get("answers", {}),
                 saved_marked_ids=saved.get("marked_ids", []),
+                violation_policy=exam.violation_policy,
+                max_violations=exam.max_violations,
+                violation_count=previous.violation_count,
             )
 
+        deadline = now + timedelta(minutes=exam.duration_minutes)
+        if exam.closes_at is not None:
+            deadline = min(deadline, exam.closes_at)
         attempt = ExamAttempt(
             exam_id=exam.id,
             student_id=student_id,
             student_name=student_name,
-            started_at=datetime.now(timezone.utc),
+            started_at=now,
+            deadline_at=deadline,
             max_score=float(sum(q.marks for q in approved)),
             status="In Progress",
             idempotency_key=f"start-{exam.id}-{student_id}-{uuid4()}",
             school_id=school_id,
         )
         created = await self.exams.create_attempt(attempt)
-        deadline = await set_exam_deadline(str(created.id), exam.duration_minutes)
+        await set_exam_deadline(str(created.id), deadline)
         return ExamStartResponse(
             attempt_id=created.id,
             exam_id=exam.id,
             server_deadline=deadline,
             questions=live_questions,
+            violation_policy=exam.violation_policy,
+            max_violations=exam.max_violations,
         )
 
     async def questions_for(self, exam: Exam) -> list:
@@ -196,25 +249,42 @@ class ExamService:
         if attempt.status != "In Progress":
             return attempt
 
-        deadline = await get_exam_deadline(str(attempt.id))
-        now = datetime.now(timezone.utc)
-        if deadline and now > deadline:
-            attempt.submitted_at = deadline
-        else:
-            attempt.submitted_at = now
-
-        autosave = await get_autosave_state(str(attempt.id))
-        autosave_answers = autosave.get("answers", {}) if isinstance(autosave, dict) else {}
-        answers = {**autosave_answers, **body.answers}
-        await delete_autosave_state(str(attempt.id))
-
-        score = 0.0
         exam = await self.exams.get_exam(attempt.exam_id)
         if school_id is not None and (not exam or exam.school_id != school_id):
             raise HTTPException(status_code=404, detail="Examination not found")
+        deadline = attempt.deadline_at or await get_exam_deadline(str(attempt.id))
+        late = deadline is not None and datetime.now(timezone.utc) > deadline + SUBMIT_GRACE
+        # After the grace period only what was autosaved before the deadline counts.
+        return await self.finalize_attempt(
+            attempt,
+            exam,
+            "timeout" if late else "student",
+            body.answers if not late else {},
+            idempotency_key=body.idempotency_key,
+        )
+
+    async def finalize_attempt(
+        self,
+        attempt: ExamAttempt,
+        exam: Exam | None,
+        reason: str,
+        final_answers: dict[str, str] | None = None,
+        idempotency_key: str | None = None,
+    ) -> ExamAttempt:
+        """Close an open attempt: merge the autosave, score it and stamp how it ended."""
+        if attempt.status != "In Progress":
+            return attempt
+        now = datetime.now(timezone.utc)
+        deadline = attempt.deadline_at
+        attempt.submitted_at = min(now, deadline) if deadline else now
+        autosave = await get_autosave_state(str(attempt.id))
+        autosave_answers = autosave.get("answers", {}) if isinstance(autosave, dict) else {}
+        answers = {**autosave_answers, **(final_answers or {})}
+        await delete_autosave_state(str(attempt.id))
+
+        score = 0.0
         if exam:
-            questions = await self.questions_for(exam)
-            by_id = {str(q.id): q for q in questions}
+            by_id = {str(q.id): q for q in await self.questions_for(exam)}
             for qid, answer in answers.items():
                 question = by_id.get(qid)
                 if question is None or question.correct_option is None:
@@ -224,8 +294,63 @@ class ExamService:
         attempt.answers = answers
         attempt.score = min(score, attempt.max_score)
         attempt.status = "Submitted"
-        attempt.idempotency_key = body.idempotency_key
+        attempt.submit_reason = reason
+        if idempotency_key:
+            attempt.idempotency_key = idempotency_key
         return await self.exams.save_attempt(attempt)
+
+    async def close_expired_attempts(
+        self, school_id: UUID | None = None, exam_id: UUID | None = None, limit: int = 200
+    ) -> int:
+        """Finalise every open attempt whose deadline has passed, so scripts are ready at once."""
+        expired = await self.exams.list_expired_attempts(
+            datetime.now(timezone.utc), school_id=school_id, exam_id=exam_id, limit=limit
+        )
+        exams: dict[UUID, Exam | None] = {}
+        for attempt in expired:
+            if attempt.exam_id not in exams:
+                exams[attempt.exam_id] = await self.exams.get_exam(attempt.exam_id)
+            await self.finalize_attempt(attempt, exams[attempt.exam_id], "timeout")
+        return len(expired)
+
+    async def record_events(
+        self, body: AttemptEventsRequest, student_id: UUID, exam_id: UUID, school_id: UUID
+    ) -> AttemptEventsResponse:
+        exam = await self.require_school_exam(exam_id, school_id)
+        attempt = await self.require_own_attempt(
+            body.attempt_id, student_id, exam_id, school_id=school_id
+        )
+        if attempt.status != "In Progress":
+            raise HTTPException(status_code=409, detail="Attempt already submitted")
+        stored = await self.exams.count_events(attempt.id)
+        room = max(0, MAX_EVENTS_PER_ATTEMPT - stored)
+        accepted = body.events[:room]
+        counted = sum(1 for e in accepted if e.kind in COUNTED_EVENT_KINDS)
+        await self.exams.add_events(
+            [
+                AttemptEvent(
+                    school_id=school_id,
+                    exam_id=exam_id,
+                    attempt_id=attempt.id,
+                    student_id=student_id,
+                    kind=e.kind,
+                    duration_ms=e.duration_ms,
+                )
+                for e in accepted
+            ],
+            attempt,
+            counted,
+        )
+        auto = False
+        if exam.violation_policy == "auto_submit" and attempt.violation_count >= exam.max_violations:
+            await self.finalize_attempt(attempt, exam, "violations")
+            auto = True
+        return AttemptEventsResponse(
+            violation_count=attempt.violation_count,
+            max_violations=exam.max_violations,
+            violation_policy=exam.violation_policy,
+            auto_submitted=auto,
+        )
 
     async def grade_subjective(
         self, exam_id: UUID, attempt_id: UUID, school_id: UUID, score: float
@@ -236,6 +361,9 @@ class ExamService:
             raise HTTPException(status_code=404, detail="Attempt not found for this examination")
         if attempt.status == "In Progress":
             raise HTTPException(status_code=409, detail="The student has not submitted this attempt yet")
+        exam = await self.require_school_exam(exam_id, school_id)
+        if exam.closes_at is not None and datetime.now(timezone.utc) < exam.closes_at:
+            raise HTTPException(status_code=409, detail="Scripts open when the examination closes")
         if score < 0 or score > attempt.max_score:
             raise HTTPException(
                 status_code=422, detail=f"Score must be between 0 and {attempt.max_score:g}"

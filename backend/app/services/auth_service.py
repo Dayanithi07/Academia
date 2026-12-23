@@ -11,7 +11,8 @@ from app.core.security import create_access_token, hash_password, verify_passwor
 from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.auth import TokenResponse
-from app.services import session_store
+from app.dependencies.auth import invalidate_user_cache
+from app.services import email_service, session_store
 
 # Checked when the email is unknown, so response time does not reveal which emails exist.
 _DUMMY_HASH = hash_password("no-such-account")
@@ -99,3 +100,16 @@ class AuthService:
             return  # already unusable
         ttl = int(payload["exp"] - datetime.now(timezone.utc).timestamp())
         await session_store.revoke_session(payload["sid"], ttl)
+
+    async def reset_password(self, token: str, password: str) -> User:
+        invalid = HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="This reset link is invalid or has expired"
+        )
+        user_id = await email_service.consume_reset_token(token)
+        user = await self.users.get_by_id(UUID(user_id)) if user_id else None
+        if not user or user.status != "Active":
+            raise invalid
+        user.password_hash = await asyncio.to_thread(hash_password, password)
+        await self.users.save(user)
+        invalidate_user_cache(str(user.id))
+        return user

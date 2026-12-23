@@ -29,22 +29,34 @@ async def browse_approved_bank(
     gov = GovernanceRepository(db)
     foreign = school_id is not None and school_id != caller_school_id
 
+    params = {
+        "board": board, "class_level": class_level, "subject": subject, "chapter": chapter,
+        "difficulty": difficulty, "school": str(school_id) if school_id else None,
+        "student": current_user.role == "Student",
+    }
+    data_key = cache.make_key(current_user.school_id, cp.BANK, params)
+    grants_key = cache.make_key(current_user.school_id, cp.GRANTS_TARGET)
+
     if foreign:
         allowed_school_ids = [school_id]
     else:
-        # The grants a school has received change rarely and are needed on every browse.
+        # One Valkey round trip answers a hit: the entry and the grants it was built from.
+        # Grant changes clear both, so reading the entry first never serves a revoked grant.
+        cached_body, cached_grants = await cache.get_many([data_key, grants_key])
+        if cached_body is not None:
+            cache.stats["hit"] += 1
+            return cache.respond(request, cached_body, "HIT")
+
         async def load_grants() -> list[str]:
             grants = await gov.list_active_grants_for_target(current_user.school_id)
             return [g.source_school for g in grants]
 
-        raw, _ = await cache.fetch(
-            cache.make_key(current_user.school_id, cp.GRANTS_TARGET),
-            cp.ttl(cp.GRANTS_TARGET),
-            [(current_user.school_id, cp.GRANTS_TARGET)],
-            load_grants,
-        )
+        if cached_grants is None:
+            cached_grants, _ = await cache.fetch(
+                grants_key, cp.ttl(cp.GRANTS_TARGET), [(current_user.school_id, cp.GRANTS_TARGET)], load_grants
+            )
         allowed_school_ids = [caller_school_id]
-        for source in json.loads(raw):
+        for source in json.loads(cached_grants):
             try:
                 src_uuid = UUID(source)
             except ValueError:
@@ -90,11 +102,7 @@ async def browse_approved_bank(
         cp.BANK,
         load,
         response_type=list[QuestionOut],
-        params={
-            "board": board, "class_level": class_level, "subject": subject, "chapter": chapter,
-            "difficulty": difficulty, "school": str(school_id) if school_id else None,
-            "student": current_user.role == "Student",
-        },
+        params=params,
         tags=[(current_user.school_id, cp.BANK)] + [(str(s), cp.BANK) for s in allowed_school_ids],
         ttl=60 if shared else None,
     )
