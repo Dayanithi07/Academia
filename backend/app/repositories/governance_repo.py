@@ -1,9 +1,39 @@
+from datetime import datetime, timezone
+import time
 from uuid import UUID
-from sqlalchemy import select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.exam import AuditLog
+from app.models.exam import AuditLog, Exam, ExamAttempt
 from app.models.governance import ContentGrant, TakedownRequest
+from app.models.question_bank import Paper, Question
+from app.models.school import School
+from app.models.user import User
+from app.services import session_store
+
+
+def _format_time_ago(dt: datetime | None) -> str:
+    if dt is None:
+        return "just now"
+    now = datetime.now(timezone.utc)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    seconds = max(0, int((now - dt).total_seconds()))
+    if seconds < 60:
+        return "just now"
+    if seconds < 3600:
+        return f"{seconds // 60}m ago"
+    if seconds < 86400:
+        return f"{seconds // 3600}h ago"
+    return f"{seconds // 86400}d ago"
+
+
+def _derive_flag_state(takedown_status: str | None) -> str:
+    if takedown_status == "Approved":
+        return "Taken Down"
+    if takedown_status == "Pending":
+        return "Flagged"
+    return "None"
 
 
 class GovernanceRepository:
@@ -73,3 +103,240 @@ class GovernanceRepository:
         await self.db.commit()
         await self.db.refresh(log)
         return log
+
+    async def _build_content_item(
+        self,
+        paper: Paper,
+        school_names: dict[UUID, str],
+        question_counts: dict[UUID, int],
+        takedown_statuses: dict[str, str],
+    ) -> dict:
+        takedown_status = takedown_statuses.get(paper.title.strip().lower())
+        return {
+            "id": paper.id,
+            "title": paper.title,
+            "school_id": paper.school_id,
+            "school": school_names.get(paper.school_id, str(paper.school_id)),
+            "board": paper.board,
+            "class_level": paper.class_level,
+            "subject": paper.subject,
+            "chapter": paper.chapter,
+            "topic": paper.topic or "",
+            "question_count": question_counts.get(paper.id, 0),
+            "status": paper.status,
+            "flag_state": _derive_flag_state(takedown_status),
+            "updated_at": paper.updated_at,
+        }
+
+    async def list_content_items(self) -> list[dict]:
+        papers_res = await self.db.execute(
+            select(Paper).order_by(Paper.updated_at.desc())
+        )
+        papers = list(papers_res.scalars().all())
+
+        schools_res = await self.db.execute(select(School.id, School.name))
+        school_names = {row[0]: row[1] for row in schools_res.all()}
+
+        q_counts_res = await self.db.execute(
+            select(Question.paper_id, func.count(Question.id)).group_by(Question.paper_id)
+        )
+        question_counts = {row[0]: int(row[1]) for row in q_counts_res.all()}
+
+        td_res = await self.db.execute(
+            select(TakedownRequest.title, TakedownRequest.status).order_by(
+                TakedownRequest.reported_at.desc()
+            )
+        )
+        takedown_statuses: dict[str, str] = {}
+        for title, td_status in td_res.all():
+            key = title.strip().lower()
+            if key not in takedown_statuses:
+                takedown_statuses[key] = td_status
+
+        return [
+            await self._build_content_item(p, school_names, question_counts, takedown_statuses)
+            for p in papers
+        ]
+
+    async def update_content_status(
+        self,
+        item_id: UUID,
+        status: str,
+        hod_feedback: str | None = None,
+    ) -> dict | None:
+        res = await self.db.execute(select(Paper).where(Paper.id == item_id))
+        paper = res.scalar_one_or_none()
+        if not paper:
+            return None
+        paper.status = status
+        if hod_feedback is not None:
+            paper.hod_feedback = hod_feedback
+        await self.db.commit()
+        await self.db.refresh(paper)
+
+        school_res = await self.db.execute(
+            select(School.name).where(School.id == paper.school_id)
+        )
+        school_name = school_res.scalar_one_or_none() or str(paper.school_id)
+
+        q_count_res = await self.db.execute(
+            select(func.count(Question.id)).where(Question.paper_id == paper.id)
+        )
+        q_count = int(q_count_res.scalar_one() or 0)
+
+        td_res = await self.db.execute(
+            select(TakedownRequest.status)
+            .where(func.lower(TakedownRequest.title) == paper.title.strip().lower())
+            .order_by(TakedownRequest.reported_at.desc())
+        )
+        td_status = td_res.scalars().first()
+
+        return await self._build_content_item(
+            paper,
+            {paper.school_id: school_name},
+            {paper.id: q_count},
+            {paper.title.strip().lower(): td_status} if td_status else {},
+        )
+
+    async def get_telemetry(self) -> dict:
+        start = time.perf_counter()
+        db_healthy = True
+        try:
+            await self.db.execute(text("SELECT 1"))
+        except Exception:
+            db_healthy = False
+        api_latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
+
+        redis_healthy = False
+        try:
+            redis_healthy = bool(await session_store._redis.ping())
+        except Exception:
+            redis_healthy = False
+
+        schools_count = int((await self.db.execute(select(func.count(School.id)))).scalar_one() or 0)
+        users_count = int((await self.db.execute(select(func.count(User.id)))).scalar_one() or 0)
+        papers_count = int((await self.db.execute(select(func.count(Paper.id)))).scalar_one() or 0)
+        questions_count = int((await self.db.execute(select(func.count(Question.id)))).scalar_one() or 0)
+        attempts_count = int((await self.db.execute(select(func.count(ExamAttempt.id)))).scalar_one() or 0)
+
+        live_exams_count = int(
+            (
+                await self.db.execute(
+                    select(func.count(Exam.id)).where(Exam.status == "Live")
+                )
+            ).scalar_one()
+            or 0
+        )
+        active_takers = int(
+            (
+                await self.db.execute(
+                    select(func.coalesce(func.sum(Exam.active_takers), 0)).where(
+                        Exam.status == "Live"
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+
+        total_audits = int((await self.db.execute(select(func.count(AuditLog.id)))).scalar_one() or 0)
+        error_audits = int(
+            (
+                await self.db.execute(
+                    select(func.count(AuditLog.id)).where(
+                        or_(
+                            AuditLog.is_error.is_(True),
+                            AuditLog.http_status.like("4%"),
+                            AuditLog.http_status.like("5%"),
+                        )
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+        error_rate_percent = (
+            round((error_audits / total_audits) * 100.0, 2) if total_audits > 0 else 0.0
+        )
+
+        activities: list[dict] = []
+
+        audit_rows = list(
+            (
+                await self.db.execute(
+                    select(AuditLog).order_by(AuditLog.timestamp.desc()).limit(5)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for log in audit_rows:
+            activities.append(
+                {
+                    "id": f"audit-{log.id}",
+                    "description": f"{log.action} on {log.target_resource}",
+                    "time_ago": _format_time_ago(log.timestamp),
+                    "timestamp": log.timestamp,
+                    "source": "audit_log",
+                }
+            )
+
+        paper_rows = list(
+            (
+                await self.db.execute(
+                    select(Paper).order_by(Paper.updated_at.desc()).limit(5)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for paper in paper_rows:
+            activities.append(
+                {
+                    "id": f"paper-{paper.id}",
+                    "description": f"Paper '{paper.title}' ({paper.status})",
+                    "time_ago": _format_time_ago(paper.updated_at),
+                    "timestamp": paper.updated_at,
+                    "source": "paper",
+                }
+            )
+
+        user_rows = list(
+            (
+                await self.db.execute(
+                    select(User).order_by(User.created_at.desc()).limit(5)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for user in user_rows:
+            activities.append(
+                {
+                    "id": f"user-{user.id}",
+                    "description": f"User {user.name} ({user.role}) registered",
+                    "time_ago": _format_time_ago(user.created_at),
+                    "timestamp": user.created_at,
+                    "source": "user",
+                }
+            )
+
+        activities.sort(key=lambda a: a["timestamp"], reverse=True)
+
+        return {
+            "db_healthy": db_healthy,
+            "redis_healthy": redis_healthy,
+            "api_latency_ms": api_latency_ms,
+            "api_avg_response_ms": api_latency_ms,
+            "postgres_rls_status": "Active" if db_healthy else "Degraded",
+            "error_rate_percent": error_rate_percent,
+            "counts": {
+                "schools": schools_count,
+                "users": users_count,
+                "papers": papers_count,
+                "questions": questions_count,
+                "attempts": attempts_count,
+                "active_concurrent_exams": live_exams_count,
+                "active_exam_takers": active_takers,
+                "concurrent_takers_cap": 1000,
+            },
+            "recent_activities": activities[:10],
+        }

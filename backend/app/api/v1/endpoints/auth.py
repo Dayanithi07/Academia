@@ -12,12 +12,13 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
+    is_prod = settings.ENVIRONMENT != "development"
     response.set_cookie(
         key=REFRESH_COOKIE_NAME,
         value=token,
         httponly=True,
-        secure=(settings.ENVIRONMENT == "production"),
-        samesite="lax",
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
         path="/",
     )
 
@@ -58,5 +59,11 @@ async def logout(request: Request, response: Response) -> dict[str, str]:
     refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
     if refresh_token:
         await AuthService.logout(refresh_token)
-    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/")
+    is_prod = settings.ENVIRONMENT != "development"
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        path="/",
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
+    )
     return {"status": "logged_out"}

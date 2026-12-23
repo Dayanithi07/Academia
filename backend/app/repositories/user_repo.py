@@ -22,7 +22,9 @@ class UserRepository:
         return res.scalar_one_or_none()
 
     async def get_by_email(self, email: str) -> User | None:
-        res = await self.db.execute(select(User).where(User.email == email))
+        res = await self.db.execute(
+            select(User).where(func.lower(User.email) == email.strip().lower())
+        )
         return res.scalar_one_or_none()
 
     async def create(self, user: User) -> User:
@@ -32,6 +34,9 @@ class UserRepository:
         return user
 
     async def save(self, user: User) -> User:
-        await self.db.commit()
+        # Refresh inside the transaction: after commit it would take a second pooled
+        # connection (ping + BEGIN + SELECT), about three extra round trips.
+        await self.db.flush()
         await self.db.refresh(user)
+        await self.db.commit()
         return user

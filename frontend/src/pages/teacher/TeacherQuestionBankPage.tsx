@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import type { BankQuestionItem } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { Spinner } from '../../components/common/Loader';
 
 interface TeacherQuestionBankPageProps {
   questions: BankQuestionItem[];
@@ -85,10 +87,14 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
     importantOnly,
   ]);
 
+  const [takedownSubmitting, setTakedownSubmitting] = useState(false);
+
   const handleTakedownSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!takedownTarget) return;
+    setTakedownSubmitting(true);
     const res = await onRequestTakedown(takedownTarget.id, takedownReason);
+    setTakedownSubmitting(false);
     if (!res.ok) {
       setTakedownError(res.error ?? 'Provide a reason.');
       return;
@@ -112,59 +118,53 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
             className="col-span-2 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-sm"
           />
 
-          <select
-            aria-label="Class"
+          <CustomSelect
+            ariaLabel="Class"
             value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
-            className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1 lg:py-1.5 font-body text-body-sm"
-          >
-            <option value="All">All Classes</option>
-            <option value="12">Class 12</option>
-            <option value="10">Class 10</option>
-          </select>
+            onChange={setClassFilter}
+            options={[
+              { value: 'All', label: 'All Classes' },
+              { value: '12', label: 'Class 12' },
+              { value: '10', label: 'Class 10' },
+            ]}
+          />
 
-          <select
-            aria-label="Subject"
+          <CustomSelect
+            ariaLabel="Subject"
             value={subjectFilter}
-            onChange={(e) => {
-              setSubjectFilter(e.target.value);
+            onChange={(v) => {
+              setSubjectFilter(v);
               setChapterFilter('All');
             }}
-            className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1 lg:py-1.5 font-body text-body-sm"
-          >
-            <option value="All">All Subjects</option>
-            {subjectOptions.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: 'All', label: 'All Subjects' },
+              ...subjectOptions.map((s) => ({ value: s, label: s })),
+            ]}
+          />
 
-          <select
-            aria-label="Chapter"
+          <CustomSelect
+            ariaLabel="Chapter"
             value={chapterFilter}
-            onChange={(e) => setChapterFilter(e.target.value)}
-            className="hidden lg:block rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1.5 font-body text-body-sm"
-          >
-            <option value="All">All Chapters</option>
-            {chapterOptions.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            onChange={setChapterFilter}
+            className="hidden lg:block"
+            options={[
+              { value: 'All', label: 'All Chapters' },
+              ...chapterOptions.map((c) => ({ value: c, label: c })),
+            ]}
+          />
 
-          <select
-            aria-label="Difficulty"
+          <CustomSelect
+            ariaLabel="Difficulty"
             value={difficultyFilter}
-            onChange={(e) => setDifficultyFilter(e.target.value)}
-            className="hidden lg:block rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2 py-1.5 font-body text-body-sm"
-          >
-            <option value="All">All Difficulty</option>
-            <option value="Easy">Easy</option>
-            <option value="Medium">Medium</option>
-            <option value="Hard">Hard</option>
-          </select>
+            onChange={setDifficultyFilter}
+            className="hidden lg:block"
+            options={[
+              { value: 'All', label: 'All Difficulty' },
+              { value: 'Easy', label: 'Easy' },
+              { value: 'Medium', label: 'Medium' },
+              { value: 'Hard', label: 'Hard' },
+            ]}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
@@ -380,9 +380,11 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
             </button>
             <button
               type="submit"
-              className="px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md cursor-pointer"
+              disabled={takedownSubmitting}
+              className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
-              Submit Takedown Request
+              {takedownSubmitting && <Spinner size="xs" />}
+              <span>Submit Takedown Request</span>
             </button>
           </div>
         </form>

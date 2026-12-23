@@ -53,23 +53,31 @@ class AuthService:
         self.users = UserRepository(db)
 
     async def login(self, email: str, password: str, ip: str) -> tuple[TokenResponse, str]:
-        if not await session_store.register_login_attempt(email, ip):
+        # The limiter (Valkey) and the account lookup (Postgres) do not depend on each
+        # other, and each is a network round trip: wait for both at once.
+        allowed, user = await asyncio.gather(
+            session_store.register_login_attempt(email, ip),
+            self.users.get_by_email(email),
+        )
+        if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail="Too many failed sign-ins. Try again in 15 minutes.",
             )
-        user = await self.users.get_by_email(email)
         # Hashing is slow by design; keep it off the event loop so logins do not queue.
         valid = await asyncio.to_thread(
             verify_password, password, user.password_hash if user else _DUMMY_HASH
         )
         if not user or not valid:
             raise _unauthorized("Invalid email or password")
-        await session_store.clear_login_attempt(email, ip)
         if user.status != "Active":
+            await session_store.clear_login_attempt(email, ip)
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is suspended")
         user.last_login = datetime.now(timezone.utc)
-        await self.users.save(user)
+        await asyncio.gather(
+            session_store.clear_login_attempt(email, ip),
+            self.users.save(user),
+        )
         return _issue(user, uuid4().hex)
 
     async def refresh(self, refresh_token: str) -> tuple[TokenResponse, str]:

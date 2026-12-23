@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { OverlaySpinner } from '../../components/common/Loader';
 import { autosave, startExam, submit } from '../../services/liveExam';
 import type { StudentAssignedExam } from '../../types/academia';
 import { StudentLiveExamPage } from './StudentLiveExamPage';
@@ -34,7 +35,7 @@ export const LiveExamRoute: React.FC<LiveExamRouteProps> = ({ exams, isDark, onT
   }, [examId]);
 
   if (!live) {
-    return <div className="min-h-screen flex items-center justify-center font-body text-body-md">Loading your paper...</div>;
+    return <OverlaySpinner fullScreen label="Loading your paper..." />;
   }
 
   return (

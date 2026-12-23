@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { SkeletonList } from '../../components/common/Loader';
 import { papersApi, type Question } from '../../services/papers';
-import { card, Field, input } from './ui';
+import { card, Field } from './ui';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 const SUBJECTS = ['Physics', 'Mathematics', 'Chemistry', 'Science'];
@@ -27,18 +29,29 @@ export const StudentBankPage: React.FC = () => {
       <div className={card}>
         <div className="grid grid-cols-2 gap-gutter-sm">
           <Field label="Class">
-            <select className={input} value={classLevel} onChange={(e) => setClassLevel(Number(e.target.value))}><option>10</option><option>12</option></select>
+            <CustomSelect
+              ariaLabel="Class"
+              value={String(classLevel)}
+              onChange={(val) => setClassLevel(Number(val))}
+              options={[
+                { value: '10', label: '10' },
+                { value: '12', label: '12' },
+              ]}
+            />
           </Field>
           <Field label="Subject">
-            <select className={input} value={subject} onChange={(e) => setSubject(e.target.value)}>
-              {SUBJECTS.map((s) => <option key={s}>{s}</option>)}
-            </select>
+            <CustomSelect
+              ariaLabel="Subject"
+              value={subject}
+              onChange={setSubject}
+              options={SUBJECTS.map((s) => ({ value: s, label: s }))}
+            />
           </Field>
         </div>
       </div>
 
       {error && <p role="alert">⚠ {error}</p>}
-      {!error && questions === null && <p>Loading questions...</p>}
+      {!error && questions === null && <SkeletonList items={4} variant="question" />}
       {questions?.length === 0 && <p>No approved {subject} questions for class {classLevel} yet.</p>}
       {questions?.map((q, i) => (
         <div key={q.id} className={card}>

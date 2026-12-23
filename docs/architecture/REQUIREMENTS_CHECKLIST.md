@@ -24,7 +24,7 @@
 - [x] **FR-3.1:** Teacher exam assembly by marks/chapter weightage, publish, subjective script grading, and result finalization (`teacher_exams.py`).
 - [x] **FR-3.2:** Student exam start (answer keys stripped), server-enforced Valkey timer & autosave, and idempotent submit with objective auto-scoring (`student_exams.py`, `exam_timer.py`).
 - [x] **FR-3.3:** Cold-start syllabus & warm-start weak-topic recommendations (`recommender.py`, `student_analytics.py`) and HOD cohort reports (`hod_reports.py`).
-- [ ] **FR-3.4:** Complete frontend live API integration (TanStack Query + Zustand stores wired; replace remaining `mockApi.ts` calls with `apiClient.ts`).
+- [x] **FR-3.4:** `mockData.ts` and `mockApi.ts` deleted; `LoginPage.tsx`, `CreateAccountPage.tsx`, and `Admin*` pages wired to `apiClient.ts` / live endpoints; TanStack Query + Zustand active.
 
 ---
 
@@ -36,11 +36,11 @@
 - [ ] **NFR-1.3:** **100 concurrent exam submissions** verified without failure (`k6 run scripts/k6_exam_submit.js`).
 
 ### 2.2 Security & Reliability
-- [x] **NFR-2.1:** `alembic upgrade head` (`0001`–`0003`) applied to Aiven PostgreSQL; seeded demo data cleared (`DB_CLEARED`, `scripts/seed.py` removed).
+- [x] **NFR-2.1:** `alembic upgrade head` (`0001`–`0007`) applied to Aiven PostgreSQL; 7 test accounts seeded (`1` Admin + `DPA`/`SXH` HOD/Teacher/Student).
 - [x] **NFR-2.2:** Observability endpoints active: Prometheus `/metrics` and Sentry SDK hook (`main.py`).
 - [ ] **NFR-2.3:** Live integration tests against Aiven PostgreSQL verifying `FORCE ROW LEVEL SECURITY` cross-school isolation and `content_grants`.
 
 ### 2.3 Quality, AI Accuracy & Deployment
-- [x] **NFR-3.1:** Backend unit/API tests (`pytest backend/tests -v` 3/3), frontend `npm run lint` + `npm run build`, and Playwright E2E (`1 passed`) passing.
+- [x] **NFR-3.1:** Backend unit/API tests (`pytest backend/tests -v` 9/9), AI lightweight workflow (`pytest ai_engine/evaluation/test_lightweight_workflow.py -v` 7/7), frontend `npm run lint` + `npm run build`, and Playwright E2E (`1 passed`) passing.
 - [ ] **NFR-3.2:** AI pipeline benchmarked on `>= 20` labeled papers (`>= 85%` separation, `>= 80%` subject/chapter accuracy).
 - [ ] **NFR-3.3:** Backend deployed to Render Free (512 MB RAM, `sentence-transformers` excluded for now); re-enable `sentence-transformers` (`all-MiniLM-L6-v2`) before hosting the dedicated AI/Celery worker on a higher-RAM server, and deploy Frontend to Cloudflare Pages.

@@ -23,15 +23,15 @@ class AuditService:
     ) -> AuditLog:
         now = datetime.now(timezone.utc)
         entry = AuditLog(
-            timestamp=now.strftime("%H:%M:%S"),
-            date=now.strftime("%Y-%m-%d"),
+            timestamp=now,
+            date=now.date(),
             actor=actor,
             actor_role=actor_role,
             school=school,
             action=action,
             target_resource=target_resource,
             ip_address=ip_address,
-            http_status=http_status,
+            http_status=str(http_status),
             is_error=is_error,
         )
         return await self.repo.append_audit(entry)

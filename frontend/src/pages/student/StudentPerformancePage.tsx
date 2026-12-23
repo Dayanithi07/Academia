@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
+import { SkeletonCard, SkeletonList } from '../../components/common/Loader';
 import type {
   StudentAiRecommendation,
   StudentSubjectMastery,
@@ -11,15 +12,29 @@ interface StudentPerformancePageProps {
   mastery: StudentSubjectMastery[];
   weakTopics: StudentWeakTopic[];
   recommendations: StudentAiRecommendation[];
+  loading?: boolean;
 }
 
 export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
   mastery,
   weakTopics,
   recommendations,
+  loading = false,
 }) => {
   const navigate = useNavigate();
   const [whyOpenMap, setWhyOpenMap] = useState<Record<string, boolean>>({});
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md lg:gap-gutter-lg">
+          <SkeletonCard hasProgress lines={3} />
+          <SkeletonCard lines={3} />
+        </div>
+        <SkeletonList items={4} variant="row" />
+      </div>
+    );
+  }
 
   const toggleWhy = (id: string) => {
     setWhyOpenMap((prev) => ({
@@ -43,13 +58,6 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
         <h2 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
           Performance Analytics &amp; AI Practice Recommendations
         </h2>
-        <button
-          type="button"
-          onClick={() => navigate('/student')}
-          className="px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline font-label text-label-lg hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover cursor-pointer"
-        >
-          Return to Dashboard
-        </button>
       </div>
 
       {/* Top Analytics Section */}

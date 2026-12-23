@@ -582,29 +582,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                   </>
                 )}
               </button>
-              {import.meta.env.DEV && (['Admin', 'HOD', 'Teacher', 'Student'] as PortalType[])
-                .filter((p) => p !== portal)
-                .map((targetPortal) => (
-                  <button
-                    key={targetPortal}
-                    type="button"
-                    onClick={() => {
-                      setMobileDrawerOpen(false);
-                      navigate(
-                        targetPortal === 'Student'
-                          ? '/student'
-                          : targetPortal === 'Teacher'
-                            ? '/teacher'
-                            : targetPortal === 'HOD'
-                              ? '/hod'
-                              : '/admin'
-                      );
-                    }}
-                    className="w-full px-gutter-md py-1.5 rounded bg-light-surface dark:bg-dark-surface text-light-accent dark:text-dark-accent border border-light-outline dark:border-dark-outline font-label text-label-md cursor-pointer"
-                  >
-                    Switch to {targetPortal} Portal
-                  </button>
-                ))}
               <button
                 type="button"
                 onClick={() => {
@@ -970,29 +947,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                       {profileRoleTitle}
                     </span>
                   </div>
-                  {import.meta.env.DEV && (['Admin', 'HOD', 'Teacher', 'Student'] as PortalType[])
-                    .filter((p) => p !== portal)
-                    .map((targetPortal) => (
-                      <button
-                        key={targetPortal}
-                        type="button"
-                        onClick={() => {
-                          setProfileOpen(false);
-                          navigate(
-                            targetPortal === 'Student'
-                              ? '/student'
-                              : targetPortal === 'Teacher'
-                                ? '/teacher'
-                                : targetPortal === 'HOD'
-                                  ? '/hod'
-                                  : '/admin'
-                          );
-                        }}
-                        className="w-full text-left px-gutter-sm py-1.5 rounded bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint hover:opacity-90 font-label text-label-md cursor-pointer"
-                      >
-                        Switch to {targetPortal} Portal
-                      </button>
-                    ))}
                   <button
                     type="button"
                     onClick={() => {

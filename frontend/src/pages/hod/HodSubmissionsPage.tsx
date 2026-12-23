@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import type { HodSubmission } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { CustomSelect } from '../../components/common/CustomSelect';
 
 interface HodSubmissionsPageProps {
   submissions: HodSubmission[];
@@ -69,14 +69,6 @@ export const HodSubmissionsPage: React.FC<HodSubmissionsPageProps> = ({
             approved question bank.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/hod')}
-          className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <ArrowLeft className="w-[18px] h-[18px]" aria-hidden="true" />
-          <span>Return to Dashboard</span>
-        </button>
       </div>
 
       {/* Desktop 4-Column Filter Bar */}
@@ -88,18 +80,17 @@ export const HodSubmissionsPage: React.FC<HodSubmissionsPageProps> = ({
           >
             Filter by Class
           </label>
-          <select
+          <CustomSelect
             id="hod-filter-class"
+            ariaLabel="Filter by Class"
             value={classFilter}
-            onChange={(e) =>
-              setClassFilter(e.target.value as 'ALL' | '10' | '12')
-            }
-            className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-          >
-            <option value="ALL">All Classes (10 &amp; 12)</option>
-            <option value="10">Class 10</option>
-            <option value="12">Class 12</option>
-          </select>
+            onChange={(v) => setClassFilter(v as 'ALL' | '10' | '12')}
+            options={[
+              { value: 'ALL', label: 'All Classes (10 & 12)' },
+              { value: '10', label: 'Class 10' },
+              { value: '12', label: 'Class 12' },
+            ]}
+          />
         </div>
 
         <div className="col-span-3 flex flex-col gap-1">
@@ -109,19 +100,16 @@ export const HodSubmissionsPage: React.FC<HodSubmissionsPageProps> = ({
           >
             Subject
           </label>
-          <select
+          <CustomSelect
             id="hod-filter-subject"
+            ariaLabel="Subject"
             value={subjectFilter}
-            onChange={(e) => setSubjectFilter(e.target.value)}
-            className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-          >
-            <option value="ALL">All Subjects</option>
-            {subjects.map((subj) => (
-              <option key={subj} value={subj}>
-                {subj}
-              </option>
-            ))}
-          </select>
+            onChange={setSubjectFilter}
+            options={[
+              { value: 'ALL', label: 'All Subjects' },
+              ...subjects.map((subj) => ({ value: subj, label: subj })),
+            ]}
+          />
         </div>
 
         <div className="col-span-3 flex flex-col gap-1">
@@ -131,19 +119,16 @@ export const HodSubmissionsPage: React.FC<HodSubmissionsPageProps> = ({
           >
             Teacher
           </label>
-          <select
+          <CustomSelect
             id="hod-filter-teacher"
+            ariaLabel="Teacher"
             value={teacherFilter}
-            onChange={(e) => setTeacherFilter(e.target.value)}
-            className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-          >
-            <option value="ALL">All Teachers</option>
-            {teachers.map((teacher) => (
-              <option key={teacher} value={teacher}>
-                {teacher}
-              </option>
-            ))}
-          </select>
+            onChange={setTeacherFilter}
+            options={[
+              { value: 'ALL', label: 'All Teachers' },
+              ...teachers.map((teacher) => ({ value: teacher, label: teacher })),
+            ]}
+          />
         </div>
 
         <div className="col-span-3 flex flex-col gap-1">
@@ -153,50 +138,43 @@ export const HodSubmissionsPage: React.FC<HodSubmissionsPageProps> = ({
           >
             Status
           </label>
-          <select
+          <CustomSelect
             id="hod-filter-status"
+            ariaLabel="Status"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-body text-body-sm"
-          >
-            <option value="PENDING">Submitted &amp; Resubmitted</option>
-            <option value="Submitted">Submitted</option>
-            <option value="Resubmitted">Resubmitted</option>
-            <option value="Approved">Approved</option>
-            <option value="Rejected">Rejected</option>
-            <option value="ALL">All Statuses</option>
-          </select>
+            onChange={setStatusFilter}
+            options={[
+              { value: 'PENDING', label: 'Submitted & Resubmitted' },
+              { value: 'Submitted', label: 'Submitted' },
+              { value: 'Resubmitted', label: 'Resubmitted' },
+              { value: 'Approved', label: 'Approved' },
+              { value: 'Rejected', label: 'Rejected' },
+              { value: 'ALL', label: 'All Statuses' },
+            ]}
+          />
         </div>
       </section>
 
       {/* Mobile Compact Filter Row */}
       <section className="lg:hidden bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-sm grid grid-cols-2 gap-gutter-xs">
-        <select
-          aria-label="Subject"
+        <CustomSelect
+          ariaLabel="Subject"
           value={subjectFilter}
-          onChange={(e) => setSubjectFilter(e.target.value)}
-          className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-sm"
-        >
-          <option value="ALL">All Subjects</option>
-          {subjects.map((subj) => (
-            <option key={subj} value={subj}>
-              {subj}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Teacher"
+          onChange={setSubjectFilter}
+          options={[
+            { value: 'ALL', label: 'All Subjects' },
+            ...subjects.map((subj) => ({ value: subj, label: subj })),
+          ]}
+        />
+        <CustomSelect
+          ariaLabel="Teacher"
           value={teacherFilter}
-          onChange={(e) => setTeacherFilter(e.target.value)}
-          className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-1.5 font-body text-body-sm"
-        >
-          <option value="ALL">All Teachers</option>
-          {teachers.map((teacher) => (
-            <option key={teacher} value={teacher}>
-              {teacher}
-            </option>
-          ))}
-        </select>
+          onChange={setTeacherFilter}
+          options={[
+            { value: 'ALL', label: 'All Teachers' },
+            ...teachers.map((teacher) => ({ value: teacher, label: teacher })),
+          ]}
+        />
       </section>
 
       {filtered.length === 0 ? (

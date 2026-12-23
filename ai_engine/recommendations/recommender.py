@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from typing import List, Dict, Tuple, Optional
-
-import random
+import zlib
 
 
 class RecommendationResult:
@@ -75,17 +74,13 @@ class Recommender:
         if syllabus_weights is None:
             syllabus_weights = {ch: 1.0 for ch in target_chapters}
 
-# Build scoring for each question
-        scored: List[Tuple[float, int, str]] = []  # (score, random_tiebreaker, question_id)
+        scored: List[Tuple[float, float, str]] = []
         for qid in question_ids:
             tags = self.syllabus_db.get(qid, [])
             match_count = sum(1 for t in tags if t in target_chapters)
             weight_sum = sum(syllabus_weights.get(t, 0.0) for t in tags if t in target_chapters)
             base_score = weight_sum / max(len(tags), 1) if tags else 0.0
-            # Random tiebreaker for deterministic but varied ordering
-            import random
-            tiebreaker = random.random()
-            scored.append((base_score, tiebreaker, qid))
+            scored.append((base_score, _tiebreak(qid), qid))
 
         # Sort descending by score, then by tiebreaker
         scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
@@ -93,7 +88,7 @@ class Recommender:
 
         # Build human-readable reasons
         results: List[RecommendationResult] = []
-        for rank, (_, _, qid) in enumerate(ranked_ids, start=1):
+        for rank, qid in enumerate(ranked_ids, start=1):
             tags = self.syllabus_db.get(qid, [])
             matched = [t for t in tags if t in target_chapters]
             if matched:
@@ -159,10 +154,9 @@ class Recommender:
             topic_performance[tag] = weakness
 
         # Identify weak topics (below threshold)
-        weak_topics = sorted(topic_performance.items(), key=lambda x: x[1])
-        weak_topic_set = set(
-            t for t, _ in weak_topics[: max(1, int(len(weak_topics) * self.weak_topic_threshold))]
-        )
+        weak_topics = sorted(topic_performance.items(), key=lambda x: x[1], reverse=True)
+        weak_count = max(1, int(len(weak_topics) * self.weak_topic_threshold)) if weak_topics else 0
+        weak_topic_set = {topic for topic, _score in weak_topics[:weak_count]}
 
         # Boost questions covering weak topics
         boosted: List[Tuple[float, int, str]] = []  # (boost_score, tiebreaker, question_id)
@@ -171,21 +165,17 @@ class Recommender:
         for qid in question_ids:
             tags = syllabus_db.get(qid, [])
             weak_match = sum(1 for t in tags if t in weak_topic_set)
-            # Boost factor: more weak topic matches = higher boost
-            boost = weak_match * 0.3  # 0.3 per weak topic match
-            tiebreaker = random.random()
-            # Also consider cold rank position (lower index = higher rank)
+            boost = weak_match * 0.3
             cold_pos = cold_index.get(qid, len(cold_ranked_ids))
-            combined_score = boost - (cold_pos * 0.01)  # small cold rank penalty/preservation
-            boosted.append((combined_score, tiebreaker, qid))
+            combined_score = boost - (cold_pos * 0.01)
+            boosted.append((combined_score, _tiebreak(qid), qid))
 
-        # Sort descending by combined score
-        boosted.sort(key=lambda x: x[0], reverse=True)
+        boosted.sort(key=lambda x: (x[0], x[1]), reverse=True)
         ranked_ids = [x[2] for x in boosted]
 
         # Build human-readable reasons
         results: List[RecommendationResult] = []
-        for rank, (_, _, qid) in enumerate(ranked_ids, start=1):
+        for rank, qid in enumerate(ranked_ids, start=1):
             tags = syllabus_db.get(qid, [])
             weak_matches = [t for t in tags if t in weak_topic_set]
             cold_pos = cold_index.get(qid, len(cold_ranked_ids))
@@ -203,9 +193,14 @@ class Recommender:
                     reason=reason,
                     syllabus_match=", ".join(weak_matches) if weak_matches else None,
                     topic_difficulty=(
-                        topic_performance.get(tags[0] if tags else None, 0.5) if tags else 0.5
+                        topic_performance.get(tags[0], 0.5) if tags else 0.5
                     ),
                 )
             )
 
         return ranked_ids, results
+
+
+def _tiebreak(question_id: str) -> float:
+    """Stable ordering when two questions have the same score."""
+    return (zlib.crc32(question_id.encode("utf-8")) % 10000) / 10000.0

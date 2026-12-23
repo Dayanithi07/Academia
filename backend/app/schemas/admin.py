@@ -1,6 +1,20 @@
 from datetime import datetime
 from uuid import UUID
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+_ROLE_MAP = {
+    "admin": "Admin",
+    "hod": "HOD",
+    "teacher": "Teacher",
+    "student": "Student",
+}
+
+
+def normalize_role(value: str | None) -> str | None:
+    """Normalize role names case-insensitively to canonical DB values."""
+    if value is None:
+        return None
+    return _ROLE_MAP.get(value.strip().lower(), value.strip())
 
 
 class SchoolCreate(BaseModel):
@@ -8,12 +22,14 @@ class SchoolCreate(BaseModel):
     code: str = Field(..., min_length=2, max_length=32)
     board: str = Field(..., pattern="^(CBSE|ICSE)$")
     classes: list[int] = Field(..., min_length=1)
+    status: str = Field(default="Active", pattern="^(Active|Inactive)$")
 
 
 class SchoolUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=255)
+    code: str | None = Field(default=None, min_length=2, max_length=32)
     board: str | None = Field(default=None, pattern="^(CBSE|ICSE)$")
-    classes: list[int] | None = None
+    classes: list[int] | None = Field(default=None, min_length=1)
     status: str | None = Field(default=None, pattern="^(Active|Inactive)$")
 
 
@@ -36,11 +52,23 @@ class UserCreate(BaseModel):
     role: str = Field(..., pattern="^(Admin|HOD|Teacher|Student)$")
     password: str = Field(..., min_length=6)
 
+    @field_validator("role", mode="before")
+    @classmethod
+    def _normalize_role(cls, v: str) -> str:
+        return normalize_role(v) or v
+
 
 class UserUpdate(BaseModel):
     name: str | None = None
+    email: EmailStr | None = None
+    school_id: UUID | None = None
     role: str | None = Field(default=None, pattern="^(Admin|HOD|Teacher|Student)$")
     status: str | None = Field(default=None, pattern="^(Active|Suspended)$")
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _normalize_role(cls, v: str | None) -> str | None:
+        return normalize_role(v)
 
 
 class UserOut(BaseModel):
@@ -51,6 +79,7 @@ class UserOut(BaseModel):
     school_name: str | None
     role: str
     status: str
+    last_login_at: datetime | None = Field(default=None, validation_alias="last_login")
 
     model_config = {"from_attributes": True}
 
@@ -80,3 +109,54 @@ class ContentGrantOut(BaseModel):
 
 class TakedownResolveRequest(BaseModel):
     decision: str = Field(..., pattern="^(Approved|Dismissed)$")
+
+
+class SchoolContentItemOut(BaseModel):
+    id: UUID
+    title: str
+    school_id: UUID
+    school: str
+    board: str
+    class_level: int
+    subject: str
+    chapter: str
+    topic: str
+    question_count: int
+    status: str
+    flag_state: str
+    updated_at: datetime
+
+
+class ContentStatusUpdateRequest(BaseModel):
+    status: str = Field(..., pattern="^(Draft|Submitted|Approved|Rejected)$")
+    hod_feedback: str | None = Field(default=None, max_length=1000)
+
+
+class TelemetryCountsOut(BaseModel):
+    schools: int
+    users: int
+    papers: int
+    questions: int
+    attempts: int
+    active_concurrent_exams: int
+    active_exam_takers: int
+    concurrent_takers_cap: int = 1000
+
+
+class ActivityItemOut(BaseModel):
+    id: str
+    description: str
+    time_ago: str
+    timestamp: datetime
+    source: str
+
+
+class TelemetryOut(BaseModel):
+    db_healthy: bool
+    redis_healthy: bool
+    api_latency_ms: float
+    api_avg_response_ms: float
+    postgres_rls_status: str
+    error_rate_percent: float
+    counts: TelemetryCountsOut
+    recent_activities: list[ActivityItemOut]

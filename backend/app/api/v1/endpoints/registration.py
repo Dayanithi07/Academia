@@ -1,0 +1,260 @@
+"""Student self-registration (Email OTP via Resend) + Admin approval endpoints."""
+
+import uuid
+from fastapi import APIRouter, Depends, HTTPException, status
+from jose import JWTError, jwt
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.core.security import hash_password
+from app.db.database import get_db
+from app.dependencies.auth import CurrentUser, require_roles
+from app.models.registration import RegistrationRequest
+from app.models.school import School
+from app.models.user import User
+from app.schemas.admin import normalize_role
+from app.services.email_service import send_email, send_otp_email, verify_otp_code
+
+router = APIRouter(tags=["Registration"])
+
+
+class SendOtpIn(BaseModel):
+    email: EmailStr
+
+
+class VerifyOtpIn(BaseModel):
+    email: EmailStr
+    otp: str = Field(min_length=6, max_length=6)
+
+
+class AccountRequestIn(BaseModel):
+    otp_token: str
+    role: str = Field(default="Student", pattern="^(Student|Teacher|HOD)$")
+    name: str = Field(min_length=2, max_length=120)
+    roll_no: str = Field(default="", max_length=60)
+    class_grade: int = Field(default=10, ge=10, le=12)
+    school_id: uuid.UUID
+    teacher_id: uuid.UUID | None = None
+    password: str = Field(min_length=8, max_length=128)
+
+
+class DecisionIn(BaseModel):
+    decision: str = Field(pattern="^(Approved|Rejected)$")
+    role: str | None = Field(default=None, pattern="^(Admin|HOD|Teacher|Student)$")
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _normalize_role(cls, v: str | None) -> str | None:
+        return normalize_role(v)
+
+
+class RegistrationRequestUpdate(BaseModel):
+    role: str | None = Field(default=None, pattern="^(Admin|HOD|Teacher|Student)$")
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    roll_no: str | None = Field(default=None, max_length=60)
+    class_grade: int | None = Field(default=None, ge=10, le=12)
+    school_id: uuid.UUID | None = None
+    teacher_id: uuid.UUID | None = None
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _normalize_role(cls, v: str | None) -> str | None:
+        return normalize_role(v)
+
+
+def _serialize_registration_request(r: RegistrationRequest) -> dict:
+    return {
+        "id": str(r.id),
+        "email": r.email,
+        "role": r.role,
+        "name": r.name,
+        "roll_no": r.roll_no,
+        "class_grade": r.class_grade,
+        "school_id": str(r.school_id),
+        "teacher_id": str(r.teacher_id) if r.teacher_id else None,
+        "status": r.status,
+        "created_at": r.created_at.isoformat(),
+    }
+
+
+@router.get("/auth/registration-options")
+async def get_registration_options(db: AsyncSession = Depends(get_db)):
+    schools_res = await db.execute(select(School).where(School.status == "Active"))
+    teachers_res = await db.execute(
+        select(User).where(User.role == "Teacher", User.status == "Active")
+    )
+    schools = [{"id": str(s.id), "name": s.name, "code": s.code} for s in schools_res.scalars()]
+    teachers = [
+        {"id": str(t.id), "name": t.name, "school_id": str(t.school_id)}
+        for t in teachers_res.scalars()
+    ]
+    return {"schools": schools, "teachers": teachers}
+
+
+@router.post("/auth/send-otp")
+async def send_otp(payload: SendOtpIn, db: AsyncSession = Depends(get_db)):
+    existing = await db.execute(select(User).where(User.email == payload.email.lower()))
+    if existing.scalar_one_or_none():
+        raise HTTPException(status_code=400, detail="An account with this email already exists")
+    await send_otp_email(payload.email.lower())
+    return {"status": "otp_sent"}
+
+
+@router.post("/auth/verify-otp")
+async def verify_otp(payload: VerifyOtpIn):
+    ok = await verify_otp_code(payload.email.lower(), payload.otp)
+    if not ok:
+        raise HTTPException(status_code=400, detail="Invalid or expired OTP")
+    otp_token = jwt.encode(
+        {"sub": payload.email.lower(), "type": "otp_verified"},
+        settings.JWT_SECRET_KEY,
+        algorithm="HS256",
+    )
+    return {"otp_token": otp_token}
+
+
+@router.post("/auth/request-account", status_code=status.HTTP_201_CREATED)
+async def request_account(payload: AccountRequestIn, db: AsyncSession = Depends(get_db)):
+    try:
+        claims = jwt.decode(payload.otp_token, settings.JWT_SECRET_KEY, algorithms=["HS256"])
+        if claims.get("type") != "otp_verified":
+            raise ValueError("invalid token type")
+        email = str(claims["sub"]).lower()
+    except (JWTError, KeyError, ValueError):
+        raise HTTPException(status_code=401, detail="Invalid or expired OTP verification token")
+
+    school = await db.get(School, payload.school_id)
+    if not school:
+        raise HTTPException(status_code=404, detail="Selected school not found")
+
+    existing_req = await db.execute(
+        select(RegistrationRequest).where(RegistrationRequest.email == email)
+    )
+    if existing_req.scalar_one_or_none():
+        raise HTTPException(status_code=400, detail="A registration request for this email already exists")
+
+    req = RegistrationRequest(
+        email=email,
+        role=payload.role,
+        name=payload.name.strip(),
+        roll_no=payload.roll_no.strip(),
+        class_grade=payload.class_grade,
+        school_id=payload.school_id,
+        teacher_id=payload.teacher_id,
+        password_hash=hash_password(payload.password),
+        status="Pending",
+    )
+    db.add(req)
+    await db.commit()
+    return {"status": "pending_admin_approval", "request_id": str(req.id)}
+
+
+@router.get("/admin/registration-requests")
+async def list_registration_requests(
+    _admin: CurrentUser = Depends(require_roles("Admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    res = await db.execute(
+        select(RegistrationRequest).order_by(RegistrationRequest.created_at.desc())
+    )
+    return [_serialize_registration_request(r) for r in res.scalars()]
+
+
+@router.patch("/admin/registration-requests/{request_id}")
+async def update_registration_request(
+    request_id: uuid.UUID,
+    payload: RegistrationRequestUpdate,
+    _admin: CurrentUser = Depends(require_roles("Admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    req = await db.get(RegistrationRequest, request_id)
+    if not req:
+        raise HTTPException(status_code=404, detail="Registration request not found")
+
+    school_name: str | None = None
+    if payload.school_id is not None:
+        school = await db.get(School, payload.school_id)
+        if not school:
+            raise HTTPException(status_code=404, detail="Selected school not found")
+        req.school_id = payload.school_id
+        school_name = school.name
+
+    if payload.role is not None:
+        req.role = payload.role
+    if payload.name is not None:
+        req.name = payload.name.strip()
+    if payload.roll_no is not None:
+        req.roll_no = payload.roll_no.strip()
+    if payload.class_grade is not None:
+        req.class_grade = payload.class_grade
+    if payload.teacher_id is not None:
+        req.teacher_id = payload.teacher_id
+
+    existing_user_res = await db.execute(
+        select(User).where(func.lower(User.email) == req.email.lower())
+    )
+    existing_user = existing_user_res.scalar_one_or_none()
+    if existing_user:
+        if payload.role is not None:
+            existing_user.role = req.role
+        if payload.name is not None:
+            existing_user.name = req.name
+        if payload.school_id is not None:
+            existing_user.school_id = req.school_id
+            if school_name is not None:
+                existing_user.school_name = school_name
+
+    await db.commit()
+    await db.refresh(req)
+    return _serialize_registration_request(req)
+
+
+@router.post("/admin/registration-requests/{request_id}/decision")
+async def decide_registration_request(
+    request_id: uuid.UUID,
+    payload: DecisionIn,
+    _admin: CurrentUser = Depends(require_roles("Admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    req = await db.get(RegistrationRequest, request_id)
+    if not req:
+        raise HTTPException(status_code=404, detail="Registration request not found")
+    if req.status != "Pending":
+        raise HTTPException(status_code=400, detail="Request already processed")
+
+    if payload.role is not None:
+        req.role = payload.role
+
+    req.status = payload.decision
+    if payload.decision == "Approved":
+        existing_user_res = await db.execute(
+            select(User).where(func.lower(User.email) == req.email.lower())
+        )
+        if existing_user_res.scalar_one_or_none():
+            raise HTTPException(
+                status_code=400, detail="A user with this email already exists"
+            )
+        school = await db.get(School, req.school_id)
+        db.add(
+            User(
+                name=req.name,
+                email=req.email.lower(),
+                school_id=req.school_id,
+                school_name=school.name if school else "",
+                role=req.role,
+                password_hash=req.password_hash,
+                status="Active",
+            )
+        )
+        await db.commit()
+        await send_email(
+            req.email,
+            "Academia — Your Account Has Been Approved",
+            f"<p>Hi {req.name}, your Academia {req.role.lower()} account has been approved by the Admin. You can now sign in.</p>",
+        )
+    else:
+        await db.commit()
+
+    return {"status": req.status, "role": req.role}

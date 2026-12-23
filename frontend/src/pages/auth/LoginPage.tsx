@@ -9,19 +9,20 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
-import { mockApi } from '../../services/mockApi';
+import { backendApi } from '../../services/apiClient';
 import { Modal } from '../../components/common/Modal';
 
 import type { UserRole } from '../../types/academia';
 
 interface LoginPageProps {
   onLoginSuccess: (email: string, role: UserRole) => void;
+  onCreateAccount?: () => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAccount }) => {
   const [selectedPortal, setSelectedPortal] = useState<'Admin' | 'HOD' | 'Teacher' | 'Student'>('Admin');
-  const [identifier, setIdentifier] = useState('admin@dpa-cbse.edu.in');
-  const [password, setPassword] = useState('Academia#2026');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -33,31 +34,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const handlePortalSelect = (portal: 'Admin' | 'HOD' | 'Teacher' | 'Student') => {
     setSelectedPortal(portal);
     setErrorMsg(null);
-    setIdentifier(
-      portal === 'Student'
-        ? 'a.iyer@sxh.edu.in'
-        : portal === 'Teacher'
-          ? 'r.verma@sxh.edu.in'
-          : portal === 'HOD'
-            ? 'm.nair@sxh.edu.in'
-            : 'admin@dpa-cbse.edu.in'
-    );
-    setPassword('Academia#2026');
+    setIdentifier('');
+    setPassword('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    const result = await mockApi.authenticate(identifier, password);
-    setSubmitting(false);
-
-    if (!result.ok) {
-      setErrorMsg(result.error ?? 'Invalid credentials. Please check your email and password.');
-      return;
+    try {
+      const data = await backendApi.login(identifier, password);
+      setSubmitting(false);
+      setErrorMsg(null);
+      onLoginSuccess(identifier, data.role);
+    } catch (err) {
+      setSubmitting(false);
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid credentials. Please check your email and password.');
     }
-
-    setErrorMsg(null);
-    onLoginSuccess(result.email, result.role ?? selectedPortal);
   };
 
   const handleForgotSubmit = (e: React.FormEvent) => {
@@ -279,6 +271,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             >
               Forgot Password
             </button>
+            {onCreateAccount && (
+              <button
+                type="button"
+                onClick={onCreateAccount}
+                className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-accent rounded px-1 cursor-pointer"
+              >
+                Create Account
+              </button>
+            )}
             <div className="flex items-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
               <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="font-body text-body-sm">

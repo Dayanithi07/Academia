@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Library, Sparkles } from 'lucide-react';
+import { SkeletonCard, SkeletonList } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import type {
   StudentAiRecommendation,
@@ -16,6 +17,7 @@ interface StudentDashboardPageProps {
   weakTopics: StudentWeakTopic[];
   overallAccuracy: number;
   totalAttempts: number;
+  loading?: boolean;
 }
 
 export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
@@ -25,8 +27,23 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
   weakTopics,
   overallAccuracy,
   totalAttempts,
+  loading = false,
 }) => {
   const navigate = useNavigate();
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
+        <SkeletonCard lines={2} />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-sm lg:gap-gutter-md">
+          <SkeletonCard hasBadge lines={2} />
+          <SkeletonCard hasProgress lines={2} />
+          <SkeletonCard lines={2} />
+        </div>
+        <SkeletonList items={3} variant="row" />
+      </div>
+    );
+  }
 
   const liveOrNextExam =
     exams.find((e) => e.status === 'Live Now') ??

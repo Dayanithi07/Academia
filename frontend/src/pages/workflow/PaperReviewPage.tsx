@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { papersApi, type Paper, type Question } from '../../services/papers';
 import { button, card, Field, input, Page, plain } from './ui';
 
@@ -14,6 +16,7 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
   const [feedback, setFeedback] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const home = mode === 'teacher' ? '/teacher/upload' : '/hod/submissions';
 
   useEffect(() => {
@@ -25,14 +28,15 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
       .catch((e: Error) => setMessage(e.message));
   }, [paperId]);
 
-  if (!paper) return <Page title="Loading paper..." back={home}>{message && <p>{message}</p>}</Page>;
+  if (!paper) return <Page title="Loading paper..." back={home}>{message ? <p role="alert">⚠ {message}</p> : <SkeletonList items={4} variant="question" />}</Page>;
 
   const editable = mode === 'teacher' && (paper.status === 'Draft' || paper.status === 'Rejected');
   const change = (id: string, patch: Partial<Question>) =>
     setQuestions((all) => all.map((q) => (q.id === id ? { ...q, ...patch } : q)));
 
-  const run = async (action: () => Promise<unknown>) => {
+  const run = async (action: () => Promise<unknown>, actionName?: string) => {
     setBusy(true);
+    setBusyAction(actionName ?? null);
     setMessage('');
     try {
       await action();
@@ -40,6 +44,7 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
       setMessage((err as Error).message);
     }
     setBusy(false);
+    setBusyAction(null);
   };
   const saveAll = () => Promise.all(questions.map((q) => papersApi.save(q)));
 
@@ -86,9 +91,17 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
             <Field label="Marks"><input className={input} type="number" min={1} max={20} value={q.marks} disabled={!editable} onChange={(e) => change(q.id, { marks: Number(e.target.value) })} /></Field>
             <Field label="Chapter"><input className={input} value={q.chapter} disabled={!editable} onChange={(e) => change(q.id, { chapter: e.target.value })} /></Field>
             <Field label="Difficulty">
-              <select className={input} value={q.difficulty} disabled={!editable} onChange={(e) => change(q.id, { difficulty: e.target.value as Question['difficulty'] })}>
-                <option>Easy</option><option>Medium</option><option>Hard</option>
-              </select>
+              <CustomSelect
+                ariaLabel={`Question ${i + 1} difficulty`}
+                value={q.difficulty}
+                disabled={!editable}
+                onChange={(val) => change(q.id, { difficulty: val as Question['difficulty'] })}
+                options={[
+                  { value: 'Easy', label: 'Easy' },
+                  { value: 'Medium', label: 'Medium' },
+                  { value: 'Hard', label: 'Hard' },
+                ]}
+              />
             </Field>
           </div>
         </div>
@@ -108,8 +121,14 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
       {editable && (
         <div className="flex flex-wrap gap-gutter-sm">
           <button type="button" className={plain} disabled={busy} onClick={addQuestion}>Add question</button>
-          <button type="button" className={plain} disabled={busy} onClick={() => run(async () => { await saveAll(); setMessage('Saved.'); })}>Save changes</button>
-          <button type="button" className={button} disabled={busy} onClick={() => run(async () => { await saveAll(); await papersApi.submit(paper.id); navigate(home); })}>Submit to HOD</button>
+          <button type="button" className={`${plain} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await saveAll(); setMessage('Saved.'); }, 'save')}>
+            {busyAction === 'save' && <Spinner size="xs" />}
+            <span>Save changes</span>
+          </button>
+          <button type="button" className={`${button} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await saveAll(); await papersApi.submit(paper.id); navigate(home); }, 'submit')}>
+            {busyAction === 'submit' && <Spinner size="xs" />}
+            <span>Submit to HOD</span>
+          </button>
         </div>
       )}
 
@@ -119,8 +138,14 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
             <textarea className={input} rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
           </Field>
           <div className="flex gap-gutter-sm">
-            <button type="button" className={button} disabled={busy} onClick={() => run(async () => { await papersApi.approve(paper.id); navigate(home); })}>Approve into question bank</button>
-            <button type="button" className={plain} disabled={busy || feedback.trim().length < 3} onClick={() => run(async () => { await papersApi.reject(paper.id, feedback); navigate(home); })}>Return to teacher</button>
+            <button type="button" className={`${button} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await papersApi.approve(paper.id); navigate(home); }, 'approve')}>
+              {busyAction === 'approve' && <Spinner size="xs" />}
+              <span>Approve into question bank</span>
+            </button>
+            <button type="button" className={`${plain} inline-flex items-center gap-gutter-xs`} disabled={busy || feedback.trim().length < 3} onClick={() => run(async () => { await papersApi.reject(paper.id, feedback); navigate(home); }, 'reject')}>
+              {busyAction === 'reject' && <Spinner size="xs" />}
+              <span>Return to teacher</span>
+            </button>
           </div>
         </div>
       )}

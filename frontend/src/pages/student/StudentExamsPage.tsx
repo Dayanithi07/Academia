@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { SkeletonList } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import type { StudentAssignedExam } from '../../types/academia';
 
 interface StudentExamsPageProps {
   exams: StudentAssignedExam[];
+  loading?: boolean;
 }
 
-export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams }) => {
+export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loading = false }) => {
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
@@ -36,14 +37,6 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams }) => 
             View scheduled board mocks, inspect examination rules, and launch live assessments.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/student')}
-          className="self-start px-gutter-sm lg:px-gutter-md py-1.5 lg:py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md lg:text-label-lg inline-flex items-center gap-gutter-xs whitespace-nowrap cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4 lg:w-[18px] lg:h-[18px]" aria-hidden="true" />
-          <span>Return to Dashboard</span>
-        </button>
       </div>
 
       {/* Tabs */}
@@ -83,7 +76,9 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams }) => 
       </div>
 
       {/* Active & Upcoming Panel */}
-      {activeTab === 'active' && (
+      {loading ? (
+        <SkeletonList items={3} variant="row" />
+      ) : activeTab === 'active' && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md lg:gap-gutter-lg items-stretch">
           {activeExams.map((exam) => {
             const isSelected = selectedExamId === exam.id;
@@ -211,7 +206,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams }) => 
       )}
 
       {/* Completed / Attempt History Panel */}
-      {activeTab === 'completed' && (
+      {!loading && activeTab === 'completed' && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md lg:gap-gutter-lg items-stretch">
           {completedExams.map((exam) => (
             <article

@@ -1,0 +1,76 @@
+"""Resend email + Valkey OTP verification service."""
+
+import secrets
+import httpx
+import redis.asyncio as aioredis
+
+from app.core.config import settings
+
+_redis_client: aioredis.Redis | None = None
+
+
+def _get_redis() -> aioredis.Redis:
+    global _redis_client
+    if _redis_client is None:
+        _redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+    return _redis_client
+
+
+async def send_email(to_email: str, subject: str, html_body: str) -> None:
+    if not settings.RESEND_API_KEY:
+        return
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "from": settings.RESEND_FROM_EMAIL,
+                "to": [to_email],
+                "subject": subject,
+                "html": html_body,
+            },
+        )
+        resp.raise_for_status()
+
+
+async def send_otp_email(email: str) -> str:
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    r = _get_redis()
+    await r.setex(f"otp:{email.lower()}", 600, otp)
+    html_body = f"""
+    <div style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#f8fafc;padding:32px 16px;color:#0f172a;">
+      <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#0f172a;padding:20px 24px;color:#ffffff;">
+          <h1 style="margin:0;font-size:18px;font-weight:600;letter-spacing:-0.01em;">Academia</h1>
+          <p style="margin:4px 0 0;font-size:12px;color:#94a3b8;">Multi-School Board Examination Platform</p>
+        </div>
+        <div style="padding:24px;">
+          <h2 style="margin:0 0 8px;font-size:16px;font-weight:600;">Verify your email address</h2>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:#475569;">
+            Use the 6-digit verification code below to complete your student account request. This code expires in <strong>10 minutes</strong>.
+          </p>
+          <div style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:16px;text-align:center;margin-bottom:20px;">
+            <span style="font-family:'JetBrains Mono',monospace;font-size:28px;font-weight:700;letter-spacing:6px;color:#0f172a;">{otp}</span>
+          </div>
+          <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
+            If you did not request this code, you can safely ignore this email. Never share your verification code with anyone.
+          </p>
+        </div>
+      </div>
+    </div>
+    """
+    await send_email(email, "Academia — Your 6-Digit Verification Code", html_body)
+    return otp
+
+
+async def verify_otp_code(email: str, otp: str) -> bool:
+    r = _get_redis()
+    key = f"otp:{email.lower()}"
+    stored = await r.get(key)
+    if not stored or stored != otp.strip():
+        return False
+    await r.delete(key)
+    return True

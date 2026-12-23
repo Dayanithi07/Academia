@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { Building2, Flag, Search, Users } from 'lucide-react';
-import { MAX_SCHOOLS_CAP, MAX_USERS_CAP } from '../../data/mockData';
+import { MAX_SCHOOLS_CAP, MAX_USERS_CAP } from '../../constants/academia';
+import { apiRequest } from '../../services/apiClient';
 import type {
   ActivityEvent,
+  AdminTelemetryResponse,
   AuditLogEntry,
   School,
   SystemHealthMetrics,
+  TakedownRequest,
+  UserRole,
 } from '../../types/academia';
 import { DataTable, type DataTableColumn } from '../../components/common/DataTable';
+import { SkeletonCard, SkeletonList, SkeletonTable } from '../../components/common/Loader';
 import { StatCard } from '../../components/dashboard/StatCard';
 import { StatusBadge, type BadgeTone } from '../../components/common/StatusBadge';
 
@@ -33,15 +39,98 @@ const ACTION_TONE: Record<string, BadgeTone> = {
 };
 
 export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
-  schools,
-  totalUsersCount,
-  pendingTakedownsCount,
-  systemHealth,
-  activities,
-  auditLogs,
+  schools: propSchools,
+  totalUsersCount: propTotalUsersCount,
+  pendingTakedownsCount: propPendingTakedownsCount,
+  systemHealth: propSystemHealth,
+  activities: propActivities,
+  auditLogs: propAuditLogs,
 }) => {
   const navigate = useNavigate();
   const [mobileSearch, setMobileSearch] = useState('');
+
+  const { data: liveSchools, isLoading: schoolsLoading } = useQuery({
+    queryKey: ['admin', 'schools'],
+    queryFn: () => apiRequest<School[]>('/admin/schools'),
+  });
+
+  const { data: liveUsers, isLoading: usersLoading } = useQuery({
+    queryKey: ['admin', 'users'],
+    queryFn: () =>
+      apiRequest<
+        {
+          id: string;
+          name: string;
+          email: string;
+          school_id: string;
+          school_name: string | null;
+          role: UserRole;
+          status: 'Active' | 'Suspended';
+        }[]
+      >('/admin/users'),
+  });
+
+  const { data: liveTakedowns, isLoading: takedownsLoading } = useQuery({
+    queryKey: ['admin', 'takedowns'],
+    queryFn: () => apiRequest<TakedownRequest[]>('/admin/takedowns'),
+  });
+
+  const { data: liveAuditLogs, isLoading: auditLogsLoading } = useQuery({
+    queryKey: ['admin', 'audit-logs'],
+    queryFn: () => apiRequest<AuditLogEntry[]>('/admin/audit-logs'),
+  });
+
+  const { data: liveTelemetry } = useQuery({
+    queryKey: ['admin', 'telemetry'],
+    queryFn: () => apiRequest<AdminTelemetryResponse>('/admin/telemetry'),
+    staleTime: 30_000,
+  });
+
+  const kpiLoading = schoolsLoading || usersLoading || takedownsLoading;
+
+  const schools = liveSchools ?? propSchools;
+  const schoolsCount = liveTelemetry?.counts.schools ?? schools.length;
+  const users = liveUsers ?? [];
+  const totalUsersCount =
+    liveTelemetry?.counts.users ??
+    (liveUsers ? users.length : propTotalUsersCount);
+  const adminsHodsCount = users.filter(
+    (u) => u.role === 'Admin' || u.role === 'HOD'
+  ).length;
+  const teachersCount = users.filter((u) => u.role === 'Teacher').length;
+  const studentsCount = users.filter((u) => u.role === 'Student').length;
+  const pendingTakedownsCount = liveTakedowns
+    ? liveTakedowns.filter((t) => t.status === 'Pending').length
+    : propPendingTakedownsCount;
+  const auditLogs = liveAuditLogs ?? propAuditLogs;
+
+  const systemHealth = {
+    ...propSystemHealth,
+    apiLatencyMs: liveTelemetry?.api_latency_ms ?? propSystemHealth.apiLatencyMs,
+    apiAvgResponseMs:
+      liveTelemetry?.api_avg_response_ms ?? propSystemHealth.apiAvgResponseMs,
+    postgresRlsStatus:
+      liveTelemetry?.postgres_rls_status ?? propSystemHealth.postgresRlsStatus,
+    activeConcurrentExams:
+      liveTelemetry?.counts.active_concurrent_exams ??
+      propSystemHealth.activeConcurrentExams,
+    activeExamTakers:
+      liveTelemetry?.counts.active_exam_takers ??
+      propSystemHealth.activeExamTakers,
+    concurrentTakersCap:
+      liveTelemetry?.counts.concurrent_takers_cap ??
+      propSystemHealth.concurrentTakersCap,
+  };
+  const isPlatformHealthy = liveTelemetry
+    ? liveTelemetry.db_healthy && liveTelemetry.redis_healthy
+    : true;
+  const activities: ActivityEvent[] = liveTelemetry
+    ? liveTelemetry.recent_activities.map((a) => ({
+        id: a.id,
+        description: a.description,
+        timeAgo: a.time_ago,
+      }))
+    : propActivities;
 
   const filteredLogs = mobileSearch.trim()
     ? auditLogs.filter(
@@ -105,7 +194,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     },
   ];
 
-  const progressPct = Math.min(100, Math.round((schools.length / MAX_SCHOOLS_CAP) * 100));
+  const progressPct = Math.min(100, Math.round((schoolsCount / MAX_SCHOOLS_CAP) * 100));
 
   return (
     <>
@@ -126,13 +215,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       </div>
 
       {/* Top KPI Row (4 cards) */}
+      {kpiLoading ? (
+        <section
+          aria-label="Loading platform key metrics"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-stretch gap-gutter-sm lg:gap-gutter-md"
+        >
+          <SkeletonCard hasProgress lines={2} />
+          <SkeletonCard lines={2} />
+          <SkeletonCard hasBadge lines={2} />
+          <SkeletonCard lines={2} />
+        </section>
+      ) : (
       <section
         aria-label="Platform Key Metrics"
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 items-stretch gap-gutter-sm lg:gap-gutter-md"
       >
         <StatCard
           title="Registered Schools"
-          value={`${schools.length} / ${MAX_SCHOOLS_CAP}`}
+          value={`${schoolsCount} / ${MAX_SCHOOLS_CAP}`}
           subtitle="5-school platform cap"
           progressPercent={progressPct}
           icon={
@@ -147,7 +247,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         <StatCard
           title="Total Active Users"
           value={`${totalUsersCount.toLocaleString()} / ${MAX_USERS_CAP.toLocaleString()}`}
-          subtitle="12 Admins/HODs · 68 Teachers · 762 Students"
+          subtitle={`${adminsHodsCount} Admins/HODs · ${teachersCount} Teachers · ${studentsCount} Students`}
           icon={
             <Users
               className="w-[18px] h-[18px] text-light-accent dark:text-dark-accent"
@@ -178,6 +278,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           onClick={() => navigate('/admin/content')}
         />
       </section>
+      )}
 
       {/* Quick Action Cards / Navigation Grid (4 cards) */}
       <section
@@ -273,16 +374,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               Recent School Activity &amp; System Health
             </h2>
-            <StatusBadge label="Healthy" tone="success" dot />
+            <StatusBadge
+              label={isPlatformHealthy ? 'Healthy' : 'Degraded'}
+              tone={isPlatformHealthy ? 'success' : 'warning'}
+              dot
+            />
           </header>
 
           <div className="grid grid-cols-3 gap-gutter-xs sm:gap-gutter-sm">
             <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                API Latency
+                API Avg Latency
               </span>
               <span className="font-mono text-mono-md sm:text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
-                {systemHealth.apiLatencyMs}ms
+                {systemHealth.apiAvgResponseMs}ms
               </span>
             </div>
             <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
@@ -337,36 +442,46 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           {/* Desktop / Tablet Table */}
           <div className="hidden sm:block">
-            <DataTable
-              columns={auditColumns}
-              rows={visibleLogs}
-              getRowKey={(r) => r.id}
-            />
+            {auditLogsLoading ? (
+              <SkeletonTable rows={4} columns={4} />
+            ) : (
+              <DataTable
+                columns={auditColumns}
+                rows={visibleLogs}
+                getRowKey={(r) => r.id}
+              />
+            )}
           </div>
 
           {/* Mobile Compact List (< sm) */}
-          <ul className="sm:hidden flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
-            {visibleLogs.map((row) => (
-              <li
-                key={row.id}
-                className="py-gutter-sm flex items-center justify-between gap-gutter-sm"
-              >
-                <div className="flex flex-col min-w-0">
-                  <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                    {row.actor.replace(/\s*\(.*?\)/, '')} · {row.school}
-                  </span>
-                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                    {row.timestamp}
-                  </span>
-                </div>
-                <StatusBadge
-                  label={row.action}
-                  tone={ACTION_TONE[row.action] ?? 'neutral'}
-                  mono
-                />
-              </li>
-            ))}
-          </ul>
+          <div className="sm:hidden">
+            {auditLogsLoading ? (
+              <SkeletonList items={4} variant="row" />
+            ) : (
+              <ul className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
+                {visibleLogs.map((row) => (
+                  <li
+                    key={row.id}
+                    className="py-gutter-sm flex items-center justify-between gap-gutter-sm"
+                  >
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                        {row.actor.replace(/\s*\(.*?\)/, '')} · {row.school}
+                      </span>
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                        {row.timestamp}
+                      </span>
+                    </div>
+                    <StatusBadge
+                      label={row.action}
+                      tone={ACTION_TONE[row.action] ?? 'neutral'}
+                      mono
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </article>
       </section>
     </>

@@ -19,6 +19,7 @@ if str(BACKEND) not in sys.path:
 from ai_engine.classification.classifier import SyllabusClassifier
 from ai_engine.document_processing.extractor import PDFExtractor
 from ai_engine.duplicate_detection.detector import DuplicateDetector
+from ai_engine.pipelines.paper_ingest import PaperIngestWorkflow
 from ai_engine.question_extraction.splitter import QuestionSplitter
 
 from app.core.config import settings
@@ -69,40 +70,38 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
     school_uuid = uuid.UUID(school_id)
 
     pdf_path = _download_from_r2(r2_object_key)
+    saved_questions = []
     try:
-        extractor = PDFExtractor()
-        extraction = extractor.extract_with_fallback(pdf_path)
-        pages = extraction.get("pages", [])
+        workflow = PaperIngestWorkflow(
+            extractor=PDFExtractor(),
+            splitter=QuestionSplitter(),
+            classifier=SyllabusClassifier(),
+            detector=DuplicateDetector(),
+        )
+        parsed = workflow.extract_questions(pdf_path)
 
-        splitter = QuestionSplitter()
-        parsed = splitter.split_questions(pages)
-
-        classifier = SyllabusClassifier()
-        detector = DuplicateDetector()
-
-        saved_questions = []
         with SessionLocal() as session:
             for item in parsed:
-                marks_text = (item.get("marks") or "").strip()
+                marks_text = str(item.get("marks") or "").strip()
                 marks = int(marks_text) if marks_text.isdigit() else 0
-                result = classifier.classify(item["text"])
                 question = Question(
                     id=uuid.uuid4(),
                     paper_id=paper_uuid,
                     school_id=school_uuid,
                     stem=item["text"],
-                    board=result.board,
+                    board=item["board"],
                     class_level=12,
-                    subject=result.subject,
-                    chapter=result.chapter,
-                    topic=result.topic,
+                    subject=item["subject"],
+                    chapter=item["chapter"],
+                    topic=item["topic"],
                     marks=marks,
-                    difficulty=result.difficulty,
-                    confidence=float(result.confidence),
+                    difficulty=item["difficulty"],
+                    confidence=float(item["class_confidence"]),
                     status="Draft",
+                    embedding=item["embedding"],
                 )
                 session.add(question)
-                saved_questions.append(question)
+                saved_questions.append((question, item["embedding"]))
 
             existing = session.execute(
                 select(Question).where(
@@ -110,13 +109,19 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
                     Question.embedding.is_not(None),
                 )
             ).scalars().all()
-            existing_items = [(str(q.id), q.embedding) for q in existing]
+            existing_items = [
+                (str(row.id), [float(value) for value in row.embedding])
+                for row in existing
+                if row.embedding is not None
+            ]
 
-            for question in saved_questions:
-                if question.embedding is None:
-                    continue
-                candidates = detector.find_duplicates(question.embedding, existing_items)
-                for candidate in candidates:
+            for question, embedding in saved_questions:
+                others = [
+                    (qid, vector)
+                    for qid, vector in existing_items
+                    if qid != str(question.id)
+                ]
+                for candidate in workflow.detector.find_duplicates(embedding, others):
                     session.add(
                         DuplicateFlag(
                             school_id=school_uuid,

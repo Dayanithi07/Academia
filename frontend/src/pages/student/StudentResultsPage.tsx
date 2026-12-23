@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CustomSelect } from '../../components/common/CustomSelect';
+import { SkeletonCard, SkeletonTable } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import type { StudentAttemptRecord } from '../../types/academia';
 
 interface StudentResultsPageProps {
   attempts: StudentAttemptRecord[];
+  loading?: boolean;
 }
 
 export const StudentResultsPage: React.FC<StudentResultsPageProps> = ({
   attempts,
+  loading = false,
 }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -40,6 +44,20 @@ export const StudentResultsPage: React.FC<StudentResultsPageProps> = ({
       );
     }
   }, [activeAttempt]);
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-md">
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+          <SkeletonCard lines={1} />
+        </div>
+        <SkeletonTable rows={5} columns={4} />
+      </div>
+    );
+  }
 
   if (!activeAttempt) {
     return (
@@ -87,29 +105,20 @@ export const StudentResultsPage: React.FC<StudentResultsPageProps> = ({
 
         <div className="flex flex-wrap items-center gap-gutter-sm">
           {attempts.length > 1 && (
-            <select
-              aria-label="Select attempt record"
+            <CustomSelect
+              ariaLabel="Select attempt record"
               value={activeAttempt.id}
-              onChange={(e) => {
+              onChange={(val) => {
                 setExpandedSolutions({});
-                setSearchParams({ attemptId: e.target.value });
+                setSearchParams({ attemptId: val });
               }}
-              className="rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-sm font-label text-label-md focus:outline-none focus-visible:ring-2 focus-visible:ring-light-accent dark:focus-visible:ring-dark-accent"
-            >
-              {attempts.map((att) => (
-                <option key={att.id} value={att.id}>
-                  {att.shortTitle} ({att.totalScore}/{att.maxScore})
-                </option>
-              ))}
-            </select>
+              options={attempts.map((att) => ({
+                value: att.id,
+                label: `${att.shortTitle} (${att.totalScore}/${att.maxScore})`,
+              }))}
+              className="sm:w-72"
+            />
           )}
-          <button
-            type="button"
-            onClick={() => navigate('/student')}
-            className="hidden sm:inline-flex px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg cursor-pointer"
-          >
-            Return to Dashboard
-          </button>
           <button
             type="button"
             onClick={() =>
