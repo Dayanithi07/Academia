@@ -1,7 +1,7 @@
 # Lightweight local worker dependencies (no heavy local PyTorch/PaddleOCR/OpenCV)
 celery>=5.4.0
 redis>=5.2.0
-sqlalchemy>=2.0.36
+sqlalchemy[asyncio]>=2.0.36
 asyncpg>=0.30.0
 psycopg[binary]>=3.2.3
 pgvector>=0.3.6
