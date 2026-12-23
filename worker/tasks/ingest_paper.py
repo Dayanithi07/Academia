@@ -35,7 +35,7 @@ def _database_url() -> str:
 def _connect_args() -> dict:
     hostname = urlparse(_database_url()).hostname
     if hostname not in ("localhost", "127.0.0.1", None):
-        return {"ssl": "require"}
+        return {"sslmode": "require"}
     return {}
 
 
