@@ -169,6 +169,9 @@ Audited all 5 Admin Portal pages (`AdminDashboardPage.tsx`, `AdminSchoolsPage.ts
 
 ## Future Implementations (Product Roadmap)
 
+- **Real-Time AI Recommendations (Practice + Live Exam Telemetry)**:
+  - *Current behavior*: `StudentAnalyticsService.recommendations` (`backend/app/services/student_analytics.py`) computes `cold_start_rank` + `warm_start_rank` using `ai_engine.recommendations.Recommender` from submitted `ExamAttempt` rows and approved bank questions, served via `GET /api/v1/student/recommendations` (cached 120 s under `cp.STUDENT` and loaded once per snapshot on login/submit). Question Bank practice interactions are not persisted to `ExamAttempt` or streamed into the recommender.
+  - *Pending upgrade*: Persist practice-test attempts/interactions, trigger real-time recalculation (or push/WebSocket/SSE updates) on every graded exam or practice submission, and invalidate/refresh `Performance & AI` recommendations immediately without requiring a full page reload.
 - **Shared Teacher Workspace (Same School · Same Subject · Same Section)**:
   - Allow teachers belonging to the same `school_id`, teaching the same `subject`, and assigned to the same `section` (e.g., Class 12-A Physics) to collaborate in a shared paper-authoring workspace (co-creating, editing, commenting, and assembling question papers together before submitting to HOD).
   - Requires `section` assignment on `users` / `papers` (or a `teacher_workspaces` / `workspace_members` table) with tenant + subject + section access scoping.

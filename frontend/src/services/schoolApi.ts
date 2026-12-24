@@ -31,15 +31,53 @@ export interface ApiIntegrityEvent { kind: string; duration_ms: number | null; o
 export interface ApiScript {
   id: string; exam_id: string; student_id: string; student_name: string; started_at: string;
   submitted_at: string | null; score: number | null; max_score: number; status: string;
-  submit_reason?: string | null; violation_count?: number;
+  submit_reason?: string | null; violation_count?: number; remarks?: string | null;
+  student_confirmed?: boolean; appeal_status?: string; appeal_question_ids?: string[] | null;
+  appeal_reason?: string | null;
+}
+
+export interface ApiScriptQuestion {
+  question_id: string;
+  stem: string;
+  kind: 'mcq' | 'short' | 'detailed';
+  marks: number;
+  chapter: string;
+  topic: string;
+  options: string[] | null;
+  correct_option: number | null;
+  student_answer: string | null;
+  auto_awarded: number | null;
+  awarded_marks: number | null;
+  question_remark: string;
+  explanation: string;
+}
+
+export interface ApiScriptDetail {
+  attempt_id: string;
+  student_name: string;
+  status: string;
+  score: number | null;
+  max_score: number;
+  submitted_at: string | null;
+  submit_reason: string | null;
+  violation_count: number;
+  remarks: string;
+  student_confirmed?: boolean;
+  appeal_status?: string;
+  appeal_question_ids?: string[];
+  appeal_reason?: string;
+  questions: ApiScriptQuestion[];
 }
 
 interface ApiDuplicateSide {
-  id: string; stem: string; marks: number; chapter: string; subject: string; class_level: number;
+  id: string; paper_id?: string | null; stem: string; marks: number; chapter: string; subject: string; class_level: number;
 }
 
 export interface ApiDuplicate {
-  id: string; similarity_score: number; resolution: 'Pending' | 'Retained' | 'Flagged';
+  id: string; similarity_score: number;
+  resolution: 'Pending' | 'Retained' | 'Flagged' | 'TeacherReview' | 'TeacherKept' | 'Removed';
+  hod_note?: string | null;
+  teacher_note?: string | null;
   source: ApiDuplicateSide | null; candidate: ApiDuplicateSide | null;
 }
 
@@ -49,10 +87,21 @@ export const schoolApi = {
   integrity: (examId: string) =>
     apiRequest<Record<string, ApiIntegrityEvent[]>>(`/teacher/exams/${examId}/integrity`),
   scripts: (examId: string) => apiRequest<ApiScript[]>(`/teacher/exams/${examId}/scripts`),
-  grade: (examId: string, attemptId: string, score: number) =>
+  scriptDetail: (examId: string, attemptId: string) =>
+    apiRequest<ApiScriptDetail>(`/teacher/exams/${examId}/scripts/${attemptId}`),
+  grade: (
+    examId: string,
+    attemptId: string,
+    payload: {
+      score?: number;
+      remarks?: string;
+      question_scores?: Record<string, number>;
+      question_remarks?: Record<string, string>;
+    }
+  ) =>
     apiRequest<ApiScript>(`/teacher/exams/${examId}/scripts/${attemptId}/grade`, {
       method: 'PATCH',
-      body: JSON.stringify({ score }),
+      body: JSON.stringify(payload),
     }),
   bank: () => apiRequest<ApiBankQuestion[]>('/question-bank'),
   requestTakedown: (questionId: string, reason: string) =>
@@ -61,10 +110,10 @@ export const schoolApi = {
       body: JSON.stringify({ reason }),
     }),
   duplicates: () => apiRequest<ApiDuplicate[]>('/hod/duplicates'),
-  resolveDuplicate: (id: string, resolution: 'Retained' | 'Flagged') =>
+  resolveDuplicate: (id: string, resolution: 'Retained' | 'Flagged' | 'TeacherReview', note?: string) =>
     apiRequest<unknown>(`/hod/duplicates/${id}/resolve`, {
       method: 'POST',
-      body: JSON.stringify({ resolution }),
+      body: JSON.stringify({ resolution, ...(note?.trim() ? { note: note.trim() } : {}) }),
     }),
 };
 
@@ -116,5 +165,7 @@ export const toDuplicatePair = (d: ApiDuplicate): DuplicatePair | null => {
     submittedConfidence: 0,
     relatedQuestions: [],
     status: d.resolution,
+    hodNote: d.hod_note ?? undefined,
+    teacherNote: d.teacher_note ?? undefined,
   };
 };

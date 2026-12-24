@@ -63,12 +63,38 @@ export const papersApi = {
   add: (paperId: string, q: Omit<Question, 'id' | 'paper_id'> & { board: string }) =>
     post<Question>(`/teacher/papers/${paperId}/questions`, q),
   submit: (paperId: string) => post<Paper>(`/teacher/papers/${paperId}/submit`),
+  renamePaper: (paperId: string, title: string) =>
+    apiRequest<Paper>(`/teacher/papers/${paperId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }),
+  deletePaper: (paperId: string) =>
+    apiRequest<{ deleted: boolean; paper_id: string }>(`/teacher/papers/${paperId}`, {
+      method: 'DELETE',
+    }),
   versions: (questionId: string) => apiRequest<QuestionVersion[]>(`/teacher/questions/${questionId}/versions`),
   pendingEdits: () => apiRequest<Question[]>('/hod/question-edits'),
   approveEdit: (questionId: string) => post<Question>(`/hod/questions/${questionId}/approve-edit`),
   rejectEdit: (questionId: string, feedback: string) => post<Question>(`/hod/questions/${questionId}/reject-edit`, { feedback }),
   approve: (paperId: string, visibility: 'Private' | 'Public' = 'Private') =>
     post<Paper>(`/hod/papers/${paperId}/approve`, { visibility }),
+  acceptUnique: (paperId: string) =>
+    post<{ paper_id: string; accepted_count: number; flagged_count: number }>(`/hod/papers/${paperId}/accept-unique`),
+  duplicateChecks: (paperId: string) =>
+    apiRequest<Array<{
+      id: string;
+      similarity_score: number;
+      resolution: string;
+      hod_note?: string | null;
+      teacher_note?: string | null;
+      source: { id: string; stem: string; marks: number; chapter: string } | null;
+      candidate: { id: string; stem: string; marks: number; chapter: string } | null;
+    }>>(`/teacher/papers/${paperId}/duplicate-checks`),
+  respondDuplicate: (flagId: string, action: 'remove' | 'keep', note?: string) =>
+    post<{ id: string; resolution: string; teacher_note?: string | null }>(
+      `/teacher/duplicates/${flagId}/respond`,
+      { action, ...(note?.trim() ? { note: note.trim() } : {}) }
+    ),
   reject: (paperId: string, feedback: string) => post<Paper>(`/hod/papers/${paperId}/reject`, { feedback }),
   bank: (classLevel: number, subject: string) =>
     apiRequest<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`),

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { CustomSelect } from '../../components/common/CustomSelect';
+import { DateTimePicker } from '../../components/common/DateTimePicker';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { apiKey } from '../../lib/useApi';
@@ -51,6 +52,7 @@ export const BuildExamPage: React.FC = () => {
   const [subject, setSubject] = useState(params.get('subject') || 'Physics');
   const [title, setTitle] = useState(`Class ${classLevel} ${subject} Test`);
   const [minutes, setMinutes] = useState(30);
+  const [durationManual, setDurationManual] = useState(false);
   const [opensAt, setOpensAt] = useState(() => toLocalInput(startOfNextSlot()));
   const [closesAt, setClosesAt] = useState(() => toLocalInput(new Date(startOfNextSlot().getTime() + 2 * 3600_000)));
   const [policy, setPolicy] = useState<'warn' | 'auto_submit'>('warn');
@@ -107,6 +109,12 @@ export const BuildExamPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pickedQuestions, bank, minutes, opensAt, closesAt],
   );
+  const autoMinutes = pickedQuestions.length > 0 ? Math.min(300, Math.max(10, structure.suggestedMinutes)) : 30;
+  useEffect(() => {
+    if (!durationManual) {
+      setMinutes(autoMinutes);
+    }
+  }, [durationManual, autoMinutes]);
   const toggle = (id: string) => setPicked((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]));
 
   const toggleGroup = (items: Question[]) => {
@@ -264,9 +272,90 @@ export const BuildExamPage: React.FC = () => {
       <div className={card}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
           <Field label="Title"><input className={input} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-          <Field label="Duration (minutes, 10-300)"><input className={input} type="number" min={10} max={300} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} /></Field>
-          <Field label="Opens at"><input className={input} type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} /></Field>
-          <Field label="Closes at (scripts are ready then)"><input className={input} type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} /></Field>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Duration (minutes, 10-300)
+              </span>
+              {durationManual ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDurationManual(false);
+                    setMinutes(autoMinutes);
+                  }}
+                  className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                >
+                  Reset to auto ({autoMinutes}m)
+                </button>
+              ) : (
+                <span className="font-label text-label-sm text-light-success dark:text-dark-success">
+                  Auto-calculated
+                </span>
+              )}
+            </div>
+            <input
+              className={input}
+              type="text"
+              inputMode="numeric"
+              aria-label="Duration (minutes, 10-300)"
+              value={minutes === 0 ? '' : String(minutes)}
+              onChange={(e) => {
+                setDurationManual(true);
+                const raw = e.target.value.replace(/[^0-9]/g, '');
+                setMinutes(raw === '' ? 0 : Math.min(300, Number(raw)));
+              }}
+              onBlur={() => {
+                if (!minutes || minutes < 10) setMinutes(10);
+              }}
+            />
+          </div>
+          <Field label="Opens at">
+            <DateTimePicker
+              ariaLabel="Opens at"
+              value={opensAt}
+              onChange={setOpensAt}
+              presets={[
+                { label: 'Next slot', getDate: startOfNextSlot },
+                { label: '+15m', getDate: () => new Date(Date.now() + 15 * 60_000) },
+                { label: '+1h', getDate: () => new Date(Date.now() + 60 * 60_000) },
+                {
+                  label: 'Tomorrow 9 AM',
+                  getDate: () => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    d.setHours(9, 0, 0, 0);
+                    return d;
+                  },
+                },
+              ]}
+            />
+          </Field>
+          <Field label="Closes at (scripts are ready then)">
+            <DateTimePicker
+              ariaLabel="Closes at"
+              value={closesAt}
+              onChange={setClosesAt}
+              presets={[
+                {
+                  label: `+${minutes}m (Duration)`,
+                  getDate: () => new Date((opensDate ?? new Date()).getTime() + Math.max(10, minutes) * 60_000),
+                },
+                {
+                  label: '+1h from open',
+                  getDate: () => new Date((opensDate ?? new Date()).getTime() + 60 * 60_000),
+                },
+                {
+                  label: '+2h from open',
+                  getDate: () => new Date((opensDate ?? new Date()).getTime() + 2 * 60 * 60_000),
+                },
+                {
+                  label: '+3h from open',
+                  getDate: () => new Date((opensDate ?? new Date()).getTime() + 3 * 60 * 60_000),
+                },
+              ]}
+            />
+          </Field>
           <Field label="When a student leaves the exam screen">
             <CustomSelect
               ariaLabel="Violation policy"
@@ -278,7 +367,21 @@ export const BuildExamPage: React.FC = () => {
               ]}
             />
           </Field>
-          <Field label="Allowed tab switches / fullscreen exits (1-10)"><input className={input} type="number" min={1} max={10} value={maxViolations} onChange={(e) => setMaxViolations(Math.min(10, Math.max(1, Number(e.target.value) || 1)))} /></Field>
+          <Field label="Allowed tab switches / fullscreen exits (1-10)">
+            <input
+              className={input}
+              type="text"
+              inputMode="numeric"
+              value={maxViolations === 0 ? '' : String(maxViolations)}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/[^0-9]/g, '');
+                setMaxViolations(raw === '' ? 0 : Math.min(10, Number(raw)));
+              }}
+              onBlur={() => {
+                if (!maxViolations || maxViolations < 1) setMaxViolations(1);
+              }}
+            />
+          </Field>
           <Field label="Class">
             <CustomSelect
               ariaLabel="Class"

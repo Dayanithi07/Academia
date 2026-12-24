@@ -4,12 +4,14 @@ import type { DuplicatePair } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
 import { Spinner } from '../../components/common/Loader';
+import { formatMathText } from '../../utils/mathText';
 
 interface HodDuplicatesPageProps {
   pairs: DuplicatePair[];
   onResolvePair: (
     pairId: string,
-    decision: 'Retained' | 'Flagged'
+    decision: 'Retained' | 'Flagged' | 'TeacherReview',
+    note?: string
   ) => Promise<void>;
 }
 
@@ -17,19 +19,21 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
   pairs,
   onResolvePair,
 }) => {
-  const pendingPairs = pairs.filter((p) => p.status === 'Pending');
+  const pendingPairs = pairs.filter((p) => p.status === 'Pending' || p.status === 'TeacherKept');
   const [activeIndex, setActiveIndex] = useState(0);
   const [inspectOpen, setInspectOpen] = useState(false);
+  const [hodNote, setHodNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const safeIndex =
     pendingPairs.length > 0 ? Math.min(activeIndex, pendingPairs.length - 1) : 0;
   const currentPair = pendingPairs[safeIndex];
 
-  const handleDecision = async (decision: 'Retained' | 'Flagged') => {
+  const handleDecision = async (decision: 'Retained' | 'Flagged' | 'TeacherReview') => {
     if (!currentPair) return;
     setSubmitting(true);
-    await onResolvePair(currentPair.id, decision);
+    await onResolvePair(currentPair.id, decision, hodNote);
+    setHodNote('');
     setSubmitting(false);
     if (safeIndex >= pendingPairs.length - 1) {
       setActiveIndex(0);
@@ -130,7 +134,7 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
                   </span>
                 </div>
                 <p className="font-body text-body-sm lg:text-body-md pt-1">
-                  {currentPair.existingStem}
+                  {formatMathText(currentPair.existingStem)}
                 </p>
               </div>
               <span className="hidden lg:block font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant border-t border-light-outline dark:border-dark-outline pt-2">
@@ -150,7 +154,7 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
                   </span>
                 </div>
                 <p className="font-body text-body-sm lg:text-body-md pt-1">
-                  {currentPair.submittedStem}
+                  {formatMathText(currentPair.submittedStem)}
                 </p>
               </div>
               <span className="hidden lg:block font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant border-t border-light-outline dark:border-dark-outline pt-2">
@@ -158,6 +162,22 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
               </span>
             </article>
           </div>
+
+          {/* Teacher Note (if TeacherKept) + Optional HOD Note */}
+          {currentPair.status === 'TeacherKept' && currentPair.teacherNote && (
+            <div className="rounded border border-light-accent/40 dark:border-dark-accent/40 bg-light-accent-tint/40 dark:bg-dark-accent-tint/30 p-gutter-sm">
+              <span className="font-label text-label-sm block">Teacher&apos;s Note for Keeping Question:</span>
+              <p className="font-body text-body-sm">{currentPair.teacherNote}</p>
+            </div>
+          )}
+
+          <input
+            type="text"
+            value={hodNote}
+            onChange={(e) => setHodNote(e.target.value)}
+            placeholder="Optional note for teacher (if sending to check)..."
+            className="w-full px-3 py-2 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface font-body text-body-sm"
+          />
 
           {/* Desktop Footer Actions */}
           <footer className="hidden lg:flex items-center justify-between pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
@@ -176,16 +196,16 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
                 className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint border border-light-success dark:border-dark-success font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
                 {submitting && <Spinner size="xs" />}
-                <span>Retain Both Questions</span>
+                <span>Keep Both (Not Duplicate)</span>
               </button>
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => handleDecision('Flagged')}
-                className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                onClick={() => handleDecision('TeacherReview')}
+                className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-warning-tint dark:bg-dark-warning-tint text-light-on-warning-tint dark:text-dark-on-warning-tint border border-light-warning dark:border-dark-warning font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
                 {submitting && <Spinner size="xs" />}
-                <span>Flag for Resolution</span>
+                <span>Send to Teacher to Check</span>
               </button>
             </div>
           </footer>
@@ -199,16 +219,16 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
               className="w-full inline-flex items-center justify-center gap-2 py-gutter-sm rounded bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint border border-light-success dark:border-dark-success font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
               {submitting && <Spinner size="xs" />}
-              <span>Retain Both Questions</span>
+              <span>Keep Both (Not Duplicate)</span>
             </button>
             <button
               type="button"
               disabled={submitting}
-              onClick={() => handleDecision('Flagged')}
-              className="w-full inline-flex items-center justify-center gap-2 py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-md disabled:opacity-60 cursor-pointer"
+              onClick={() => handleDecision('TeacherReview')}
+              className="w-full inline-flex items-center justify-center gap-2 py-gutter-sm rounded bg-light-warning-tint dark:bg-dark-warning-tint text-light-on-warning-tint dark:text-dark-on-warning-tint border border-light-warning dark:border-dark-warning font-label text-label-md disabled:opacity-60 cursor-pointer"
             >
               {submitting && <Spinner size="xs" />}
-              <span>Flag for Resolution</span>
+              <span>Send to Teacher to Check</span>
             </button>
           </div>
         </section>
@@ -247,7 +267,7 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
                       mono
                     />
                   </div>
-                  <p className="font-body text-body-sm">{rel.stem}</p>
+                  <p className="font-body text-body-sm">{formatMathText(rel.stem)}</p>
                 </div>
               ))
             )}

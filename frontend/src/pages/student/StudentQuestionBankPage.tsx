@@ -4,6 +4,7 @@ import { Check, X } from 'lucide-react';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import type { StudentPracticeQuestion } from '../../types/academia';
+import { formatMathText } from '../../utils/mathText';
 
 interface StudentQuestionBankPageProps {
   questions: StudentPracticeQuestion[];
@@ -322,7 +323,7 @@ export const StudentQuestionBankPage: React.FC<
                 </div>
 
                 <p className="font-body text-body-md lg:text-body-lg text-light-on-surface dark:text-dark-on-surface">
-                  {q.stem}
+                  {formatMathText(q.stem)}
                 </p>
 
                 {q.type === 'MCQ' && q.options ? (
@@ -351,7 +352,7 @@ export const StudentQuestionBankPage: React.FC<
                             className="text-light-accent dark:text-dark-accent focus-visible:ring-2 focus-visible:ring-light-accent"
                           />
                           <span className="font-body text-body-sm sm:text-body-md">
-                            {opt}
+                            {formatMathText(opt)}
                           </span>
                         </label>
                       );
@@ -415,7 +416,7 @@ export const StudentQuestionBankPage: React.FC<
                         </>
                       )}
                     </span>
-                    <p className="font-body text-body-sm">{q.explanation}</p>
+                    <p className="font-body text-body-sm">{formatMathText(q.explanation)}</p>
                   </div>
                 )}
               </article>

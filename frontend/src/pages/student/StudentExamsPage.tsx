@@ -172,10 +172,11 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
                       </button>
                       <button
                         type="button"
+                        disabled={exam.status === 'Submitted' || Boolean(exam.attemptId)}
                         onClick={() => navigate(`/student/exams/${exam.id}/live`)}
-                        className="col-span-2 sm:ml-auto px-gutter-md py-2.5 sm:py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg cursor-pointer"
+                        className="col-span-2 sm:ml-auto px-gutter-md py-2.5 sm:py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Start Examination
+                        {exam.status === 'Submitted' || exam.attemptId ? 'Submitted' : 'Start Examination'}
                       </button>
                     </>
                   ) : (
@@ -295,7 +296,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
             >
               Close
             </button>
-            {instructionsExam?.status === 'Live Now' && (
+            {instructionsExam?.status === 'Live Now' && !instructionsExam?.attemptId && (
               <button
                 type="button"
                 onClick={() => {

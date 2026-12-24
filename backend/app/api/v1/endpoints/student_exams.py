@@ -8,6 +8,7 @@ from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.repositories.exam_repo import ExamRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas.exam import (
+    AppealRequest,
     AttemptEventsRequest,
     AttemptEventsResponse,
     AutosaveRequest,
@@ -153,18 +154,43 @@ async def review_attempt(
         exam = await service.require_school_exam(attempt.exam_id, school_id)
         questions = await service.questions_for(exam)
         answers = attempt.answers or {}
+        saved_marks = (
+            attempt.question_scores.get("marks", {})
+            if isinstance(attempt.question_scores, dict)
+            else {}
+        )
+        saved_remarks = (
+            attempt.question_scores.get("remarks", {})
+            if isinstance(attempt.question_scores, dict)
+            else {}
+        )
+        is_evaluated = attempt.status == "Evaluated"
         review = []
         for q in questions:
-            given = answers.get(str(q.id))
-            correct = q.correct_option is not None and str(given).strip() == str(q.correct_option)
+            qid = str(q.id)
+            given = answers.get(qid)
+            if is_evaluated:
+                if qid in saved_marks:
+                    awarded = float(saved_marks[qid])
+                    correct = awarded >= float(q.marks)
+                else:
+                    correct = q.correct_option is not None and str(given).strip() == str(q.correct_option)
+                    awarded = q.marks if correct else 0
+            else:
+                correct = False
+                awarded = 0
             review.append({
-                "question_id": str(q.id),
+                "question_id": qid,
+                "stem": q.stem,
+                "kind": "mcq" if q.options else ("detailed" if q.marks >= 4 else "short"),
+                "attempted": given is not None and str(given).strip() != "",
                 "chapter": q.chapter,
                 "topic": q.topic,
                 "marks": q.marks,
-                "awarded": q.marks if correct else 0,
+                "awarded": awarded,
                 "correct": correct,
-                "explanation": q.ai_explanation or "",
+                "teacher_remark": saved_remarks.get(qid, "") if is_evaluated else "",
+                "explanation": (q.ai_explanation or "") if is_evaluated else "",
             })
         return review
 
@@ -173,4 +199,31 @@ async def review_attempt(
     return await cp.serve(
         request, cp.user_scope(current_user.user_id), cp.STUDENT, load,
         params={"v": "review", "attempt": str(attempt_id)},
+    )
+
+
+@router.post("/results/{attempt_id}/confirm", response_model=ExamAttemptOut)
+async def confirm_student_result(
+    attempt_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Student")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await ExamService(db).confirm_result(
+        attempt_id, UUID(current_user.user_id), UUID(current_user.school_id)
+    )
+
+
+@router.post("/results/{attempt_id}/appeal", response_model=ExamAttemptOut)
+async def appeal_student_result(
+    attempt_id: UUID,
+    body: AppealRequest,
+    current_user: CurrentUser = Depends(require_roles("Student")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await ExamService(db).appeal_result(
+        attempt_id,
+        UUID(current_user.user_id),
+        UUID(current_user.school_id),
+        body.question_ids,
+        body.reason,
     )

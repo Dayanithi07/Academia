@@ -4,6 +4,7 @@ import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { Spinner } from '../../components/common/Loader';
+import { formatMathText } from '../../utils/mathText';
 
 interface TeacherQuestionBankPageProps {
   questions: BankQuestionItem[];
@@ -262,7 +263,7 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
                 Class {q.classLevel} · {q.subject} · {q.chapter}
               </span>
 
-              <p className="font-body text-body-sm lg:text-body-md">{q.stem}</p>
+              <p className="font-body text-body-sm lg:text-body-md">{formatMathText(q.stem)}</p>
 
               <footer className="grid grid-cols-2 lg:flex lg:items-center lg:justify-end gap-gutter-xs lg:gap-gutter-sm pt-gutter-xs lg:border-t lg:border-light-outline lg:dark:border-dark-outline">
                 <button
@@ -324,7 +325,7 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
                 Confidence
               </span>
             </div>
-            <p className="font-body text-body-sm">{sourceModalQ.stem}</p>
+            <p className="font-body text-body-sm">{formatMathText(sourceModalQ.stem)}</p>
             <div className="flex justify-end">
               <button
                 type="button"

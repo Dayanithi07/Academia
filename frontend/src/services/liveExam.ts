@@ -32,10 +32,16 @@ const windowLabel = (e: ApiExam) => {
 interface ApiAttempt {
   id: string; exam_id: string; started_at: string; submitted_at: string | null;
   score: number | null; max_score: number; status: string;
+  remarks?: string | null;
+  student_confirmed?: boolean;
+  appeal_status?: 'None' | 'Appealed' | 'Resolved' | 'Confirmed';
+  appeal_question_ids?: string[] | null;
+  appeal_reason?: string | null;
 }
 interface ApiReview {
-  question_id: string; chapter: string; topic: string; marks: number;
-  awarded: number; correct: boolean; explanation: string;
+  question_id: string; stem?: string; kind?: 'mcq' | 'short' | 'detailed'; attempted?: boolean;
+  chapter: string; topic: string; marks: number;
+  awarded: number; correct: boolean; teacher_remark?: string; explanation: string;
 }
 
 interface ApiPerformance {
@@ -64,6 +70,18 @@ export async function loadStudentData() {
 
   const studentExams: StudentAssignedExam[] = exams.map((e) => {
     const attempt = done.find((a) => a.exam_id === e.id);
+    const rawMins = attempt
+      ? Math.max(
+          1,
+          Math.round(
+            (new Date(attempt.submitted_at ?? attempt.started_at).getTime() -
+              new Date(attempt.started_at).getTime()) /
+              60000
+          )
+        )
+      : undefined;
+    const timeTakenMinutes =
+      rawMins !== undefined ? Math.min(e.duration_minutes, rawMins) : undefined;
     return {
       id: e.id,
       title: e.title,
@@ -76,7 +94,12 @@ export async function loadStudentData() {
       durationMinutes: e.duration_minutes,
       questionCount: e.total_marks,
       attemptId: attempt?.id,
-      scoreSummary: attempt ? `${attempt.score ?? 0} / ${attempt.max_score}` : undefined,
+      timeTakenMinutes,
+      scoreSummary: attempt
+        ? attempt.status === 'Evaluated'
+          ? `${attempt.score ?? 0} / ${attempt.max_score}`
+          : 'Pending evaluation'
+        : undefined,
       questions: [],
     };
   });
@@ -93,14 +116,24 @@ export async function loadStudentData() {
         title: exam?.title ?? 'Examination',
         shortTitle: exam?.title ?? 'Examination',
         subject: exam?.subject ?? '',
-        submittedAt: submitted.toLocaleString(),
-        timeTakenMinutes: Math.max(1, Math.round((submitted.getTime() - new Date(a.started_at).getTime()) / 60000)),
+        submittedAt: submitted.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+        submittedAtIso: a.submitted_at ?? a.started_at,
+        status: a.status === 'Evaluated' ? 'Evaluated' : 'Submitted',
+        studentConfirmed: Boolean(a.student_confirmed),
+        appealStatus: a.appeal_status ?? 'None',
+        appealQuestionIds: a.appeal_question_ids ?? [],
+        appealReason: a.appeal_reason ?? '',
+        teacherRemarks: a.remarks ?? '',
+        timeTakenMinutes: (() => {
+          const raw = Math.max(1, Math.round((submitted.getTime() - new Date(a.started_at).getTime()) / 60000));
+          return exam ? Math.min(exam.duration_minutes, raw) : raw;
+        })(),
         totalScore: a.score ?? 0,
         maxScore: a.max_score,
-        objectiveScore: a.score ?? 0,
-        objectiveMax: a.max_score,
-        subjectiveScore: 0,
-        subjectiveMax: 0,
+        objectiveScore: reviews.filter((r) => (r.kind ?? 'mcq') === 'mcq').reduce((s, r) => s + r.awarded, 0),
+        objectiveMax: reviews.filter((r) => (r.kind ?? 'mcq') === 'mcq').reduce((s, r) => s + r.marks, 0),
+        subjectiveScore: reviews.filter((r) => r.kind && r.kind !== 'mcq').reduce((s, r) => s + r.awarded, 0),
+        subjectiveMax: reviews.filter((r) => r.kind && r.kind !== 'mcq').reduce((s, r) => s + r.marks, 0),
         chapterBreakdown: chapters.map((chapter) => {
           const rows = reviews.filter((r) => r.chapter === chapter);
           const max = rows.reduce((s, r) => s + r.marks, 0);
@@ -110,14 +143,22 @@ export async function loadStudentData() {
         questionReviews: reviews.map((r, i) => ({
           id: r.question_id,
           label: `Q${i + 1}`,
+          stem: r.stem,
+          kind: r.kind,
+          attempted: r.attempted,
           topic: r.topic,
           marksAwarded: r.awarded,
           maxMarks: r.marks,
-          status: r.correct ? 'Correct' : 'Incorrect',
+          status: r.correct ? 'Correct' : r.awarded > 0 ? 'Partial' : 'Incorrect',
+          teacherRemark: r.teacher_remark,
           solution: r.explanation,
         })),
       };
     })
+  );
+
+  studentAttempts.sort((a, b) =>
+    (b.submittedAtIso ?? '').localeCompare(a.submittedAtIso ?? '')
   );
 
   const computedAccuracy = studentAttempts.length
@@ -268,5 +309,18 @@ export function submit(examId: string, attemptId: string, answers: Record<string
   return apiRequest<{ id: string }>(`/student/exams/${examId}/submit`, {
     method: 'POST',
     body: JSON.stringify({ attempt_id: attemptId, idempotency_key: `submit-${attemptId}`, answers: mapValues(answers, toIndex) }),
+  });
+}
+
+export function confirmStudentResult(attemptId: string) {
+  return apiRequest<ApiAttempt>(`/student/results/${attemptId}/confirm`, {
+    method: 'POST',
+  });
+}
+
+export function appealStudentResult(attemptId: string, questionIds: string[], reason: string) {
+  return apiRequest<ApiAttempt>(`/student/results/${attemptId}/appeal`, {
+    method: 'POST',
+    body: JSON.stringify({ question_ids: questionIds, reason }),
   });
 }

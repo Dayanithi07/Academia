@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
@@ -12,6 +13,7 @@ export const UploadPaperPage: React.FC = () => {
   const [classLevel, setClassLevel] = useState('12');
   const [board, setBoard] = useState('CBSE');
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -93,12 +95,42 @@ export const UploadPaperPage: React.FC = () => {
           <SkeletonList items={3} variant="row" />
         ) : (
           papers.map((p) => (
-            <button key={p.id} type="button" onClick={() => navigate(`/teacher/papers/${p.id}/extract`)} className="text-left flex justify-between gap-gutter-sm py-1 cursor-pointer hover:text-light-accent dark:hover:text-dark-accent">
-              <span>{p.title} · Class {p.class_level} {p.subject}</span>
-              <span className="font-label text-label-md">
-                {p.status}{p.status === 'Approved' ? ' · Edit / Versions' : ''}
-              </span>
-            </button>
+            <div key={p.id} className="flex items-center justify-between gap-gutter-sm py-1.5 border-b border-light-outline/40 dark:border-dark-outline/40 last:border-b-0">
+              <button
+                type="button"
+                onClick={() => navigate(`/teacher/papers/${p.id}/extract`)}
+                className="flex-1 text-left flex justify-between items-center gap-gutter-sm cursor-pointer hover:text-light-accent dark:hover:text-dark-accent min-w-0"
+              >
+                <span className="truncate">{p.title} · Class {p.class_level} {p.subject}</span>
+                <span className="font-label text-label-md shrink-0">
+                  {p.status}{p.status === 'Approved' ? ' · Edit / Versions' : ''}
+                </span>
+              </button>
+              {(p.status === 'Draft' || p.status === 'Submitted') && (
+                <button
+                  type="button"
+                  disabled={deletingId === p.id}
+                  onClick={async () => {
+                    setDeletingId(p.id);
+                    setError('');
+                    try {
+                      await papersApi.deletePaper(p.id);
+                      localStorage.removeItem(`academia_draft_edits_v1_${p.id}`);
+                      setPapers((prev) => (prev ? prev.filter((item) => item.id !== p.id) : prev));
+                    } catch (err) {
+                      setError((err as Error).message);
+                    } finally {
+                      setDeletingId(null);
+                    }
+                  }}
+                  aria-label={`Delete draft ${p.title}`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-error/40 dark:border-dark-error/40 text-light-error dark:text-dark-error hover:bg-light-error/10 dark:hover:bg-dark-error/10 font-label text-label-sm cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                  {deletingId === p.id ? <Spinner size="sm" /> : <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                  <span>Delete</span>
+                </button>
+              )}
+            </div>
           ))
         )}
       </div>

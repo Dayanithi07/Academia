@@ -296,7 +296,9 @@ export interface DuplicatePair {
   submittedUploader: string;
   submittedConfidence: number;
   relatedQuestions: SimilarQuestionRef[];
-  status: 'Pending' | 'Retained' | 'Flagged';
+  status: 'Pending' | 'Retained' | 'Flagged' | 'TeacherReview' | 'TeacherKept' | 'Removed';
+  hodNote?: string;
+  teacherNote?: string;
 }
 
 export interface SubjectPerformanceMetric {
@@ -453,10 +455,14 @@ export interface StudentAssignedExam {
 export interface StudentAttemptQuestionReview {
   id: string;
   label: string;
+  stem?: string;
+  kind?: 'mcq' | 'short' | 'detailed';
+  attempted?: boolean;
   topic: string;
   marksAwarded: number;
   maxMarks: number;
   status: 'Correct' | 'Partial' | 'Incorrect';
+  teacherRemark?: string;
   solution: string;
 }
 
@@ -473,6 +479,13 @@ export interface StudentAttemptRecord {
   shortTitle: string;
   subject: string;
   submittedAt: string;
+  submittedAtIso?: string;
+  status?: 'Submitted' | 'Evaluated';
+  studentConfirmed?: boolean;
+  appealStatus?: 'None' | 'Appealed' | 'Resolved' | 'Confirmed';
+  appealQuestionIds?: string[];
+  appealReason?: string;
+  teacherRemarks?: string;
   timeTakenMinutes: number;
   totalScore: number;
   maxScore: number;

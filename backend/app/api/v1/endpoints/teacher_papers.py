@@ -11,11 +11,15 @@ from app.models.question_bank import Paper, Question
 from app.repositories.notification_repo import NotificationRepository
 from app.repositories.paper_repo import PaperRepository
 from app.schemas.paper import (
+    DuplicateOut,
+    DuplicateSideOut,
     PaperOut,
+    PaperRename,
     QuestionCreate,
     QuestionOut,
     QuestionUpdate,
     QuestionVersionOut,
+    TeacherDuplicateResponseRequest,
 )
 from app.services.extraction import extract_questions
 from app.services.paper_service import PaperService
@@ -96,6 +100,9 @@ async def upload_paper(
         ))
     await db.commit()
     await db.refresh(created)
+    # Pre-compute duplicate flags silently at upload time (hidden from teacher until HOD sends for review).
+    await PaperService(db)._flag_text_duplicates(created.id, created.school_id)
+    await db.commit()
     await cp.papers_changed(created.school_id)
     return created
 
@@ -144,6 +151,107 @@ async def get_paper_questions(
         paper_id, school_id=UUID(current_user.school_id)
     )
     return sorted(questions, key=lambda q: (q.created_at, str(q.id)))
+
+
+@router.patch("/papers/{paper_id}", response_model=PaperOut)
+async def rename_paper(
+    paper_id: UUID,
+    body: PaperRename,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    paper = await own_paper(paper_id, current_user, db, editing=True)
+    paper.title = body.title.strip()
+    return await PaperRepository(db).save_paper(paper)
+
+
+@router.delete("/papers/{paper_id}")
+async def delete_draft_paper(
+    paper_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    paper = await own_paper(paper_id, current_user, db)
+    if paper.status not in ("Draft", "Submitted"):
+        raise HTTPException(
+            status_code=409,
+            detail="Only Draft or Submitted papers can be deleted",
+        )
+    await PaperRepository(db).delete_paper(paper_id, UUID(current_user.school_id))
+    return {"deleted": True, "paper_id": str(paper_id)}
+
+
+@router.get("/papers/{paper_id}/duplicate-checks", response_model=list[DuplicateOut])
+async def list_teacher_duplicate_checks(
+    paper_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Returns duplicates on this paper that the HOD explicitly sent to the teacher for review."""
+    await own_paper(paper_id, current_user, db)
+    school_id = UUID(current_user.school_id)
+    repo = PaperRepository(db)
+    paper_qs = await repo.list_paper_questions(paper_id, school_id=school_id)
+    q_ids = {q.id for q in paper_qs}
+    if not q_ids:
+        return []
+    flags = [
+        f
+        for f in await repo.list_duplicates(school_id)
+        if f.resolution == "TeacherReview" and f.candidate_question_id in q_ids
+    ]
+    if not flags:
+        return []
+    questions = await repo.get_questions(
+        list({i for f in flags for i in (f.source_question_id, f.candidate_question_id)}),
+        school_id=school_id,
+    )
+
+    def side(qid: UUID):
+        q = questions.get(qid)
+        return DuplicateSideOut.model_validate(q, from_attributes=True) if q else None
+
+    return [
+        DuplicateOut(
+            id=f.id,
+            similarity_score=f.similarity_score,
+            resolution=f.resolution,
+            hod_note=f.hod_note,
+            teacher_note=f.teacher_note,
+            source=side(f.source_question_id),
+            candidate=side(f.candidate_question_id),
+        )
+        for f in flags
+    ]
+
+
+@router.post("/duplicates/{flag_id}/respond")
+async def respond_to_duplicate_check(
+    flag_id: UUID,
+    body: TeacherDuplicateResponseRequest,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    school_id = UUID(current_user.school_id)
+    flag, _cand, paper = await PaperService(db).respond_to_duplicate(
+        flag_id, school_id, body.action, body.note
+    )
+    await NotificationRepository(db).emit(
+        school_id=school_id,
+        target_role="HOD",
+        title="Duplicate Check Responded",
+        detail=(
+            f"Teacher removed a duplicate question from '{paper.title}'."
+            if body.action == "remove" and paper
+            else f"Teacher kept a flagged question with note on '{paper.title if paper else 'Paper'}'."
+        ),
+        path="/hod/duplicates",
+    )
+    return {
+        "id": str(flag.id),
+        "resolution": flag.resolution,
+        "teacher_note": flag.teacher_note,
+    }
 
 
 @router.patch("/questions/{question_id}", response_model=QuestionOut)

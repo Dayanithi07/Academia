@@ -282,17 +282,9 @@ class ExamService:
         answers = {**autosave_answers, **(final_answers or {})}
         await delete_autosave_state(str(attempt.id))
 
-        score = 0.0
-        if exam:
-            by_id = {str(q.id): q for q in await self.questions_for(exam)}
-            for qid, answer in answers.items():
-                question = by_id.get(qid)
-                if question is None or question.correct_option is None:
-                    continue
-                if str(answer).strip() == str(question.correct_option):
-                    score += float(question.marks)
         attempt.answers = answers
-        attempt.score = min(score, attempt.max_score)
+        # Formal examinations are evaluated in the teacher correction panel (only practice tests auto-score 1-mark MCQs).
+        attempt.score = None
         attempt.status = "Submitted"
         attempt.submit_reason = reason
         if idempotency_key:
@@ -353,21 +345,125 @@ class ExamService:
         )
 
     async def grade_subjective(
-        self, exam_id: UUID, attempt_id: UUID, school_id: UUID, score: float
+        self,
+        exam_id: UUID,
+        attempt_id: UUID,
+        school_id: UUID,
+        score: float | None = None,
+        remarks: str | None = None,
+        question_scores: dict[str, float] | None = None,
+        question_remarks: dict[str, str] | None = None,
     ) -> ExamAttempt:
-        await self.require_school_exam(exam_id, school_id)
+        exam = await self.require_school_exam(exam_id, school_id)
         attempt = await self.exams.get_attempt(attempt_id)
         if not attempt or attempt.exam_id != exam_id or attempt.school_id != school_id:
             raise HTTPException(status_code=404, detail="Attempt not found for this examination")
         if attempt.status == "In Progress":
             raise HTTPException(status_code=409, detail="The student has not submitted this attempt yet")
-        exam = await self.require_school_exam(exam_id, school_id)
         if exam.closes_at is not None and datetime.now(timezone.utc) < exam.closes_at:
             raise HTTPException(status_code=409, detail="Scripts open when the examination closes")
+
+        if question_scores is not None:
+            questions = await self.questions_for(exam)
+            by_id = {str(q.id): q for q in questions}
+            cleaned_marks: dict[str, float] = {}
+            for qid, val in question_scores.items():
+                q = by_id.get(qid)
+                if q is None:
+                    raise HTTPException(status_code=422, detail=f"Question {qid} does not belong to this examination")
+                if val < 0 or val > q.marks:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Marks for question must be between 0 and {q.marks:g}",
+                    )
+                cleaned_marks[qid] = float(val)
+            cleaned_remarks = {
+                qid: str(r).strip()[:500]
+                for qid, r in (question_remarks or {}).items()
+                if qid in by_id and str(r).strip()
+            }
+            attempt.question_scores = {"marks": cleaned_marks, "remarks": cleaned_remarks}
+            if score is None:
+                score = sum(cleaned_marks.values())
+
+        if score is None:
+            raise HTTPException(status_code=422, detail="Provide a total score or per-question marks")
         if score < 0 or score > attempt.max_score:
             raise HTTPException(
                 status_code=422, detail=f"Score must be between 0 and {attempt.max_score:g}"
             )
-        attempt.score = score
+        if remarks is not None:
+            attempt.remarks = remarks.strip() or None
+        attempt.score = float(score)
         attempt.status = "Evaluated"
+        if attempt.appeal_status == "Appealed":
+            attempt.appeal_status = "Resolved"
+        saved = await self.exams.save_attempt(attempt)
+        if attempt.appeal_status == "Resolved":
+            from app.repositories.notification_repo import NotificationRepository
+
+            await NotificationRepository(self.exams.db).emit(
+                school_id=school_id,
+                target_user_id=attempt.student_id,
+                title="Re-evaluation Completed",
+                detail=f"{exam.title} has been reviewed by your teacher. Please review and confirm your marks.",
+                path=f"/student/results?attemptId={attempt.id}",
+            )
+        return saved
+
+    async def confirm_result(
+        self, attempt_id: UUID, student_id: UUID, school_id: UUID
+    ) -> ExamAttempt:
+        attempt = await self.require_own_attempt(attempt_id, student_id, school_id=school_id)
+        if attempt.status != "Evaluated":
+            raise HTTPException(
+                status_code=409,
+                detail="Marks can only be confirmed after teacher evaluation",
+            )
+        attempt.student_confirmed = True
+        attempt.student_confirmed_at = datetime.now(timezone.utc)
+        attempt.appeal_status = "Confirmed"
         return await self.exams.save_attempt(attempt)
+
+    async def appeal_result(
+        self,
+        attempt_id: UUID,
+        student_id: UUID,
+        school_id: UUID,
+        question_ids: list[str],
+        reason: str,
+    ) -> ExamAttempt:
+        attempt = await self.require_own_attempt(attempt_id, student_id, school_id=school_id)
+        if attempt.status != "Evaluated":
+            raise HTTPException(
+                status_code=409,
+                detail="Re-evaluation can only be requested after teacher evaluation",
+            )
+        if attempt.student_confirmed:
+            raise HTTPException(
+                status_code=409,
+                detail="Confirmed results cannot be appealed",
+            )
+        attempt.appeal_status = "Appealed"
+        attempt.appeal_question_ids = [str(qid) for qid in question_ids]
+        attempt.appeal_reason = reason.strip()
+        attempt.appealed_at = datetime.now(timezone.utc)
+        saved = await self.exams.save_attempt(attempt)
+
+        from app.repositories.notification_repo import NotificationRepository
+
+        exam = await self.exams.get_exam(attempt.exam_id, school_id=school_id)
+        exam_title = exam.title if exam else "Examination"
+        scope = (
+            f"{len(question_ids)} specific question(s)"
+            if question_ids
+            else "general review"
+        )
+        await NotificationRepository(self.exams.db).emit(
+            school_id=school_id,
+            target_role="Teacher",
+            title="Result Appeal Requested",
+            detail=f"{attempt.student_name} requested {scope} on {exam_title}.",
+            path=f"/teacher/exams/{attempt.exam_id}/evaluate/{attempt.id}",
+        )
+        return saved

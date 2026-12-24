@@ -99,6 +99,7 @@ const StudentPerformancePage = lazy(() => import('./pages/student/StudentPerform
 const StudentBankPage = lazy(() => import('./pages/workflow/StudentBankPage').then((m) => ({ default: m.StudentBankPage })));
 const StudentResultsPage = lazy(() => import('./pages/student/StudentResultsPage').then((m) => ({ default: m.StudentResultsPage })));
 const TeacherScriptsPage = lazy(() => import('./pages/teacher/TeacherScriptsPage').then((m) => ({ default: m.TeacherScriptsPage })));
+const TeacherScriptCorrectPage = lazy(() => import('./pages/teacher/TeacherScriptCorrectPage').then((m) => ({ default: m.TeacherScriptCorrectPage })));
 const TeacherDashboardRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.TeacherDashboardRoute })));
 const TeacherBankRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.TeacherBankRoute })));
 const HodDuplicatesRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.HodDuplicatesRoute })));
@@ -182,7 +183,9 @@ function AcademiaRoutes() {
     setRejectedPapersCount(state.submissions.filter((s: { status: string }) => s.status === 'Rejected').length);
     setPublishedExamsCount(state.exams.length);
     setPendingScriptsCount(state.subjectiveSubmissions.length);
-    setActiveStudentExamsCount(state.studentExams.length);
+    setActiveStudentExamsCount(
+      state.studentExams.filter((e: { status: string }) => e.status === 'Live Now' || e.status === 'Upcoming').length
+    );
   };
 
   useEffect(() => {
@@ -663,6 +666,20 @@ function AcademiaRoutes() {
         />
 
         <Route
+          path="/teacher/exams/:examId/evaluate/:attemptId"
+          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Correct Script',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <TeacherScriptCorrectPage />
+          ))}
+        />
+
+        <Route
           path="/teacher/exams/:examId/evaluate"
           element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
             {
@@ -673,6 +690,20 @@ function AcademiaRoutes() {
               showNotifications: false,
             },
             <TeacherScriptsPage />
+          ))}
+        />
+
+        <Route
+          path="/teacher/exams/:examId/evaluate/:attemptId"
+          element={RequireRole({ allowedRoles: ['Teacher'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Correct Script',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <TeacherScriptCorrectPage />
           ))}
         />
 
@@ -753,7 +784,13 @@ function AcademiaRoutes() {
               hideMobileThemeToggle: true,
               mobileHeaderBadge: 'Student',
             },
-            <StudentResultsPage attempts={appState.studentAttempts} />
+            <StudentResultsPage
+              attempts={appState.studentAttempts}
+              onRefreshResults={async () => {
+                clearApiCache();
+                await refreshSnapshot();
+              }}
+            />
           ))}
         />
 

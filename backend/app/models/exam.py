@@ -102,6 +102,22 @@ class ExamAttempt(Base):
     )
     school_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     answers: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    question_scores: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    remarks: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    student_confirmed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    student_confirmed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    appeal_status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="None", server_default="None"
+    )
+    appeal_question_ids: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+    appeal_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    appealed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     deadline_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

@@ -144,8 +144,15 @@ class AttemptEventOut(BaseModel):
 
 
 class SubjectiveGradeRequest(BaseModel):
-    score: float = Field(..., ge=0, le=1000)
+    score: float | None = Field(default=None, ge=0, le=1000)
     remarks: str | None = Field(default=None, max_length=2000)
+    question_scores: dict[str, float] | None = Field(default=None, max_length=500)
+    question_remarks: dict[str, str] | None = Field(default=None, max_length=500)
+
+
+class AppealRequest(BaseModel):
+    question_ids: list[str] = Field(default=[], max_length=200)
+    reason: str = Field(..., min_length=3, max_length=2000)
 
 
 class ExamAttemptOut(BaseModel):
@@ -160,6 +167,13 @@ class ExamAttemptOut(BaseModel):
     status: str
     submit_reason: str | None = None
     violation_count: int = 0
+    remarks: str | None = None
+    student_confirmed: bool = False
+    student_confirmed_at: datetime | None = None
+    appeal_status: str = "None"
+    appeal_question_ids: list[str] | None = None
+    appeal_reason: str | None = None
+    appealed_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -167,3 +181,13 @@ class ExamAttemptOut(BaseModel):
     @classmethod
     def _none_is_zero(cls, value):
         return 0 if value is None else value
+
+    @field_validator("student_confirmed", mode="before")
+    @classmethod
+    def _none_is_false(cls, value):
+        return False if value is None else value
+
+    @field_validator("appeal_status", mode="before")
+    @classmethod
+    def _none_is_none_str(cls, value):
+        return "None" if value is None else value

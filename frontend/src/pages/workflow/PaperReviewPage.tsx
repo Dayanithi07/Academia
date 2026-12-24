@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, History, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, History, RotateCcw, Trash2, X } from 'lucide-react';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
@@ -17,11 +17,37 @@ function inferFormat(q: Question): QuestionFormat {
   return q.marks >= 4 ? 'detailed' : 'short';
 }
 
+const DRAFT_CACHE_KEY = (paperId: string) => `academia_draft_edits_v1_${paperId}`;
+
+interface DraftCachePayload {
+  title?: string;
+  questions?: Record<string, Partial<Question>>;
+}
+
+function readDraftCache(paperId: string): DraftCachePayload | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_CACHE_KEY(paperId));
+    return raw ? (JSON.parse(raw) as DraftCachePayload) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraftCache(paperId: string, payload: DraftCachePayload | null) {
+  try {
+    if (!payload) localStorage.removeItem(DRAFT_CACHE_KEY(paperId));
+    else localStorage.setItem(DRAFT_CACHE_KEY(paperId), JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
 /** Teacher mode: correct the extraction and submit. HOD mode: approve or return it. */
 export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode }) => {
   const { paperId = '' } = useParams();
   const navigate = useNavigate();
   const [paper, setPaper] = useState<Paper | null>(null);
+  const [draftTitle, setDraftTitle] = useState('');
   const [questions, setQuestions] = useState<Question[]>([]);
   const [feedback, setFeedback] = useState('');
   const [visibility, setVisibility] = useState<'Private' | 'Public'>('Private');
@@ -34,6 +60,18 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [restoreBackup, setRestoreBackup] = useState<Record<string, Question>>({});
   const [editRejectFeedback, setEditRejectFeedback] = useState<Record<string, string>>({});
+  const [duplicateChecks, setDuplicateChecks] = useState<
+    Record<
+      string,
+      {
+        id: string;
+        similarity_score: number;
+        hod_note?: string | null;
+        source: { id: string; stem: string; marks: number; chapter: string } | null;
+      }
+    >
+  >({});
+  const [dupKeepNote, setDupKeepNote] = useState<Record<string, string>>({});
   const dirtyIdsRef = useRef<Set<string>>(new Set());
   const baselineMapRef = useRef<Record<string, Question>>({});
   const questionsRef = useRef<Question[]>([]);
@@ -55,10 +93,21 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
   useEffect(() => {
     Promise.all([papersApi.list(), papersApi.questions(paperId)])
       .then(([papers, qs]) => {
-        setPaper(papers.find((p) => p.id === paperId) ?? null);
+        const foundPaper = papers.find((p) => p.id === paperId) ?? null;
+        setPaper(foundPaper);
+        const cached =
+          mode === 'teacher' && foundPaper && (foundPaper.status === 'Draft' || foundPaper.status === 'Rejected')
+            ? readDraftCache(paperId)
+            : null;
+        setDraftTitle(cached?.title ?? foundPaper?.title ?? '');
         const baseline: Record<string, Question> = {};
         const hydrated = qs.map((q) => {
           baseline[q.id] = q;
+          const cachedPatch = cached?.questions?.[q.id];
+          if (cachedPatch) {
+            dirtyIdsRef.current.add(q.id);
+            return { ...q, ...cachedPatch };
+          }
           if (q.pending_edit && (q.edit_status === 'Pending' || q.edit_status === 'Rejected')) {
             return {
               ...q,
@@ -75,9 +124,22 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
         });
         baselineMapRef.current = baseline;
         setQuestions(hydrated);
+        setDirtyCount(dirtyIdsRef.current.size);
+        if (mode === 'teacher' && foundPaper?.status === 'Submitted') {
+          papersApi
+            .duplicateChecks(paperId)
+            .then((checks) => {
+              const byCand: typeof duplicateChecks = {};
+              for (const c of checks) {
+                if (c.candidate?.id) byCand[c.candidate.id] = c;
+              }
+              setDuplicateChecks(byCand);
+            })
+            .catch(() => {});
+        }
       })
       .catch((e: Error) => showToast('error', e.message));
-  }, [paperId, showToast]);
+  }, [paperId, mode, showToast]);
 
   if (!paper) {
     return (
@@ -93,8 +155,34 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
 
   const isApprovedPaper = paper.status === 'Approved';
   const isSubmittedPaper = paper.status === 'Submitted';
+  const isDraftOrRejected = paper.status === 'Draft' || paper.status === 'Rejected';
+  const titleDirty = mode === 'teacher' && isDraftOrRejected && draftTitle.trim() !== '' && draftTitle.trim() !== paper.title;
+  const totalUnsaved = dirtyCount + (titleDirty ? 1 : 0);
   const editable = mode === 'teacher';
-  const canAddOrRemove = mode === 'teacher' && (paper.status === 'Draft' || paper.status === 'Rejected' || isSubmittedPaper);
+  const canAddOrRemove = mode === 'teacher' && (isDraftOrRejected || isSubmittedPaper);
+
+  const syncDraftCache = (nextTitle: string, nextQuestions: Question[]) => {
+    if (!editable || !isDraftOrRejected) return;
+    const cachedQs: Record<string, Partial<Question>> = {};
+    for (const q of nextQuestions) {
+      if (dirtyIdsRef.current.has(q.id)) {
+        cachedQs[q.id] = {
+          stem: q.stem,
+          chapter: q.chapter,
+          topic: q.topic,
+          marks: q.marks,
+          difficulty: q.difficulty,
+          options: q.options,
+          correct_option: q.correct_option,
+        };
+      }
+    }
+    if (Object.keys(cachedQs).length === 0 && nextTitle.trim() === paper.title) {
+      writeDraftCache(paper.id, null);
+    } else {
+      writeDraftCache(paper.id, { title: nextTitle, questions: cachedQs });
+    }
+  };
 
   const openHistory = async (questionId: string) => {
     setHistoryQuestionId(questionId);
@@ -111,10 +199,12 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
   };
 
   const change = (id: string, patch: Partial<Question>) => {
-    setQuestions((all) => all.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+    const next = questionsRef.current.map((q) => (q.id === id ? { ...q, ...patch } : q));
+    setQuestions(next);
     if (!editable) return;
     dirtyIdsRef.current.add(id);
     setDirtyCount(dirtyIdsRef.current.size);
+    syncDraftCache(draftTitle, next);
   };
 
   const restoreVersion = (v: QuestionVersion) => {
@@ -181,8 +271,16 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
   };
 
   const flushDirty = async () => {
+    if (paper && isDraftOrRejected && draftTitle.trim() && draftTitle.trim() !== paper.title) {
+      const renamed = await papersApi.renamePaper(paper.id, draftTitle.trim());
+      setPaper(renamed);
+      setDraftTitle(renamed.title);
+    }
     const pendingIds = Array.from(dirtyIdsRef.current);
-    if (pendingIds.length === 0) return;
+    if (pendingIds.length === 0) {
+      if (paper) writeDraftCache(paper.id, null);
+      return;
+    }
     const toSave = questionsRef.current.filter((q) => pendingIds.includes(q.id));
     const updatedList = await Promise.all(
       toSave.map(async (q) => {
@@ -213,6 +311,7 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
       })
     );
     setDirtyCount(dirtyIdsRef.current.size);
+    if (paper) writeDraftCache(paper.id, null);
   };
 
   const addQuestion = (format: QuestionFormat) =>
@@ -280,13 +379,30 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
         </div>
       )}
 
+      {editable && isDraftOrRejected && (
+        <div className={card}>
+          <Field label="Draft Title">
+            <input
+              className={input}
+              value={draftTitle}
+              onChange={(e) => {
+                const nextTitle = e.target.value;
+                setDraftTitle(nextTitle);
+                syncDraftCache(nextTitle, questionsRef.current);
+              }}
+              placeholder="Enter paper title..."
+            />
+          </Field>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-body-md">
           Class {paper.class_level} {paper.subject} · {questions.length} questions · <strong>{paper.status}</strong>
         </p>
         {editable && (
           <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {dirtyCount > 0 ? `${dirtyCount} unsaved change(s)` : 'All changes saved'}
+            {totalUnsaved > 0 ? `${totalUnsaved} unsaved change(s)` : 'All changes saved'}
           </span>
         )}
       </div>
@@ -477,7 +593,22 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
           )}
           <div className="grid grid-cols-3 gap-gutter-sm">
             <div className={hi('marks')}>
-              <Field label="Marks"><input className={input} type="number" min={1} max={20} value={q.marks} disabled={!editable} onChange={(e) => change(q.id, { marks: Number(e.target.value) })} /></Field>
+              <Field label="Marks">
+                <input
+                  className={input}
+                  type="text"
+                  inputMode="numeric"
+                  value={q.marks === 0 ? '' : String(q.marks)}
+                  disabled={!editable}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/[^0-9]/g, '');
+                    change(q.id, { marks: raw === '' ? 0 : Math.min(20, Number(raw)) });
+                  }}
+                  onBlur={() => {
+                    if (!q.marks || q.marks < 1) change(q.id, { marks: 1 });
+                  }}
+                />
+              </Field>
               {pendingChanged.has('marks') && (
                 <p className="text-xs mt-0.5 font-mono">
                   <del className="bg-red-100 text-red-900 dark:bg-red-950/70 dark:text-red-200 px-1 rounded mr-1">-{baseline.marks}</del>
@@ -516,6 +647,79 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
               )}
             </div>
           </div>
+          {mode === 'teacher' && duplicateChecks[q.id] && (
+            <div className="rounded border border-light-warning/40 dark:border-dark-warning/40 bg-light-warning-tint/40 dark:bg-dark-warning-tint/20 p-gutter-sm flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-label text-label-sm font-semibold text-light-on-warning-tint dark:text-dark-on-warning-tint">
+                  HOD Duplicate Check ({Math.round(duplicateChecks[q.id].similarity_score * 100)}% Match)
+                </span>
+              </div>
+              {duplicateChecks[q.id].hod_note && (
+                <p className="font-body text-body-sm">
+                  <strong>HOD Note:</strong> {duplicateChecks[q.id].hod_note}
+                </p>
+              )}
+              {duplicateChecks[q.id].source && (
+                <div className="rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-2 font-body text-body-sm">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant block mb-0.5">
+                    Existing Question in Bank ({duplicateChecks[q.id].source?.marks}M · {duplicateChecks[q.id].source?.chapter})
+                  </span>
+                  <span>{formatMathText(duplicateChecks[q.id].source?.stem ?? '')}</span>
+                </div>
+              )}
+              <input
+                type="text"
+                className={input}
+                value={dupKeepNote[q.id] ?? ''}
+                onChange={(e) => setDupKeepNote((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                placeholder="Note to HOD if keeping this question (required to keep)..."
+              />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy || (dupKeepNote[q.id] ?? '').trim().length < 3}
+                  onClick={() =>
+                    run(async () => {
+                      const flag = duplicateChecks[q.id];
+                      await papersApi.respondDuplicate(flag.id, 'keep', dupKeepNote[q.id]);
+                      setDuplicateChecks((prev) => {
+                        const next = { ...prev };
+                        delete next[q.id];
+                        return next;
+                      });
+                      showToast('success', 'Question kept with note and sent back to HOD.');
+                    }, `dup-keep-${q.id}`)
+                  }
+                  className={`${button} inline-flex items-center gap-1.5 disabled:opacity-45`}
+                >
+                  {busyAction === `dup-keep-${q.id}` && <Spinner size="xs" />}
+                  <span>Keep Question with Note</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const flag = duplicateChecks[q.id];
+                      await papersApi.respondDuplicate(flag.id, 'remove');
+                      setQuestions((all) => all.filter((item) => item.id !== q.id));
+                      setDuplicateChecks((prev) => {
+                        const next = { ...prev };
+                        delete next[q.id];
+                        return next;
+                      });
+                      showToast('success', 'Duplicate question removed from paper.');
+                    }, `dup-remove-${q.id}`)
+                  }
+                  className={`${plain} inline-flex items-center gap-1.5 text-light-error dark:text-dark-error border-light-error/40`}
+                >
+                  {busyAction === `dup-remove-${q.id}` && <Spinner size="xs" />}
+                  <span>Remove Duplicate Question</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {mode === 'hod' && q.edit_status === 'Pending' && (
             <div className="mt-2 pt-2 border-t border-amber-300 dark:border-amber-700 flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -587,12 +791,29 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
               </button>
             </>
           )}
-          <button type="button" className={`${isApprovedPaper ? button : plain} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await flushDirty(); showToast('success', isApprovedPaper ? 'Edited content saved and sent for HOD approval.' : 'All changes saved.'); }, 'save')}>
+          <button type="button" className={`${isApprovedPaper ? button : plain} inline-flex items-center gap-gutter-xs disabled:opacity-45`} disabled={busy || totalUnsaved === 0} onClick={() => run(async () => { await flushDirty(); showToast('success', isApprovedPaper ? 'Edited content saved and sent for HOD approval.' : 'All changes saved.'); }, 'save')}>
             {busyAction === 'save' && <Spinner size="xs" />}
             <span>{isApprovedPaper ? 'Save & Request HOD Approval' : 'Save changes'}</span>
           </button>
+          {(paper.status === 'Draft' || paper.status === 'Submitted') && (
+            <button
+              type="button"
+              className={`${plain} inline-flex items-center gap-gutter-xs text-light-error dark:text-dark-error border-light-error/40 dark:border-dark-error/40`}
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await papersApi.deletePaper(paper.id);
+                  writeDraftCache(paper.id, null);
+                  navigate(home);
+                }, 'delete-draft')
+              }
+            >
+              {busyAction === 'delete-draft' ? <Spinner size="xs" /> : <Trash2 className="w-4 h-4" aria-hidden="true" />}
+              <span>{paper.status === 'Draft' ? 'Delete Draft' : 'Delete Paper'}</span>
+            </button>
+          )}
           {isSubmittedPaper && (
-            <button type="button" className={`${button} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await flushDirty(); showToast('success', 'Submitted paper updated for HOD review.'); navigate(home); }, 'update-submitted')}>
+            <button type="button" className={`${button} inline-flex items-center gap-gutter-xs disabled:opacity-45`} disabled={busy || dirtyCount === 0} onClick={() => run(async () => { await flushDirty(); showToast('success', 'Submitted paper updated for HOD review.'); navigate(home); }, 'update-submitted')}>
               {busyAction === 'update-submitted' && <Spinner size="xs" />}
               <span>Update Submission for HOD</span>
             </button>
@@ -623,7 +844,24 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
           <Field label="Feedback (needed to return the paper)">
             <textarea className={input} rows={2} value={feedback} onChange={(e) => setFeedback(e.target.value)} />
           </Field>
-          <div className="flex gap-gutter-sm">
+          <div className="flex flex-wrap gap-gutter-sm">
+            <button
+              type="button"
+              className={`${plain} inline-flex items-center gap-gutter-xs`}
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const res = await papersApi.acceptUnique(paper.id);
+                  showToast(
+                    'success',
+                    `Accepted ${res.accepted_count} non-duplicate question(s). ${res.flagged_count} flagged question(s) remain for Duplicate Review.`
+                  );
+                }, 'accept-unique')
+              }
+            >
+              {busyAction === 'accept-unique' && <Spinner size="xs" />}
+              <span>Accept Non-Duplicate Questions</span>
+            </button>
             <button type="button" className={`${button} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await papersApi.approve(paper.id, visibility); navigate(home); }, 'approve')}>
               {busyAction === 'approve' && <Spinner size="xs" />}
               <span>Approve into question bank</span>

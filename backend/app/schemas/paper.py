@@ -25,6 +25,10 @@ class PaperOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PaperRename(BaseModel):
+    title: str = Field(..., min_length=2, max_length=255)
+
+
 class QuestionUpdate(BaseModel):
     stem: str | None = Field(default=None, max_length=5000)
     subject: str | None = Field(default=None, max_length=255)
@@ -107,6 +111,7 @@ class HodRejectRequest(BaseModel):
 
 class DuplicateSideOut(BaseModel):
     id: UUID
+    paper_id: UUID | None = None
     stem: str
     marks: int
     chapter: str
@@ -118,12 +123,20 @@ class DuplicateOut(BaseModel):
     id: UUID
     similarity_score: float
     resolution: str
+    hod_note: str | None = None
+    teacher_note: str | None = None
     source: DuplicateSideOut | None = None
     candidate: DuplicateSideOut | None = None
 
 
 class DuplicateResolveRequest(BaseModel):
-    resolution: str = Field(..., pattern="^(Retained|Flagged)$")
+    resolution: str = Field(..., pattern="^(Retained|Flagged|TeacherReview)$")
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class TeacherDuplicateResponseRequest(BaseModel):
+    action: str = Field(..., pattern="^(remove|keep)$")
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class TakedownSubmitRequest(BaseModel):

@@ -94,11 +94,17 @@ export const HodDuplicatesRoute: React.FC<{ onToast: (message: string) => void }
   return (
     <HodDuplicatesPage
       pairs={(duplicates.data ?? []).map(toDuplicatePair).filter((p) => p !== null)}
-      onResolvePair={async (pairId, decision) => {
+      onResolvePair={async (pairId, decision, note) => {
         try {
-          await schoolApi.resolveDuplicate(pairId, decision);
+          await schoolApi.resolveDuplicate(pairId, decision, note);
           await queryClient.invalidateQueries({ queryKey: apiKey('/hod/duplicates') });
-          onToast(decision === 'Retained' ? 'Both questions retained in bank' : 'Pair flagged for teacher resolution');
+          onToast(
+            decision === 'Retained'
+              ? 'Kept in Question Bank (not a duplicate)'
+              : decision === 'TeacherReview'
+              ? 'Sent to teacher for duplicate check (paper stays Submitted)'
+              : 'Pair flagged for resolution'
+          );
         } catch (err) {
           onToast((err as Error).message);
         }
