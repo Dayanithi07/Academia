@@ -9,19 +9,39 @@ python_version: '3.12'
 app_file: app.py
 pinned: false
 license: mit
-short_description: Multi-School Board Examination & Intelligent Question Bank P
+short_description: Multi-School Board Examination & Intelligent Question Bank Platform
 ---
 
 # Academia
 
-Multi-School Board Examination & Intelligent Question Bank Platform.
-FastAPI backend (`backend/`), React + Vite frontend (`frontend/`), ingestion worker (`worker/`).
+Multi-School Board Examination & Intelligent Question Bank Platform for Classes 10 & 12.
+
+- **Backend (`backend/`)**: FastAPI, SQLAlchemy (async), Alembic, PostgreSQL (`pgvector` + Row-Level Security), Valkey/Redis caching & rate limiting
+- **Frontend (`frontend/`)**: React, TypeScript, Vite, Tailwind CSS, TanStack Query
+- **Worker & AI Engine (`worker/`, `ai_engine/`)**: Celery background ingestion, PDF/OCR extraction, Gemini/regex question splitting, syllabus classification, and semantic duplicate detection
+
+## Key Capabilities
+
+- **Authentication & Onboarding**: Argon2id password hashing, short-lived JWT access tokens + `HttpOnly` refresh cookies, Valkey-backed rate limiting, Resend Email OTP verification (with neutral security notices for existing/pending emails), Admin approval queue, and password reset flow.
+- **Paper Ingestion & Two-Stage Approval**: Cloudflare R2 upload → Celery worker extraction → Teacher draft review (version history, word-diff, LaTeX/symbol preview) → HOD review & duplicate resolution (`TeacherReview`, `Keep Only One`, `Accept Unique`) → Admin cross-school grant approval.
+- **Examinations & Evaluation**: Exam builder with planned marks, per-question mark overrides, and auto-calculated duration; live exam runner with server-synchronized deadlines, integrity monitoring, and change-driven autosave; 3-step Teacher script correction; Student results with confirmation and appeal workflow.
+- **Admin Governance & Observability**: School/user management, CSV bulk import, append-only audit logs with formula-safe CSV export, persistent notifications, Prometheus `/metrics`, `/ready` health probe, and Sentry error tracking.
 
 ## Environment
 
-Copy `.env.example` to `.env` and fill it in; never commit real values. Variable names:
-`DATABASE_URL`, `REDIS_URL`, `JWT_SECRET_KEY`, `CORS_ORIGINS`, `ENVIRONMENT`, `R2_*`,
-`GEMINI_API_KEY`, `SENTRY_DSN` (set it on servers so backend and worker error tracking is active).
+Copy `.env.example` to `.env` and fill in your values; never commit real secrets. Required variables:
+
+- Core: `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET_KEY`, `ENVIRONMENT`, `CORS_ORIGINS`, `FRONTEND_URL`
+- Storage & AI: `R2_ENDPOINT_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `GEMINI_API_KEY`
+- Email & Monitoring: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `SENTRY_DSN` *(always set `SENTRY_DSN` in server secrets on Render/Railway before building/deploying)*
+
+## Production Stack
+
+- **Backend API**: Render
+- **Celery Worker**: Railway / Render (`worker/`)
+- **Frontend**: Cloudflare Pages (`frontend/`, security headers in `frontend/public/_headers`)
+- **Database & Cache**: Aiven PostgreSQL (`pgvector`) + Aiven Valkey
+- **File Storage**: Cloudflare R2
 
 ## Run locally
 
