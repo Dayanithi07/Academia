@@ -83,9 +83,28 @@ class ExamService:
                 )
         return opens_at, closes_at
 
+    @staticmethod
+    def effective_marks(exam: Exam | None, question) -> int:
+        overrides = getattr(exam, "question_marks", None) if exam else None
+        if isinstance(overrides, dict):
+            raw = overrides.get(str(question.id))
+            if raw is not None:
+                return int(raw)
+        return int(question.marks)
+
     async def create_exam(self, school_id: UUID, body: ExamCreate) -> Exam:
         total_marks = body.total_marks
         opens_at, closes_at = self._validate_window(body)
+        cleaned_marks: dict[str, int] | None = None
+        if body.question_marks:
+            cleaned_marks = {}
+            for qid, m in body.question_marks.items():
+                if m < 1 or m > 50:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Question marks must be between 1 and 50",
+                    )
+                cleaned_marks[str(qid)] = int(m)
         if body.publish:
             approved = await self.papers.list_approved_questions(
                 class_level=body.class_level, subject=body.subject, school_id=school_id
@@ -97,7 +116,10 @@ class ExamService:
                     raise HTTPException(status_code=409, detail="Some picked questions are not approved for this class and subject")
             if not approved:
                 raise HTTPException(status_code=409, detail="No approved questions for this class and subject")
-            total_marks = sum(q.marks for q in approved)
+            total_marks = sum(
+                cleaned_marks.get(str(q.id), q.marks) if cleaned_marks else q.marks
+                for q in approved
+            )
         exam = Exam(
             title=body.title,
             school_id=school_id,
@@ -106,6 +128,7 @@ class ExamService:
             duration_minutes=body.duration_minutes,
             total_marks=total_marks,
             question_ids=[str(i) for i in body.question_ids] if body.question_ids else None,
+            question_marks=cleaned_marks,
             status="Live" if body.publish else "Scheduled",
             opens_at=opens_at,
             closes_at=closes_at,
@@ -132,7 +155,12 @@ class ExamService:
         if not approved:
             raise HTTPException(status_code=409, detail="Examination has no questions yet")
         live_questions = [
-            LiveExamQuestionOut(id=q.id, stem=q.stem, marks=q.marks, options=q.options)
+            LiveExamQuestionOut(
+                id=q.id,
+                stem=q.stem,
+                marks=self.effective_marks(exam, q),
+                options=q.options,
+            )
             for q in approved
         ]
 
@@ -170,7 +198,7 @@ class ExamService:
             student_name=student_name,
             started_at=now,
             deadline_at=deadline,
-            max_score=float(sum(q.marks for q in approved)),
+            max_score=float(sum(self.effective_marks(exam, q) for q in approved)),
             status="In Progress",
             idempotency_key=f"start-{exam.id}-{student_id}-{uuid4()}",
             school_id=school_id,
@@ -371,10 +399,11 @@ class ExamService:
                 q = by_id.get(qid)
                 if q is None:
                     raise HTTPException(status_code=422, detail=f"Question {qid} does not belong to this examination")
-                if val < 0 or val > q.marks:
+                max_q = self.effective_marks(exam, q)
+                if val < 0 or val > max_q:
                     raise HTTPException(
                         status_code=422,
-                        detail=f"Marks for question must be between 0 and {q.marks:g}",
+                        detail=f"Marks for question must be between 0 and {max_q:g}",
                     )
                 cleaned_marks[qid] = float(val)
             cleaned_remarks = {

@@ -37,6 +37,8 @@ export function useExamIntegrity({ examId, attemptId, maxViolations, policy, ini
   const sending = useRef(false);
   const hiddenAt = useRef<number | null>(null);
   const autoSubmitted = useRef(false);
+  const onAutoSubmittedRef = useRef(onAutoSubmitted);
+  onAutoSubmittedRef.current = onAutoSubmitted;
 
   const flush = useCallback(async () => {
     if (sending.current || queue.current.length === 0 || autoSubmitted.current) return;
@@ -47,7 +49,7 @@ export function useExamIntegrity({ examId, attemptId, maxViolations, policy, ini
       setCount(res.violation_count);
       if (res.auto_submitted) {
         autoSubmitted.current = true;
-        onAutoSubmitted();
+        onAutoSubmittedRef.current();
       }
     } catch {
       queue.current.unshift(...batch); // retry on the next event or tick
@@ -55,7 +57,7 @@ export function useExamIntegrity({ examId, attemptId, maxViolations, policy, ini
     } finally {
       sending.current = false;
     }
-  }, [examId, attemptId, onAutoSubmitted]);
+  }, [examId, attemptId]);
 
   const record = useCallback((kind: ExamEventKind, duration_ms?: number) => {
     queue.current.push({ kind, duration_ms });

@@ -110,7 +110,7 @@ export const schoolApi = {
       body: JSON.stringify({ reason }),
     }),
   duplicates: () => apiRequest<ApiDuplicate[]>('/hod/duplicates'),
-  resolveDuplicate: (id: string, resolution: 'Retained' | 'Flagged' | 'TeacherReview', note?: string) =>
+  resolveDuplicate: (id: string, resolution: 'Retained' | 'Flagged' | 'TeacherReview' | 'Removed', note?: string) =>
     apiRequest<unknown>(`/hod/duplicates/${id}/resolve`, {
       method: 'POST',
       body: JSON.stringify({ resolution, ...(note?.trim() ? { note: note.trim() } : {}) }),

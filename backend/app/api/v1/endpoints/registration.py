@@ -1,8 +1,9 @@
 """Student self-registration (Email OTP via Resend) + Admin approval endpoints."""
 
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from jose import JWTError, jwt
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select
@@ -17,9 +18,15 @@ from app.models.registration import RegistrationRequest
 from app.models.school import School
 from app.models.user import User
 from app.schemas.admin import normalize_role, validate_password_strength
-from app.services.email_service import send_email, send_otp_email, verify_otp_code
+from app.services.email_service import (
+    send_email,
+    send_otp_email,
+    send_registration_notice_email,
+    verify_otp_code,
+)
 from app.services.session_store import check_otp_rate_limit
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["Registration"])
 
 
@@ -120,23 +127,46 @@ async def get_registration_options(
     )
 
 
+async def _send_registration_notice_safe(email: str, *, pending_approval: bool) -> None:
+    try:
+        await send_registration_notice_email(email, pending_approval=pending_approval)
+    except Exception:
+        log.warning("Registration notice email failed", exc_info=True)
+
+
 @router.post("/auth/send-otp")
 async def send_otp(
     payload: SendOtpIn,
     request: Request,
+    background: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
 ):
     ip = request.client.host if request.client else "unknown"
-    if not await check_otp_rate_limit("send", payload.email, ip):
+    email = payload.email.lower()
+    if not await check_otp_rate_limit("send", email, ip):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many OTP requests. Please try again in 15 minutes.",
         )
-    existing = await db.execute(select(User).where(User.email == payload.email.lower()))
-    if existing.scalar_one_or_none():
-        # Avoid leaking whether an email is already registered.
+    existing_user = await db.execute(select(User).where(func.lower(User.email) == email))
+    if existing_user.scalar_one_or_none():
+        # Avoid leaking account existence to the browser; notify the owner by email instead.
+        background.add_task(_send_registration_notice_safe, email, pending_approval=False)
         return {"status": "otp_sent"}
-    await send_otp_email(payload.email.lower())
+
+    existing_req_res = await db.execute(
+        select(RegistrationRequest).where(func.lower(RegistrationRequest.email) == email)
+    )
+    existing_req = existing_req_res.scalar_one_or_none()
+    if existing_req:
+        background.add_task(
+            _send_registration_notice_safe,
+            email,
+            pending_approval=(existing_req.status == "Pending"),
+        )
+        return {"status": "otp_sent"}
+
+    await send_otp_email(email)
     return {"status": "otp_sent"}
 
 

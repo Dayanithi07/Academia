@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList } from '../../components/common/Loader';
 import { papersApi, type Question } from '../../services/papers';
@@ -24,6 +24,23 @@ export const StudentBankPage: React.FC = () => {
       .catch((e: Error) => { if (!stale) setError(e.message); });
     return () => { stale = true; };
   }, [classLevel, subject]);
+
+  const markSections = useMemo(() => {
+    if (!questions) return [];
+    const byMarks = new Map<number, Question[]>();
+    for (const q of questions) {
+      const list = byMarks.get(q.marks) ?? [];
+      list.push(q);
+      byMarks.set(q.marks, list);
+    }
+    return [...byMarks.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([marks, items], idx) => ({
+        letter: String.fromCharCode(65 + idx),
+        marks,
+        items,
+      }));
+  }, [questions]);
 
   return (
     <div className="max-w-4xl w-full mx-auto flex flex-col gap-gutter-md">
@@ -54,16 +71,28 @@ export const StudentBankPage: React.FC = () => {
       {error && <p role="alert">⚠ {error}</p>}
       {!error && questions === null && <SkeletonList items={4} variant="question" />}
       {questions?.length === 0 && <p>No approved {subject} questions for class {classLevel} yet.</p>}
-      {questions?.map((q, i) => (
-        <div key={q.id} className={card}>
-          <p className="text-body-md">{i + 1}. {formatMathText(q.stem)}</p>
-          {q.options && (
-            <ul className="text-body-md">
-              {q.options.map((option, k) => <li key={k}>{LETTERS[k]}. {formatMathText(option)}</li>)}
-            </ul>
-          )}
-          <p className="font-label text-label-md">{q.marks}M · {q.chapter} · {q.difficulty}</p>
-        </div>
+      {markSections.map((sec) => (
+        <section key={sec.marks} className="flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between gap-2 pb-1 border-b border-light-outline dark:border-dark-outline">
+            <h2 className="font-headline text-headline-sm">
+              Section {sec.letter} · {sec.marks}-Mark {sec.items.length === 1 ? 'Question' : 'Questions'}
+            </h2>
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {sec.items.length} {sec.items.length === 1 ? 'question' : 'questions'}
+            </span>
+          </div>
+          {sec.items.map((q, i) => (
+            <div key={q.id} className={card}>
+              <p className="text-body-md">{i + 1}. {formatMathText(q.stem)}</p>
+              {q.options && (
+                <ul className="text-body-md">
+                  {q.options.map((option, k) => <li key={k}>{LETTERS[k]}. {formatMathText(option)}</li>)}
+                </ul>
+              )}
+              <p className="font-label text-label-md">{q.marks}M · {q.chapter} · {q.difficulty}</p>
+            </div>
+          ))}
+        </section>
       ))}
     </div>
   );

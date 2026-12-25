@@ -152,3 +152,42 @@ async def send_password_reset_email(email: str, token: str) -> None:
     </div>
     """
     await send_email(email, "Academia — Reset your password", html_body)
+
+
+async def send_registration_notice_email(email: str, *, pending_approval: bool = False) -> None:
+    """Send a neutral security notice when registration is attempted for an existing or pending email."""
+    if pending_approval:
+        subject = "Academia — Registration Request Already Pending"
+        heading = "Your registration request is awaiting approval"
+        message = (
+            "Someone attempted to register an Academia account with your email address. "
+            "Your account request is already submitted and waiting for Admin approval. "
+            "You will receive an email once it is reviewed."
+        )
+    else:
+        subject = "Academia — Account Already Exists"
+        heading = "Registration attempt notice"
+        message = (
+            "Someone attempted to register an Academia account with your email address. "
+            "An account with this email already exists. If this was you, please sign in "
+            "or use <strong>Forgot Password</strong> on the login page."
+        )
+
+    html_body = f"""
+    <div style="font-family:Inter,system-ui,-apple-system,sans-serif;background:#f8fafc;padding:32px 16px;color:#0f172a;">
+      <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+        <div style="background:#0f172a;padding:20px 24px;color:#ffffff;">
+          <h1 style="margin:0;font-size:18px;font-weight:600;letter-spacing:-0.01em;">Academia</h1>
+          <p style="margin:4px 0 0;font-size:12px;color:#94a3b8;">Multi-School Board Examination Platform</p>
+        </div>
+        <div style="padding:24px;">
+          <h2 style="margin:0 0 8px;font-size:16px;font-weight:600;">{heading}</h2>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#475569;">{message}</p>
+          <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
+            If you did not initiate this request, you can safely ignore this email.
+          </p>
+        </div>
+      </div>
+    </div>
+    """
+    await send_email(email, subject, html_body)

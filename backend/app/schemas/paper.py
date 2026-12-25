@@ -130,7 +130,7 @@ class DuplicateOut(BaseModel):
 
 
 class DuplicateResolveRequest(BaseModel):
-    resolution: str = Field(..., pattern="^(Retained|Flagged|TeacherReview)$")
+    resolution: str = Field(..., pattern="^(Retained|Flagged|TeacherReview|Removed)$")
     note: str | None = Field(default=None, max_length=1000)
 
 

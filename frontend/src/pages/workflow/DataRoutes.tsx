@@ -100,7 +100,9 @@ export const HodDuplicatesRoute: React.FC<{ onToast: (message: string) => void }
           await queryClient.invalidateQueries({ queryKey: apiKey('/hod/duplicates') });
           onToast(
             decision === 'Retained'
-              ? 'Kept in Question Bank (not a duplicate)'
+              ? 'Kept both questions in Question Bank'
+              : decision === 'Removed'
+              ? 'Kept existing question and removed submitted duplicate'
               : decision === 'TeacherReview'
               ? 'Sent to teacher for duplicate check (paper stays Submitted)'
               : 'Pair flagged for resolution'

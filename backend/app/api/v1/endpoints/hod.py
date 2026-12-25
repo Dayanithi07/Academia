@@ -181,6 +181,9 @@ async def resolve_duplicate(
     current_user: CurrentUser = Depends(require_roles("HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
+    from sqlalchemy import delete as sql_delete
+    from app.models.question_bank import QuestionVersion
+
     school_id = UUID(current_user.school_id)
     repo = PaperRepository(db)
     flag = await repo.resolve_duplicate(
@@ -189,7 +192,19 @@ async def resolve_duplicate(
     if not flag:
         raise HTTPException(status_code=404, detail="Duplicate flag not found")
 
-    if body.resolution == "TeacherReview":
+    if body.resolution == "Removed":
+        cand = await repo.get_question(flag.candidate_question_id, school_id=school_id)
+        if cand and cand.status != "Approved":
+            await db.execute(
+                sql_delete(QuestionVersion).where(
+                    QuestionVersion.question_id == cand.id,
+                    QuestionVersion.school_id == school_id,
+                )
+            )
+            await db.delete(cand)
+            await db.commit()
+        await cp.papers_changed(school_id)
+    elif body.resolution == "TeacherReview":
         cand = await repo.get_question(flag.candidate_question_id, school_id=school_id)
         paper = await repo.get_paper(cand.paper_id, school_id=school_id) if cand else None
         if paper and paper.uploaded_by_id:

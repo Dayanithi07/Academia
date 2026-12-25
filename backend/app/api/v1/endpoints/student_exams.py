@@ -169,24 +169,25 @@ async def review_attempt(
         for q in questions:
             qid = str(q.id)
             given = answers.get(qid)
+            q_marks = ExamService.effective_marks(exam, q)
             if is_evaluated:
                 if qid in saved_marks:
                     awarded = float(saved_marks[qid])
-                    correct = awarded >= float(q.marks)
+                    correct = awarded >= float(q_marks)
                 else:
                     correct = q.correct_option is not None and str(given).strip() == str(q.correct_option)
-                    awarded = q.marks if correct else 0
+                    awarded = q_marks if correct else 0
             else:
                 correct = False
                 awarded = 0
             review.append({
                 "question_id": qid,
                 "stem": q.stem,
-                "kind": "mcq" if q.options else ("detailed" if q.marks >= 4 else "short"),
+                "kind": "mcq" if q.options else ("detailed" if q_marks >= 4 else "short"),
                 "attempted": given is not None and str(given).strip() != "",
                 "chapter": q.chapter,
                 "topic": q.topic,
-                "marks": q.marks,
+                "marks": q_marks,
                 "awarded": awarded,
                 "correct": correct,
                 "teacher_remark": saved_remarks.get(qid, "") if is_evaluated else "",

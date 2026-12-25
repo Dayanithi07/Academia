@@ -37,6 +37,7 @@ class Exam(Base):
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     total_marks: Mapped[int] = mapped_column(Integer, nullable=False)
     question_ids: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
+    question_marks: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     active_takers: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="Scheduled"

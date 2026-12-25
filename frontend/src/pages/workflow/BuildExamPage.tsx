@@ -46,27 +46,66 @@ const startOfNextSlot = () => {
   return d;
 };
 
+const EXAM_DRAFT_KEY = 'academia_exam_builder_draft_v1';
+
+interface ExamBuilderDraft {
+  classLevel?: number;
+  subject?: string;
+  title?: string;
+  minutes?: number;
+  durationManual?: boolean;
+  opensAt?: string;
+  closesAt?: string;
+  policy?: 'warn' | 'auto_submit';
+  maxViolations?: number;
+  picked?: string[];
+  markOverrides?: Record<string, string>;
+  plannedTotalMarks?: string;
+  plannedMcqMarks?: string;
+  plannedShortMarks?: string;
+  plannedDetailedMarks?: string;
+}
+
+function readExamDraft(): ExamBuilderDraft | null {
+  try {
+    const raw = localStorage.getItem(EXAM_DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as ExamBuilderDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const BuildExamPage: React.FC = () => {
   const [params] = useSearchParams(); // set when arriving from an approved paper
-  const [classLevel, setClassLevel] = useState(Number(params.get('class')) || 12);
-  const [subject, setSubject] = useState(params.get('subject') || 'Physics');
-  const [title, setTitle] = useState(`Class ${classLevel} ${subject} Test`);
-  const [minutes, setMinutes] = useState(30);
-  const [durationManual, setDurationManual] = useState(false);
-  const [opensAt, setOpensAt] = useState(() => toLocalInput(startOfNextSlot()));
-  const [closesAt, setClosesAt] = useState(() => toLocalInput(new Date(startOfNextSlot().getTime() + 2 * 3600_000)));
-  const [policy, setPolicy] = useState<'warn' | 'auto_submit'>('warn');
-  const [maxViolations, setMaxViolations] = useState(3);
+  const savedDraft = useMemo(() => readExamDraft(), []);
+  const initialClass = Number(params.get('class')) || savedDraft?.classLevel || 12;
+  const initialSubject = params.get('subject') || savedDraft?.subject || 'Physics';
+
+  const [classLevel, setClassLevel] = useState(initialClass);
+  const [subject, setSubject] = useState(initialSubject);
+  const [title, setTitle] = useState(savedDraft?.title || `Class ${initialClass} ${initialSubject} Test`);
+  const [minutes, setMinutes] = useState(savedDraft?.minutes ?? 30);
+  const [durationManual, setDurationManual] = useState(savedDraft?.durationManual ?? false);
+  const [opensAt, setOpensAt] = useState(() => savedDraft?.opensAt || toLocalInput(startOfNextSlot()));
+  const [closesAt, setClosesAt] = useState(() => savedDraft?.closesAt || toLocalInput(new Date(startOfNextSlot().getTime() + 2 * 3600_000)));
+  const [policy, setPolicy] = useState<'warn' | 'auto_submit'>(savedDraft?.policy ?? 'warn');
+  const [maxViolations, setMaxViolations] = useState(savedDraft?.maxViolations ?? 3);
   const [bank, setBank] = useState<Question[]>([]);
   const [usedIds, setUsedIds] = useState<string[]>([]);
   const [activeExams, setActiveExams] = useState<ActiveExamItem[]>([]);
   const [loadingExams, setLoadingExams] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [loadingBank, setLoadingBank] = useState(true);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>(savedDraft?.picked ?? []);
+  const [markOverrides, setMarkOverrides] = useState<Record<string, string>>(savedDraft?.markOverrides ?? {});
+  const [plannedTotalMarks, setPlannedTotalMarks] = useState(savedDraft?.plannedTotalMarks ?? '20');
+  const [plannedMcqMarks, setPlannedMcqMarks] = useState(savedDraft?.plannedMcqMarks ?? '');
+  const [plannedShortMarks, setPlannedShortMarks] = useState(savedDraft?.plannedShortMarks ?? '');
+  const [plannedDetailedMarks, setPlannedDetailedMarks] = useState(savedDraft?.plannedDetailedMarks ?? '');
   const [kindFilter, setKindFilter] = useState<'all' | QuestionKind>('all');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const prevFilterRef = React.useRef({ classLevel: initialClass, subject: initialSubject });
 
   const loadExamMetadata = useCallback(async () => {
     setLoadingExams(true);
@@ -90,7 +129,14 @@ export const BuildExamPage: React.FC = () => {
 
   useEffect(() => {
     let stale = false;
-    setPicked([]);
+    if (
+      prevFilterRef.current.classLevel !== classLevel ||
+      prevFilterRef.current.subject !== subject
+    ) {
+      setPicked([]);
+      setMarkOverrides({});
+      prevFilterRef.current = { classLevel, subject };
+    }
     setLoadingBank(true);
     papersApi
       .bank(classLevel, subject)
@@ -100,21 +146,94 @@ export const BuildExamPage: React.FC = () => {
     return () => { stale = true; };
   }, [classLevel, subject]);
 
-  const pickedQuestions = useMemo(() => bank.filter((q) => picked.includes(q.id)), [bank, picked]);
+  useEffect(() => {
+    try {
+      const payload: ExamBuilderDraft = {
+        classLevel,
+        subject,
+        title,
+        minutes,
+        durationManual,
+        opensAt,
+        closesAt,
+        policy,
+        maxViolations,
+        picked,
+        markOverrides,
+        plannedTotalMarks,
+        plannedMcqMarks,
+        plannedShortMarks,
+        plannedDetailedMarks,
+      };
+      localStorage.setItem(EXAM_DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    classLevel,
+    subject,
+    title,
+    minutes,
+    durationManual,
+    opensAt,
+    closesAt,
+    policy,
+    maxViolations,
+    picked,
+    markOverrides,
+    plannedTotalMarks,
+    plannedMcqMarks,
+    plannedShortMarks,
+    plannedDetailedMarks,
+  ]);
+
+  const pickedQuestions = useMemo(
+    () =>
+      bank
+        .filter((q) => picked.includes(q.id))
+        .map((q) => {
+          const raw = markOverrides[q.id];
+          const parsed = raw !== undefined && raw.trim() !== '' ? Number(raw) : q.marks;
+          const safeMarks = !Number.isNaN(parsed) && parsed >= 1 && parsed <= 50 ? parsed : q.marks;
+          return { ...q, marks: safeMarks };
+        }),
+    [bank, picked, markOverrides],
+  );
   const marks = pickedQuestions.reduce((sum, q) => sum + q.marks, 0);
   const opensDate = parseLocalInput(opensAt);
   const closesDate = parseLocalInput(closesAt);
+  const windowMinutes =
+    opensDate && closesDate && closesDate > opensDate
+      ? Math.round((closesDate.getTime() - opensDate.getTime()) / 60000)
+      : null;
   const structure = useMemo(
     () => analyzeStructure({ picked: pickedQuestions, available: bank, durationMinutes: minutes, opensAt: opensDate, closesAt: closesDate }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pickedQuestions, bank, minutes, opensAt, closesAt],
   );
-  const autoMinutes = pickedQuestions.length > 0 ? Math.min(300, Math.max(10, structure.suggestedMinutes)) : 30;
+  const autoMinutes =
+    pickedQuestions.length > 0
+      ? Math.min(300, Math.max(10, structure.suggestedMinutes))
+      : windowMinutes !== null && windowMinutes >= 10 && windowMinutes <= 300
+      ? windowMinutes
+      : 30;
   useEffect(() => {
     if (!durationManual) {
       setMinutes(autoMinutes);
     }
   }, [durationManual, autoMinutes]);
+
+  const applyWindowMinutes = (nextOpens: string, nextCloses: string) => {
+    if (durationManual) return;
+    const o = parseLocalInput(nextOpens);
+    const c = parseLocalInput(nextCloses);
+    if (o && c && c > o) {
+      const diff = Math.round((c.getTime() - o.getTime()) / 60000);
+      if (diff >= 1) {
+        setMinutes(Math.min(300, diff));
+      }
+    }
+  };
   const toggle = (id: string) => setPicked((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]));
 
   const toggleGroup = (items: Question[]) => {
@@ -131,14 +250,24 @@ export const BuildExamPage: React.FC = () => {
     setBusy(true);
     setMessage('');
     try {
+      const questionMarks: Record<string, number> = {};
+      for (const pq of pickedQuestions) {
+        const orig = bank.find((b) => b.id === pq.id);
+        if (orig && pq.marks !== orig.marks) {
+          questionMarks[pq.id] = pq.marks;
+        }
+      }
       // The API expects at least 10 for this field and replaces it with the real total.
       await papersApi.publish({
         title, class_level: classLevel, subject, duration_minutes: minutes, total_marks: Math.max(10, marks), question_ids: picked,
+        ...(Object.keys(questionMarks).length > 0 ? { question_marks: questionMarks } : {}),
         opens_at: (opensDate ?? new Date()).toISOString(), closes_at: closesDate?.toISOString(),
         violation_policy: policy, max_violations: maxViolations,
       });
       setMessage(`Published "${title}" to students.`);
       setPicked([]);
+      setMarkOverrides({});
+      try { localStorage.removeItem(EXAM_DRAFT_KEY); } catch { /* ignore */ }
       await loadExamMetadata();
       await queryClient.invalidateQueries({ queryKey: apiKey('/teacher/exams') });
     } catch (err) {
@@ -190,26 +319,57 @@ export const BuildExamPage: React.FC = () => {
         <div className="flex flex-col gap-1.5">
           {items.map((q) => {
             const kind = inferQuestionKind(q);
+            const isPicked = picked.includes(q.id);
+            const overrideVal = markOverrides[q.id];
+            const displayMarks = overrideVal !== undefined ? overrideVal : String(q.marks);
             return (
-              <label
+              <div
                 key={q.id}
-                className="flex items-start gap-gutter-sm py-1.5 px-2 rounded hover:bg-light-surface dark:hover:bg-dark-surface cursor-pointer"
+                className="flex items-start gap-gutter-sm py-1.5 px-2 rounded hover:bg-light-surface dark:hover:bg-dark-surface"
               >
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  checked={picked.includes(q.id)}
-                  onChange={() => toggle(q.id)}
-                />
-                <span className="flex-1 font-body text-body-md">{formatMathText(q.stem)}</span>
+                <label className="flex items-start gap-gutter-sm flex-1 min-w-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={isPicked}
+                    onChange={() => toggle(q.id)}
+                  />
+                  <span className="flex-1 font-body text-body-md">{formatMathText(q.stem)}</span>
+                </label>
                 <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                   {showUsedTag && <StatusBadge label="Recently Used" tone="neutral" />}
                   <StatusBadge label={KIND_LABELS[kind]} tone={KIND_TONES[kind]} />
-                  <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {q.marks}M · {q.chapter}
-                  </span>
+                  {isPicked ? (
+                    <label className="inline-flex items-center gap-1 font-label text-label-sm">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label={`Marks for ${q.stem.slice(0, 30)}`}
+                        value={displayMarks}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9]/g, '');
+                          setMarkOverrides((prev) => ({
+                            ...prev,
+                            [q.id]: raw === '' ? '' : String(Math.min(50, Number(raw))),
+                          }));
+                        }}
+                        onBlur={() => {
+                          const n = Number(markOverrides[q.id]);
+                          if (markOverrides[q.id] === '' || Number.isNaN(n) || n < 1) {
+                            setMarkOverrides((prev) => ({ ...prev, [q.id]: String(q.marks) }));
+                          }
+                        }}
+                        className="w-12 h-7 text-center rounded border border-light-primary/60 dark:border-dark-primary/60 bg-light-surface dark:bg-dark-surface font-mono text-mono-sm"
+                      />
+                      <span>M · {q.chapter}</span>
+                    </label>
+                  ) : (
+                    <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {q.marks}M · {q.chapter}
+                    </span>
+                  )}
                 </div>
-              </label>
+              </div>
             );
           })}
         </div>
@@ -277,22 +437,36 @@ export const BuildExamPage: React.FC = () => {
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Duration (minutes, 10-300)
               </span>
-              {durationManual ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDurationManual(false);
-                    setMinutes(autoMinutes);
-                  }}
-                  className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
-                >
-                  Reset to auto ({autoMinutes}m)
-                </button>
-              ) : (
-                <span className="font-label text-label-sm text-light-success dark:text-dark-success">
-                  Auto-calculated
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {durationManual ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDurationManual(false);
+                      setMinutes(autoMinutes);
+                    }}
+                    className="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline cursor-pointer"
+                  >
+                    Reset to auto ({autoMinutes}m)
+                  </button>
+                ) : (
+                  <span className="font-label text-label-sm text-light-success dark:text-dark-success">
+                    Auto-calculated
+                  </span>
+                )}
+                {windowMinutes !== null && windowMinutes >= 10 && windowMinutes <= 300 && windowMinutes !== minutes && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDurationManual(true);
+                      setMinutes(windowMinutes);
+                    }}
+                    className="font-label text-label-sm text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
+                  >
+                    Match window ({windowMinutes}m)
+                  </button>
+                )}
+              </div>
             </div>
             <input
               className={input}
@@ -314,7 +488,10 @@ export const BuildExamPage: React.FC = () => {
             <DateTimePicker
               ariaLabel="Opens at"
               value={opensAt}
-              onChange={setOpensAt}
+              onChange={(next) => {
+                setOpensAt(next);
+                applyWindowMinutes(next, closesAt);
+              }}
               presets={[
                 { label: 'Next slot', getDate: startOfNextSlot },
                 { label: '+15m', getDate: () => new Date(Date.now() + 15 * 60_000) },
@@ -335,7 +512,10 @@ export const BuildExamPage: React.FC = () => {
             <DateTimePicker
               ariaLabel="Closes at"
               value={closesAt}
-              onChange={setClosesAt}
+              onChange={(next) => {
+                setClosesAt(next);
+                applyWindowMinutes(opensAt, next);
+              }}
               presets={[
                 {
                   label: `+${minutes}m (Duration)`,
@@ -409,6 +589,58 @@ export const BuildExamPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Planned Structure & Total Marks Blueprint */}
+      <div className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 className="font-headline text-headline-sm">Planned Structure &amp; Total Marks</h2>
+          <span className="font-mono text-mono-sm tabular-nums">
+            Selected: <strong>{marks}</strong> / Planned: <strong>{plannedTotalMarks || '—'}</strong> Marks
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+          <Field label="Planned Total Marks">
+            <input
+              className={input}
+              type="text"
+              inputMode="numeric"
+              value={plannedTotalMarks}
+              onChange={(e) => setPlannedTotalMarks(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="e.g. 20"
+            />
+          </Field>
+          <Field label="Section A (MCQ Marks)">
+            <input
+              className={input}
+              type="text"
+              inputMode="numeric"
+              value={plannedMcqMarks}
+              onChange={(e) => setPlannedMcqMarks(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="Optional"
+            />
+          </Field>
+          <Field label="Section B (Short Marks)">
+            <input
+              className={input}
+              type="text"
+              inputMode="numeric"
+              value={plannedShortMarks}
+              onChange={(e) => setPlannedShortMarks(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="Optional"
+            />
+          </Field>
+          <Field label="Section C (Detailed Marks)">
+            <input
+              className={input}
+              type="text"
+              inputMode="numeric"
+              value={plannedDetailedMarks}
+              onChange={(e) => setPlannedDetailedMarks(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="Optional"
+            />
+          </Field>
+        </div>
+      </div>
+
       <div className={card}>
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm mb-2">
           <h2 className="font-headline text-headline-sm">Approved questions ({filteredBank.length})</h2>
@@ -442,11 +674,45 @@ export const BuildExamPage: React.FC = () => {
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-gutter-sm">
-        <button type="button" className={button} disabled={busy || !structure.canPublish} onClick={publish}>
-          {busy ? <Spinner size="sm" /> : `Publish exam (${picked.length} Qs · ${marks} marks)`}
-        </button>
-        {message && <span role="status" className="font-body text-body-sm">{message}</span>}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          <button
+            type="button"
+            className={`${button} disabled:opacity-45`}
+            disabled={busy || !structure.canPublish}
+            onClick={publish}
+          >
+            {busy ? <Spinner size="sm" /> : `Publish exam (${picked.length} Qs · ${marks} marks)`}
+          </button>
+          {picked.length > 0 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setPicked([]);
+                setMarkOverrides({});
+                setDurationManual(false);
+                try { localStorage.removeItem(EXAM_DRAFT_KEY); } catch { /* ignore */ }
+              }}
+              className="px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:bg-light-surface-container-hover font-label text-label-md cursor-pointer"
+            >
+              Clear Selection
+            </button>
+          )}
+          {message && <span role="status" className="font-body text-body-sm">{message}</span>}
+        </div>
+        {!structure.canPublish && (
+          <div
+            role="alert"
+            className="rounded border border-light-warning/40 dark:border-dark-warning/40 bg-light-warning-tint dark:bg-dark-warning-tint px-3 py-2 font-body text-body-sm text-light-on-warning-tint dark:text-dark-on-warning-tint"
+          >
+            <strong>Cannot publish yet:</strong>{' '}
+            {structure.checks
+              .filter((c) => c.level === 'block')
+              .map((c) => c.text)
+              .join(' · ')}
+          </div>
+        )}
       </div>
 
       <ExamStructurePanel structure={structure} durationMinutes={minutes} />

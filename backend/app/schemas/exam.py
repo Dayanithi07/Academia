@@ -28,6 +28,7 @@ class ExamCreate(BaseModel):
     total_marks: int = Field(..., ge=10, le=200)
     publish: bool = False
     question_ids: list[UUID] | None = Field(default=None, max_length=500)
+    question_marks: dict[str, int] | None = Field(default=None, max_length=500)
     opens_at: datetime | None = None
     closes_at: datetime | None = None
     violation_policy: Literal["warn", "auto_submit"] = "warn"
@@ -55,6 +56,7 @@ class ExamOut(BaseModel):
     closes_at: datetime | None = None
     violation_policy: str = "warn"
     max_violations: int = 3
+    question_marks: dict[str, int] | None = None
 
     model_config = {"from_attributes": True}
 
@@ -96,6 +98,7 @@ class ExamStartResponse(BaseModel):
     saved_marked_ids: list[str] = []
     violation_policy: str = "warn"
     max_violations: int = 3
+    question_marks: dict[str, int] | None = None
     violation_count: int = 0
 
 

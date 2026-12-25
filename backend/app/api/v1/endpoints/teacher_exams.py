@@ -114,18 +114,19 @@ async def get_exam_script_detail(
     for q in questions:
         qid = str(q.id)
         given = answers.get(qid)
+        q_marks = ExamService.effective_marks(exam, q)
         is_mcq = bool(q.options)
-        kind = "mcq" if is_mcq else ("detailed" if q.marks >= 4 else "short")
+        kind = "mcq" if is_mcq else ("detailed" if q_marks >= 4 else "short")
         auto_awarded = None
         if is_mcq and q.correct_option is not None:
-            auto_awarded = float(q.marks) if str(given).strip() == str(q.correct_option) else 0.0
+            auto_awarded = float(q_marks) if str(given).strip() == str(q.correct_option) else 0.0
         awarded_marks = float(saved_marks[qid]) if qid in saved_marks else auto_awarded
         items.append(
             {
                 "question_id": qid,
                 "stem": q.stem,
                 "kind": kind,
-                "marks": q.marks,
+                "marks": q_marks,
                 "chapter": q.chapter,
                 "topic": q.topic,
                 "options": q.options,
