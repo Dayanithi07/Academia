@@ -109,6 +109,12 @@
 2. **Frontend → Backend Integration:**
    - [ ] Replace remaining `mockApi.ts` calls in `frontend/src/` with `apiClient.ts` + TanStack Query.
 3. **Go-Live Deployment:**
-   - [ ] Select and deploy Backend + Worker container (`Dockerfile`, `start.sh`) to a $0 Python/Docker host (Convex is incompatible as it only runs JS/TS) with `DATABASE_URL`, `REDIS_URL`, `R2_*`, `GEMINI_API_KEY`, `JWT_SECRET_KEY`, and `SENTRY_DSN` (`https://3d679f55ed520ac88820acfd06da80ec@o4512646766657536.ingest.de.sentry.io/4512646821052496`) configured.
+   - [ ] Select and deploy Backend + Worker container (`Dockerfile`, `start.sh`) to a $0 Python/Docker host (Convex is incompatible as it only runs JS/TS) with `DATABASE_URL`, `REDIS_URL`, `R2_*`, `GEMINI_API_KEY`, `JWT_SECRET_KEY`, and `SENTRY_DSN` (`<your Sentry DSN, set as a server secret>`) configured.
    - [ ] Deploy `frontend/dist` to **Cloudflare Pages** with `VITE_API_BASE_URL` pointing to the backend URL, then update `CORS_ORIGINS` on the backend.
    - [ ] Run `k6 run scripts/k6_exam_submit.js` (100-VU exam submit test) against staging/production.
+4. **Secrets hygiene (Sentry DSN was committed earlier and is in git history on `origin/main` and `origin/development`):**
+   - [ ] In Sentry (Project Settings → Client Keys), create a new key and **disable or delete the old one**. Replacing the value in `.env` alone does not revoke it.
+   - [ ] Put the new `SENTRY_DSN` in local `.env` (git-ignored) and in the secret settings of every host that runs the backend and worker (and CI, if used). Never commit it to a file.
+   - [ ] Confirm `.env.example` holds only placeholders.
+   - [ ] After the old key is revoked, no history rewrite or force-push is needed.
+   - [ ] If the secret scanner still flags `backend/tests/test_demo_seed.py` in older commits, add an allowlist entry for that file.

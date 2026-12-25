@@ -169,8 +169,56 @@ Audited all 5 Admin Portal pages (`AdminDashboardPage.tsx`, `AdminSchoolsPage.ts
 
 ## Future Implementations (Product Roadmap)
 
+- **Real-Time AI Recommendations (Practice + Live Exam Telemetry)**:
+  - *Current behavior*: `StudentAnalyticsService.recommendations` (`backend/app/services/student_analytics.py`) computes `cold_start_rank` + `warm_start_rank` using `ai_engine.recommendations.Recommender` from submitted `ExamAttempt` rows and approved bank questions, served via `GET /api/v1/student/recommendations` (cached 120 s under `cp.STUDENT` and loaded once per snapshot on login/submit). Question Bank practice interactions are not persisted to `ExamAttempt` or streamed into the recommender.
+  - *Pending upgrade*: Persist practice-test attempts/interactions, trigger real-time recalculation (or push/WebSocket/SSE updates) on every graded exam or practice submission, and invalidate/refresh `Performance & AI` recommendations immediately without requiring a full page reload.
 - **Shared Teacher Workspace (Same School · Same Subject · Same Section)**:
   - Allow teachers belonging to the same `school_id`, teaching the same `subject`, and assigned to the same `section` (e.g., Class 12-A Physics) to collaborate in a shared paper-authoring workspace (co-creating, editing, commenting, and assembling question papers together before submitting to HOD).
   - Requires `section` assignment on `users` / `papers` (or a `teacher_workspaces` / `workspace_members` table) with tenant + subject + section access scoping.
 - No password-reset email endpoint or notifications service exists yet; `scripts/seed.py` was removed.
 - **Guardrail deviation:** `session_store.py` Redis timeouts are connect 3.0 s / read 2.5 s against remote Valkey.
+
+## Caching (2026-12-23)
+
+Implemented and documented in `docs/architecture/CACHING.md`: Valkey response cache with tag invalidation, ETag revalidation, browser data cache, immutable asset headers, non-blocking first load.
+
+Open or accepted limits (details in CACHING.md section 9):
+- A read that loaded old data just before a write can store it just after the write cleared the key; the TTL (30 s – 5 min) bounds it.
+- The extraction worker writes to the database directly and does not clear cache entries; teachers see a paper's new status within 30 s.
+- Grants that expire by date raise no event; entries that include a granted school's questions live at most 60 s.
+- `POST /auth/login` writes an audit entry; the audit cache is TTL-only (20 s) so no cache call sits on the login path. Do not add one.
+- Not built: IndexedDB persistence and a service worker (risk of serving stale builds outweighs the gain).
+- `frontend/public/_headers` is read by Cloudflare Pages / Netlify only; any other host needs the equivalent rules.
+
+## Production hardening (agent)
+
+Done:
+- Password reset: `POST /auth/forgot-password` (generic reply, rate limited per email and IP, scope "reset") and `POST /auth/reset-password` (strength check, single-use token, 30 min TTL, only the SHA-256 of the token is stored in Valkey, audit `auth.password_reset`). Frontend: Forgot Password modal now sends the request; new `ResetPasswordPage` (route `/reset-password` must be registered in `App.tsx`).
+- Security headers: CSP and the other headers in `frontend/public/_headers`; the inline `onload` font loader in `index.html` was replaced by a plain stylesheet link; HSTS added by the backend when `ENVIRONMENT == "production"`.
+- Pagination: `limit` (default 500, max 1000) / `offset` and an `X-Total-Count` header on `/admin/users`, `/admin/audit-logs`, `/admin/content`, `/teacher/papers`. Responses stay JSON arrays. `/question-bank` was not touched.
+- Observability: `X-Request-ID` middleware (also in the 500 body as `request_id`), one structured log line per request, `GET /ready` (database and Valkey, 2 s timeout, 200/503).
+- Input limits added to the pydantic schemas (question text, titles/subjects, answers, id lists, CSV size, grading score and remarks).
+
+Still needs the owner:
+- Replace `https://YOUR-API-HOST` in the CSP `connect-src` in `frontend/public/_headers`, and set `FRONTEND_URL` on the backend (reset links fall back to the first CORS origin).
+- Password reset does not end other sessions: sessions are revoked per session id only, so a per-user revocation (for example a `password_changed_at` check on refresh) needs a change in `session_store.py` / `auth_service.refresh`.
+- Resend must have a verified sending domain, or reset emails only reach the account owner (the default sender is the sandbox address).
+- The audit-log and content lists are sliced in Python after loading (no SQL `LIMIT`); add repository-level paging if those tables grow large.
+- Point the load balancer / uptime check at `/ready` if wanted; `/health` is unchanged.
+
+## Status after the parallel hardening pass (2026-12-23)
+
+**Done:** client stale-while-revalidate cache + prefetch + `/sync` poller; server cache v2 (version counters, `/sync`, one-round-trip bank hits, worker cache clearing); password reset flow; request IDs, `/ready`, CSP + HSTS, input limits, pagination headers; demo seed repaired (`DEMO_PASSWORD`), refreshed e2e spec, CI with vitest, README quick-start; real notifications for every role (fake HOD/Teacher dropdown items removed).
+
+**Still open (need the owner or a design decision):**
+- Non-`BYPASSRLS` database role with strict RLS (infrastructure).
+- Rotate the shared demo password on hosted demos; rotate the Sentry DSN that was in README history if it is considered private.
+- Replace `YOUR-API-HOST` in `frontend/public/_headers`, set `FRONTEND_URL`, verify the CSP in a browser, deploy the headers on the real host.
+- Resend needs a verified sending domain for reset emails to reach users other than the account owner.
+- Password reset does not end other sessions (needs a per-user session revocation in `session_store.py`).
+- Pagination of `/admin/audit-logs`, `/admin/content`, `/teacher/papers` is applied after loading everything; add SQL `LIMIT` in the repositories.
+- Pages that load in `useEffect` (UploadPaper, BuildExam, PaperReview, StudentBank) are not on `useApi`, so they do not live-update after a background refresh.
+- No paper-delete endpoint (the e2e cleanup leaves an empty paper row); `frontend/playwright.config.ts` has a stale baseURL.
+- Access token still in `localStorage`; `session_store.py` timeouts differ from the 0.25 s guardrail (documented).
+- Strict examination workflow: planned in `docs/architecture/EXAM_WORKFLOW_PLAN.md`, not started.
+- Product features: subjective-answer model and AI grading, adaptive practice, blueprint exam generator, invite onboarding, shared teacher workspace.

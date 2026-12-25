@@ -182,15 +182,17 @@ class DuplicateFlag(Base):
     )
     similarity_score: Mapped[float] = mapped_column(Float, nullable=False)
     resolution: Mapped[str] = mapped_column(
-        String(16), nullable=False, default="Pending"
+        String(24), nullable=False, default="Pending"
     )
+    hod_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    teacher_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     __table_args__ = (
         CheckConstraint(
-            "resolution IN ('Pending', 'Retained', 'Flagged')",
+            "resolution IN ('Pending', 'Retained', 'Flagged', 'TeacherReview', 'TeacherKept', 'Removed')",
             name="ck_duplicate_flags_resolution",
         ),
     )

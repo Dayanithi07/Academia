@@ -1,3 +1,4 @@
+import { enterFullscreen } from '../../lib/useExamIntegrity';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SkeletonList } from '../../components/common/Loader';
@@ -24,6 +25,10 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
     (e) => e.status === 'Live Now' || e.status === 'Upcoming'
   );
   const completedExams = exams.filter((e) => e.status === 'Submitted');
+  const resolvedSelectedId =
+    selectedExamId && exams.some((e) => e.id === selectedExamId)
+      ? selectedExamId
+      : activeExams[0]?.id ?? null;
 
   return (
     <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
@@ -81,7 +86,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
       ) : activeTab === 'active' && (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md lg:gap-gutter-lg items-stretch">
           {activeExams.map((exam) => {
-            const isSelected = selectedExamId === exam.id;
+            const isSelected = resolvedSelectedId === exam.id;
             const isLive = exam.status === 'Live Now';
 
             return (
@@ -167,10 +172,11 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
                       </button>
                       <button
                         type="button"
+                        disabled={exam.status === 'Submitted' || Boolean(exam.attemptId)}
                         onClick={() => navigate(`/student/exams/${exam.id}/live`)}
-                        className="col-span-2 sm:ml-auto px-gutter-md py-2.5 sm:py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg cursor-pointer"
+                        className="col-span-2 sm:ml-auto px-gutter-md py-2.5 sm:py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Start Examination
+                        {exam.status === 'Submitted' || exam.attemptId ? 'Submitted' : 'Start Examination'}
                       </button>
                     </>
                   ) : (
@@ -290,12 +296,14 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
             >
               Close
             </button>
-            {instructionsExam?.status === 'Live Now' && (
+            {instructionsExam?.status === 'Live Now' && !instructionsExam?.attemptId && (
               <button
                 type="button"
                 onClick={() => {
                   const targetId = instructionsExam.id;
                   setInstructionsExam(null);
+                  // Must run inside this click: browsers refuse fullscreen without a user gesture.
+                  void enterFullscreen();
                   navigate(`/student/exams/${targetId}/live`);
                 }}
                 className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"

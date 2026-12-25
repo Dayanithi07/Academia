@@ -1,11 +1,28 @@
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
+import re
 from uuid import UUID
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.question_bank import Paper, Question, QuestionVersion
+from app.models.question_bank import DuplicateFlag, Paper, Question, QuestionVersion
 from app.repositories.paper_repo import PaperRepository
 from app.schemas.paper import QuestionCreate, QuestionUpdate
+
+
+def _normalize_stem(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", text.lower())).strip()
+
+
+def _stem_similarity(a: str, b: str) -> float:
+    na, nb = _normalize_stem(a), _normalize_stem(b)
+    if not na or not nb:
+        return 0.0
+    seq = SequenceMatcher(None, na, nb).ratio()
+    ta, tb = set(na.split()), set(nb.split())
+    jaccard = len(ta & tb) / max(1, len(ta | tb))
+    return max(seq, jaccard)
 
 
 class PaperService:
@@ -24,7 +41,140 @@ class PaperService:
                 detail=f"Cannot submit paper in '{paper.status}' status",
             )
         paper.status = "Submitted"
+        if school_id is not None:
+            await self._flag_text_duplicates(paper_id, school_id)
         return await self.repo.save_paper(paper)
+
+    async def _flag_text_duplicates(self, paper_id: UUID, school_id: UUID) -> None:
+        paper_qs = await self.repo.list_paper_questions(paper_id, school_id=school_id)
+        if not paper_qs:
+            return
+        all_school_qs = (
+            await self.repo.db.execute(
+                select(Question).where(
+                    Question.school_id == school_id,
+                    Question.paper_id != paper_id,
+                )
+            )
+        ).scalars().all()
+        if not all_school_qs:
+            return
+        existing_flags = (
+            await self.repo.db.execute(
+                select(DuplicateFlag).where(DuplicateFlag.school_id == school_id)
+            )
+        ).scalars().all()
+        seen_pairs = {
+            (f.source_question_id, f.candidate_question_id) for f in existing_flags
+        } | {(f.candidate_question_id, f.source_question_id) for f in existing_flags}
+        already_checked_candidates = {f.candidate_question_id for f in existing_flags}
+
+        for pq in paper_qs:
+            # Skip recomputation if this question already has saved duplicate flags from upload
+            if pq.id in already_checked_candidates:
+                continue
+            for other in all_school_qs:
+                if (pq.id, other.id) in seen_pairs:
+                    continue
+                sim = _stem_similarity(pq.stem, other.stem)
+                if sim >= 0.72:
+                    seen_pairs.add((pq.id, other.id))
+                    self.repo.db.add(
+                        DuplicateFlag(
+                            school_id=school_id,
+                            source_question_id=other.id,
+                            candidate_question_id=pq.id,
+                            similarity_score=round(sim, 4),
+                            resolution="Pending",
+                        )
+                    )
+
+    async def accept_unique_questions(self, paper_id: UUID, school_id: UUID) -> dict:
+        paper = await self.repo.get_paper(paper_id, school_id=school_id)
+        if not paper:
+            raise HTTPException(status_code=404, detail="Paper not found")
+        if paper.status != "Submitted":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Only Submitted papers can accept unique questions",
+            )
+        questions = await self.repo.list_paper_questions(paper_id, school_id=school_id)
+        q_ids = [q.id for q in questions]
+        active_flags = (
+            await self.repo.db.execute(
+                select(DuplicateFlag).where(
+                    DuplicateFlag.school_id == school_id,
+                    DuplicateFlag.resolution.in_(["Pending", "TeacherReview"]),
+                    DuplicateFlag.candidate_question_id.in_(q_ids),
+                )
+            )
+        ).scalars().all() if q_ids else []
+        flagged_ids = {f.candidate_question_id for f in active_flags}
+        accepted_count = 0
+        for q in questions:
+            if q.id not in flagged_ids and q.status != "Approved":
+                q.status = "Approved"
+                accepted_count += 1
+        await self.repo.save_paper(paper)
+        return {
+            "paper_id": str(paper.id),
+            "accepted_count": accepted_count,
+            "flagged_count": len(flagged_ids),
+            "paper_status": paper.status,
+        }
+
+    async def respond_to_duplicate(
+        self,
+        flag_id: UUID,
+        school_id: UUID,
+        action: str,
+        note: str | None = None,
+    ) -> tuple[DuplicateFlag, Question | None, Paper | None]:
+        from sqlalchemy import delete as sql_delete
+
+        flag = (
+            await self.repo.db.execute(
+                select(DuplicateFlag).where(
+                    DuplicateFlag.id == flag_id,
+                    DuplicateFlag.school_id == school_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if not flag:
+            raise HTTPException(status_code=404, detail="Duplicate flag not found")
+        if flag.resolution != "TeacherReview":
+            raise HTTPException(
+                status_code=409,
+                detail="This duplicate is not currently awaiting teacher review",
+            )
+        candidate = await self.repo.get_question(flag.candidate_question_id, school_id=school_id)
+        paper = await self.repo.get_paper(candidate.paper_id, school_id=school_id) if candidate else None
+
+        if action == "remove":
+            flag.resolution = "Removed"
+            if candidate:
+                await self.repo.db.execute(
+                    sql_delete(QuestionVersion).where(
+                        QuestionVersion.question_id == candidate.id,
+                        QuestionVersion.school_id == school_id,
+                    )
+                )
+                await self.repo.db.delete(candidate)
+        else:
+            if not note or len(note.strip()) < 3:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Please provide a note (at least 3 characters) to keep this question",
+                )
+            flag.teacher_note = note.strip()
+            flag.resolution = "TeacherKept"
+
+        await self.repo.db.commit()
+        await self.repo.db.refresh(flag)
+        from app.core import cache_policy
+
+        await cache_policy.papers_changed(school_id)
+        return flag, candidate, paper
 
     async def approve_paper(
         self,

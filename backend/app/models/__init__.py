@@ -1,4 +1,4 @@
-from app.models.exam import AuditLog, Exam, ExamAttempt
+from app.models.exam import AttemptEvent, AuditLog, Exam, ExamAttempt
 from app.models.governance import ContentGrant, TakedownRequest
 from app.models.notification import Notification
 from app.models.question_bank import DuplicateFlag, Paper, Question, QuestionVersion
@@ -6,6 +6,7 @@ from app.models.school import School
 from app.models.user import User
 
 __all__ = [
+    "AttemptEvent",
     "School",
     "User",
     "TakedownRequest",

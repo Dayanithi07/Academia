@@ -21,7 +21,7 @@ class SchoolCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=255)
     code: str = Field(..., min_length=2, max_length=32)
     board: str = Field(..., pattern="^(CBSE|ICSE)$")
-    classes: list[int] = Field(..., min_length=1)
+    classes: list[int] = Field(..., min_length=1, max_length=12)
     status: str = Field(default="Active", pattern="^(Active|Inactive)$")
 
 
@@ -29,7 +29,7 @@ class SchoolUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=255)
     code: str | None = Field(default=None, min_length=2, max_length=32)
     board: str | None = Field(default=None, pattern="^(CBSE|ICSE)$")
-    classes: list[int] | None = Field(default=None, min_length=1)
+    classes: list[int] | None = Field(default=None, min_length=1, max_length=12)
     status: str | None = Field(default=None, pattern="^(Active|Inactive)$")
 
 
@@ -71,7 +71,7 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=2, max_length=255)
     email: EmailStr | None = None
     school_id: UUID | None = None
     role: str | None = Field(default=None, pattern="^(Admin|HOD|Teacher|Student)$")
@@ -97,12 +97,12 @@ class UserOut(BaseModel):
 
 
 class BulkImportRequest(BaseModel):
-    csv_text: str
+    csv_text: str = Field(..., max_length=1_000_000)
 
 
 class ContentGrantCreate(BaseModel):
-    source_school: str
-    target_school: str
+    source_school: str = Field(..., max_length=255)
+    target_school: str = Field(..., max_length=255)
     resource_title: str = Field(..., min_length=2, max_length=255)
     expires_at: datetime
 

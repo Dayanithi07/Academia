@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { prefetchRoute } from '../../lib/prefetch';
 import { getUserName } from '../../services/apiClient';
 import {
   Activity,
@@ -80,6 +81,8 @@ interface AppShellProps {
   bankQuestions?: BankQuestionItem[];
   teacherExams?: TeacherExamRecord[];
   notifications: NotificationItem[];
+  /** Shown under the student's name, for example "Class 12". */
+  studentLabel?: string;
   onMarkAllRead: () => void;
 }
 
@@ -93,7 +96,7 @@ const ADMIN_NAV_ITEMS = [
 
 const HOD_NAV_ITEMS = [
   { path: '/hod', label: 'HOD Dashboard', Icon: LayoutDashboard },
-  { path: '/hod/submissions', label: 'Pending Submissions', Icon: ClipboardList },
+  { path: '/hod/submissions', label: 'Approved Submissions', Icon: ClipboardList },
   { path: '/hod/duplicates', label: 'Duplicate Review', Icon: GitCompare },
   { path: '/hod/reports', label: 'Academic Reports', Icon: BarChart3 },
 ];
@@ -150,6 +153,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   bankQuestions = [],
   teacherExams = [],
   notifications,
+  studentLabel = 'Student',
   onMarkAllRead,
 }) => {
   const location = useLocation();
@@ -186,17 +190,17 @@ export const AppShell: React.FC<AppShellProps> = ({
     isHod || isTeacher
       ? "St. Xavier's High School · CBSE"
       : isStudent
-        ? 'Class 12 · CBSE'
+        ? studentLabel
         : 'Delhi Public Academy · CBSE';
   const mobileSchoolLabel = isStudent
-    ? 'Class 12 · CBSE'
+    ? studentLabel
     : isHod || isTeacher
       ? "St. Xavier's High School"
       : 'Delhi Public Academy';
   const resolvedMobileSubtitle =
     mobileSubtitle ??
     (isStudent
-      ? 'Academia · Class 12 CBSE'
+      ? `Academia · ${studentLabel}`
       : isTeacher
         ? "Academia · St. Xavier's"
         : isHod
@@ -242,57 +246,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const hodNotifications: NotificationItem[] = [
-    {
-      id: 'hod-notif-1',
-      title: `${pendingSubmissionsCount} Papers Awaiting Review`,
-      detail: 'Pre-Board & Mid-Term papers queued for approval.',
-      timeAgo: '12m ago',
-      path: '/hod/submissions',
-      unread: pendingSubmissionsCount > 0,
-    },
-    {
-      id: 'hod-notif-2',
-      title: `${pendingDuplicatesCount} Semantic Duplicate Pairs`,
-      detail: 'pgvector detected potential question overlaps.',
-      timeAgo: '38m ago',
-      path: '/hod/duplicates',
-      unread: pendingDuplicatesCount > 0,
-    },
-    {
-      id: 'hod-notif-3',
-      title: 'Critical Learning Gap Alert',
-      detail: 'Class 12 Optics · Lens Maker Formula at 48% accuracy.',
-      timeAgo: '2h ago',
-      path: '/hod/reports',
-      unread: false,
-    },
-  ];
-
-  const teacherNotifications: NotificationItem[] = [
-    {
-      id: 't-notif-1',
-      title: `${pendingScriptsCount} Scripts Pending Evaluation`,
-      detail: 'Class 10 Science Mid-Term subjective answers queued.',
-      timeAgo: '18m ago',
-      path: '/teacher/evaluate',
-      unread: pendingScriptsCount > 0,
-    },
-    {
-      id: 't-notif-2',
-      title: 'HOD Returned Pre-Board Set A',
-      detail: 'Q7 marks and chapter tag need correction.',
-      timeAgo: '2h ago',
-      path: '/teacher/papers/tp-phy-12/extract',
-      unread: true,
-    },
-  ];
-
-  const activeNotifications = isTeacher
-    ? teacherNotifications
-    : isHod
-      ? hodNotifications
-      : notifications;
+  const activeNotifications = notifications;
   const unreadCount = activeNotifications.filter((n) => n.unread).length;
   const q = searchQuery.trim().toLowerCase();
 
@@ -417,6 +371,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           <button
             key={path}
             type="button"
+            onMouseEnter={() => prefetchRoute(path)}
+            onFocus={() => prefetchRoute(path)}
             onClick={() => {
               navigate(path);
               if (isMobile) setMobileDrawerOpen(false);

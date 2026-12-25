@@ -3,27 +3,41 @@
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
 
-export type CacheGroup = 'public' | 'admin' | 'bank' | 'papers' | 'exams' | 'student';
+export type CacheGroup = 'public' | 'admin' | 'bank' | 'papers' | 'exams' | 'student' | 'notifications';
 
+/**
+ * ttlMs: age below which the entry is fresh (served, no request).
+ * staleMs: age below which it is stale (served at once and revalidated in the background).
+ * Older than staleMs it is expired and the next read waits for the network.
+ */
 export interface ReadRule {
   match: RegExp;
   ttlMs: number;
+  staleMs: number;
   group: CacheGroup;
 }
 
 export const READ_RULES: ReadRule[] = [
-  { match: /^\/auth\/registration-options/, ttlMs: 5 * MINUTE, group: 'public' },
-  { match: /^\/admin\/(schools|users|grants|content|takedowns)(\?|$)/, ttlMs: 2 * MINUTE, group: 'admin' },
-  { match: /^\/admin\/(telemetry|audit-logs)(\?|$)/, ttlMs: 15 * SECOND, group: 'admin' },
-  { match: /^\/question-bank(\?|$)/, ttlMs: 2 * MINUTE, group: 'bank' },
-  { match: /^\/hod\/reports(\?|$)/, ttlMs: 2 * MINUTE, group: 'bank' },
-  { match: /^\/teacher\/papers(\?|$)/, ttlMs: 30 * SECOND, group: 'papers' },
-  { match: /^\/hod\/(submissions|duplicates|question-edits)(\?|$)/, ttlMs: 30 * SECOND, group: 'papers' },
-  { match: /^\/(teacher|student)\/exams(\?|$)/, ttlMs: 30 * SECOND, group: 'exams' },
-  { match: /^\/student\/results\/[^/]+\/review/, ttlMs: 10 * MINUTE, group: 'student' },
-  { match: /^\/student\/(performance|recommendations|results)(\?|$)/, ttlMs: 2 * MINUTE, group: 'student' },
+  { match: /^\/auth\/registration-options/, ttlMs: 5 * MINUTE, staleMs: HOUR, group: 'public' },
+  { match: /^\/notifications(\?|$)/, ttlMs: 30 * SECOND, staleMs: 5 * MINUTE, group: 'notifications' },
+  { match: /^\/admin\/(schools|users|grants|content|takedowns)(\?|$)/, ttlMs: 5 * MINUTE, staleMs: 30 * MINUTE, group: 'admin' },
+  { match: /^\/admin\/(telemetry|audit-logs)(\?|$)/, ttlMs: 15 * SECOND, staleMs: MINUTE, group: 'admin' },
+  { match: /^\/question-bank(\?|$)/, ttlMs: 5 * MINUTE, staleMs: 30 * MINUTE, group: 'bank' },
+  { match: /^\/hod\/reports(\?|$)/, ttlMs: 5 * MINUTE, staleMs: 30 * MINUTE, group: 'bank' },
+  { match: /^\/teacher\/papers(\?|$)/, ttlMs: MINUTE, staleMs: 10 * MINUTE, group: 'papers' },
+  { match: /^\/hod\/(submissions|duplicates|question-edits)(\?|$)/, ttlMs: MINUTE, staleMs: 10 * MINUTE, group: 'papers' },
+  { match: /^\/(teacher|student)\/exams(\?|$)/, ttlMs: MINUTE, staleMs: 10 * MINUTE, group: 'exams' },
+  // A finished attempt never changes, so it stays usable for the whole browser session.
+  { match: /^\/student\/results\/[^/]+\/review/, ttlMs: HOUR, staleMs: Number.MAX_SAFE_INTEGER, group: 'student' },
+  { match: /^\/student\/(performance|recommendations|results)(\?|$)/, ttlMs: 5 * MINUTE, staleMs: 30 * MINUTE, group: 'student' },
 ];
+
+/** Matches the rule for a GET path, if the path is cacheable at all. */
+export function readRule(path: string): ReadRule | undefined {
+  return READ_RULES.find((rule) => rule.match.test(path));
+}
 
 export interface WriteRule {
   match: RegExp;

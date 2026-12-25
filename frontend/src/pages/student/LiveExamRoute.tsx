@@ -45,6 +45,11 @@ export const LiveExamRoute: React.FC<LiveExamRouteProps> = ({ exams, isDark, onT
       savedMarkedByExam={{ [live.exam.id]: live.markedIds }}
       isDark={isDark}
       onToggleTheme={onToggleTheme}
+      attemptId={live.attemptId}
+      integrity={live.integrity}
+      onAutoSubmitted={() => {
+        void onSubmitted().then(() => navigate('/student/results', { replace: true }));
+      }}
       onAutosaveProgress={async ({ answers, markedIds }) => {
         try {
           await autosave(live.exam.id, live.attemptId, answers, markedIds);

@@ -110,6 +110,17 @@ async def reject_paper(
     return paper
 
 
+@router.post("/papers/{paper_id}/accept-unique")
+async def accept_unique_paper_questions(
+    paper_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await PaperService(db).accept_unique_questions(
+        paper_id, UUID(current_user.school_id)
+    )
+
+
 @router.get("/duplicates", response_model=list[DuplicateOut])
 async def list_duplicates(
     request: Request,
@@ -118,26 +129,45 @@ async def list_duplicates(
 ):
     async def load():
         repo = PaperRepository(db)
-        flags = await repo.list_duplicates(UUID(current_user.school_id))
+        school_id = UUID(current_user.school_id)
+        flags = [
+            f
+            for f in await repo.list_duplicates(school_id)
+            if f.resolution != "Removed"
+        ]
         questions = await repo.get_questions(
             list({i for f in flags for i in (f.source_question_id, f.candidate_question_id)}),
-            school_id=UUID(current_user.school_id),
+            school_id=school_id,
+        )
+        papers = await repo.get_papers_by_ids(
+            list({q.paper_id for q in questions.values()})
         )
 
         def side(question_id: UUID):
             q = questions.get(question_id)
             return DuplicateSideOut.model_validate(q, from_attributes=True) if q else None
 
-        return [
-            DuplicateOut(
-                id=f.id,
-                similarity_score=f.similarity_score,
-                resolution=f.resolution,
-                source=side(f.source_question_id),
-                candidate=side(f.candidate_question_id),
+        visible = []
+        for f in flags:
+            cand = questions.get(f.candidate_question_id)
+            if not cand:
+                continue
+            cand_paper = papers.get(cand.paper_id)
+            # Only list duplicates once the teacher submits the paper (hide Drafts from HOD Duplicate Review).
+            if cand_paper and cand_paper.status == "Draft":
+                continue
+            visible.append(
+                DuplicateOut(
+                    id=f.id,
+                    similarity_score=f.similarity_score,
+                    resolution=f.resolution,
+                    hod_note=f.hod_note,
+                    teacher_note=f.teacher_note,
+                    source=side(f.source_question_id),
+                    candidate=side(f.candidate_question_id),
+                )
             )
-            for f in flags
-        ]
+        return visible
 
     return await cp.serve(
         request, current_user.school_id, cp.DUPLICATES, load, response_type=list[DuplicateOut]
@@ -151,12 +181,41 @@ async def resolve_duplicate(
     current_user: CurrentUser = Depends(require_roles("HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    flag = await PaperRepository(db).resolve_duplicate(
-        flag_id, body.resolution, UUID(current_user.school_id)
+    from sqlalchemy import delete as sql_delete
+    from app.models.question_bank import QuestionVersion
+
+    school_id = UUID(current_user.school_id)
+    repo = PaperRepository(db)
+    flag = await repo.resolve_duplicate(
+        flag_id, body.resolution, school_id, hod_note=body.note
     )
     if not flag:
         raise HTTPException(status_code=404, detail="Duplicate flag not found")
-    return {"id": str(flag.id), "resolution": flag.resolution}
+
+    if body.resolution == "Removed":
+        cand = await repo.get_question(flag.candidate_question_id, school_id=school_id)
+        if cand and cand.status != "Approved":
+            await db.execute(
+                sql_delete(QuestionVersion).where(
+                    QuestionVersion.question_id == cand.id,
+                    QuestionVersion.school_id == school_id,
+                )
+            )
+            await db.delete(cand)
+            await db.commit()
+        await cp.papers_changed(school_id)
+    elif body.resolution == "TeacherReview":
+        cand = await repo.get_question(flag.candidate_question_id, school_id=school_id)
+        paper = await repo.get_paper(cand.paper_id, school_id=school_id) if cand else None
+        if paper and paper.uploaded_by_id:
+            await NotificationRepository(db).emit(
+                school_id=school_id,
+                target_user_id=paper.uploaded_by_id,
+                title="Duplicate Question Check Requested",
+                detail=f"HOD flagged a potential duplicate in '{paper.title}' for your review.",
+                path=f"/teacher/papers/{paper.id}/extract",
+            )
+    return {"id": str(flag.id), "resolution": flag.resolution, "hod_note": flag.hod_note}
 
 
 @router.get("/question-edits", response_model=list[QuestionOut])

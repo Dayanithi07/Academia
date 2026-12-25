@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { apiRequest } from '../../services/apiClient';
+import { useApi } from '../../lib/useApi';
 import type {
   SubjectPerformanceMetric,
   TopicGapRecord,
@@ -30,14 +29,10 @@ export const HodReportsPage: React.FC<HodReportsPageProps> = ({
   const [selectedClass, setSelectedClass] = useState<'12' | '10'>('12');
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
 
-  const { data: liveReport, isLoading: isLoadingReport } = useQuery({
-    queryKey: ['hod', 'reports'],
-    queryFn: () =>
-      apiRequest<{
-        subject_summary: { subject: string; approved_questions: number }[];
-        total_approved: number;
-      }>('/hod/reports'),
-  });
+  const { data: liveReport, isLoading: isLoadingReport } = useApi<{
+    subject_summary: { subject: string; approved_questions: number }[];
+    total_approved: number;
+  }>('/hod/reports');
 
   const isInitialLoading = isLoadingReport && subjectPerformance.length === 0;
 

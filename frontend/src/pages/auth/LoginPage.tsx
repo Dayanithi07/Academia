@@ -9,7 +9,7 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
-import { backendApi } from '../../services/apiClient';
+import { apiRequest, backendApi } from '../../services/apiClient';
 import { Modal } from '../../components/common/Modal';
 
 import type { UserRole } from '../../types/academia';
@@ -28,6 +28,34 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
   const [submitting, setSubmitting] = useState(false);
 
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+  const [forgotError, setForgotError] = useState<string | null>(null);
+
+  const closeForgotModal = () => {
+    setShowForgotModal(false);
+    setForgotEmail('');
+    setForgotMessage(null);
+    setForgotError(null);
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setForgotSending(true);
+    setForgotError(null);
+    try {
+      const data = await apiRequest<{ detail: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email: forgotEmail.trim() }),
+      });
+      setForgotMessage(data.detail);
+    } catch (err) {
+      setForgotError(err instanceof Error ? err.message : 'Could not send the reset link. Try again.');
+    } finally {
+      setForgotSending(false);
+    }
+  };
 
   const handlePortalSelect = (portal: 'Admin' | 'HOD' | 'Teacher' | 'Student') => {
     setSelectedPortal(portal);
@@ -282,21 +310,53 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
         isOpen={showForgotModal}
         title="Forgot your password?"
         subtitle="Password recovery"
-        onClose={() => setShowForgotModal(false)}
+        onClose={closeForgotModal}
       >
-        <div className="flex flex-col gap-gutter-md">
-          <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-            Password recovery by email is not available yet. Please contact your school
-            administrator, who can help you regain access to your account.
-          </p>
-          <button
-            type="button"
-            onClick={() => setShowForgotModal(false)}
-            className="w-full px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
-          >
-            Return to Sign In
-          </button>
-        </div>
+        {forgotMessage ? (
+          <div className="flex flex-col gap-gutter-md">
+            <p role="status" className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+              {forgotMessage}
+            </p>
+            <button
+              type="button"
+              onClick={closeForgotModal}
+              className="w-full px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
+            >
+              Return to Sign In
+            </button>
+          </div>
+        ) : (
+          <form className="flex flex-col gap-gutter-md" onSubmit={handleForgotSubmit}>
+            <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+              Enter your account email and we will send you a link to choose a new password.
+            </p>
+            <input
+              type="email"
+              required
+              value={forgotEmail}
+              onChange={(e) => {
+                setForgotEmail(e.target.value);
+                if (forgotError) setForgotError(null);
+              }}
+              placeholder="name@school.edu.in"
+              autoComplete="email"
+              aria-label="Account email"
+              className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-accent focus:ring-2 focus:ring-light-accent/25"
+            />
+            {forgotError && (
+              <p role="alert" className="font-body text-body-sm text-light-error dark:text-dark-error">
+                {forgotError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={forgotSending}
+              className="w-full px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer disabled:opacity-60"
+            >
+              {forgotSending ? 'Sending...' : 'Send reset link'}
+            </button>
+          </form>
+        )}
       </Modal>
     </div>
   );

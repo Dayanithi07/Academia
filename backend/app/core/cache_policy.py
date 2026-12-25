@@ -107,10 +107,6 @@ async def content_changed(school_id: str | UUID) -> None:
     await cache.invalidate_many([(ADMIN, CONTENT), (str(school_id), BANK)])
 
 
-async def audit_changed() -> None:
-    await cache.invalidate(ADMIN, AUDIT)
-
-
 async def users_changed() -> None:
     await cache.invalidate_many(
         [(ADMIN, USERS), (ADMIN, CONTENT), (PUBLIC, REGISTRATION)]

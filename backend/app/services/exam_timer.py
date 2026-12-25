@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import redis.asyncio as aioredis
 
 from app.core.config import settings
@@ -7,14 +7,10 @@ from app.core.config import settings
 _redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
-async def set_exam_deadline(attempt_id: str, duration_minutes: int) -> datetime:
-    """Store server-enforced deadline in Redis for an exam attempt."""
-    deadline = datetime.now(timezone.utc) + timedelta(minutes=duration_minutes)
-    await _redis.set(
-        f"exam:deadline:{attempt_id}",
-        deadline.isoformat(),
-        ex=duration_minutes * 60 + 3600,
-    )
+async def set_exam_deadline(attempt_id: str, deadline: datetime) -> datetime:
+    """Cache the server-enforced deadline (the attempt row is the source of truth)."""
+    ttl = max(60, int((deadline - datetime.now(timezone.utc)).total_seconds()) + 3600)
+    await _redis.set(f"exam:deadline:{attempt_id}", deadline.isoformat(), ex=ttl)
     return deadline
 
 

@@ -1,5 +1,5 @@
 from uuid import UUID
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import cache_policy
@@ -47,6 +47,46 @@ class PaperRepository:
         await self.db.commit()
         await self.db.refresh(paper)
         await cache_policy.papers_changed(paper.school_id)
+        return paper
+
+    async def delete_paper(self, paper_id: UUID, school_id: UUID) -> Paper | None:
+        paper = await self.get_paper(paper_id, school_id=school_id)
+        if not paper:
+            return None
+        q_ids = list(
+            (
+                await self.db.execute(
+                    select(Question.id).where(
+                        Question.paper_id == paper_id, Question.school_id == school_id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if q_ids:
+            await self.db.execute(
+                delete(DuplicateFlag).where(
+                    DuplicateFlag.school_id == school_id,
+                    or_(
+                        DuplicateFlag.source_question_id.in_(q_ids),
+                        DuplicateFlag.candidate_question_id.in_(q_ids),
+                    ),
+                )
+            )
+        await self.db.execute(
+            delete(QuestionVersion).where(
+                QuestionVersion.paper_id == paper_id, QuestionVersion.school_id == school_id
+            )
+        )
+        await self.db.execute(
+            delete(Question).where(
+                Question.paper_id == paper_id, Question.school_id == school_id
+            )
+        )
+        await self.db.delete(paper)
+        await self.db.commit()
+        await cache_policy.papers_changed(school_id)
         return paper
 
     async def list_paper_questions(
@@ -177,7 +217,11 @@ class PaperRepository:
         return list(res.scalars().all())
 
     async def resolve_duplicate(
-        self, flag_id: UUID, resolution: str, school_id: UUID | None = None
+        self,
+        flag_id: UUID,
+        resolution: str,
+        school_id: UUID | None = None,
+        hod_note: str | None = None,
     ) -> DuplicateFlag | None:
         stmt = select(DuplicateFlag).where(DuplicateFlag.id == flag_id)
         if school_id:
@@ -186,6 +230,8 @@ class PaperRepository:
         flag = res.scalar_one_or_none()
         if flag:
             flag.resolution = resolution
+            if hod_note is not None:
+                flag.hod_note = hod_note.strip() or None
             await self.db.commit()
             await self.db.refresh(flag)
             await cache_policy.duplicates_changed(flag.school_id)

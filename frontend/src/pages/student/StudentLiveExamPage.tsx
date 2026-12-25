@@ -5,6 +5,7 @@ import { Spinner } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
 import { formatMathText } from '../../utils/mathText';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { IntegrityGuard } from '../../components/exam/IntegrityGuard';
 import { getUserName } from '../../services/apiClient';
 import type { StudentAssignedExam } from '../../types/academia';
 
@@ -14,6 +15,9 @@ interface StudentLiveExamPageProps {
   savedMarkedByExam: Record<string, string[]>;
   isDark: boolean;
   onToggleTheme: () => void;
+  attemptId?: string;
+  integrity?: { policy: string; maxViolations: number; violationCount: number };
+  onAutoSubmitted?: () => void;
   onAutosaveProgress: (input: {
     examId: string;
     answers: Record<string, string>;
@@ -40,6 +44,9 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
   savedMarkedByExam,
   isDark,
   onToggleTheme,
+  attemptId,
+  integrity,
+  onAutoSubmitted,
   onAutosaveProgress,
   onSubmitExam,
 }) => {
@@ -68,7 +75,14 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
   const [secondsLeft, setSecondsLeft] = useState<number>(
     () => (exam?.durationMinutes ?? 180) * 60
   );
-  const [autosaveSecondsAgo, setAutosaveSecondsAgo] = useState<number>(4);
+  const [autosaveSecondsAgo, setAutosaveSecondsAgo] = useState<number | null>(null);
+  const lastSavedRef = React.useRef<string>(
+    JSON.stringify({
+      answers: exam ? savedAnswersByExam[exam.id] ?? {} : {},
+      markedIds: exam ? savedMarkedByExam[exam.id] ?? [] : [],
+    })
+  );
+  const textSaveTimerRef = React.useRef<number | null>(null);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -76,9 +90,14 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
   useEffect(() => {
     const timer = window.setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-      setAutosaveSecondsAgo((prev) => (prev >= 12 ? 1 : prev + 1));
+      setAutosaveSecondsAgo((prev) => (prev === null ? null : prev + 1));
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      if (textSaveTimerRef.current !== null) {
+        window.clearTimeout(textSaveTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -114,6 +133,9 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
   const currentResponse = answers[activeQuestion.id] ?? '';
 
   const triggerSave = (nextAnswers: Record<string, string>, nextMarked: string[]) => {
+    const signature = JSON.stringify({ answers: nextAnswers, markedIds: nextMarked });
+    if (signature === lastSavedRef.current) return;
+    lastSavedRef.current = signature;
     setAutosaveSecondsAgo(0);
     void onAutosaveProgress({
       examId: exam.id,
@@ -126,6 +148,17 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
     const nextAnswers = { ...answers, [activeQuestion.id]: optionKey };
     setAnswers(nextAnswers);
     triggerSave(nextAnswers, markedIds);
+  };
+
+  const handleTextAnswerChange = (text: string) => {
+    const nextAnswers = { ...answers, [activeQuestion.id]: text };
+    setAnswers(nextAnswers);
+    if (textSaveTimerRef.current !== null) {
+      window.clearTimeout(textSaveTimerRef.current);
+    }
+    textSaveTimerRef.current = window.setTimeout(() => {
+      triggerSave(nextAnswers, markedIds);
+    }, 1200);
   };
 
   const handleClearResponse = () => {
@@ -164,6 +197,16 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
+      {attemptId && integrity && onAutoSubmitted && (
+        <IntegrityGuard
+          examId={exam.id}
+          attemptId={attemptId}
+          policy={integrity.policy}
+          maxViolations={integrity.maxViolations}
+          violationCount={integrity.violationCount}
+          onAutoSubmitted={onAutoSubmitted}
+        />
+      )}
       {/* Distraction-Free Sticky Exam Header */}
       <header className="px-gutter-md lg:px-gutter-lg py-2.5 lg:py-0 lg:h-16 border-b border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-between gap-gutter-sm sticky top-0 z-20">
         <div className="flex items-center gap-gutter-md min-w-0">
@@ -182,7 +225,11 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
               {getUserName() || 'Student'} · Class {exam.classLevel} {exam.board}
             </span>
             <span className="lg:hidden font-label text-label-sm text-light-on-success-tint dark:text-dark-on-success-tint">
-              ✓ Autosaved {autosaveSecondsAgo}s ago
+              {autosaveSecondsAgo === null
+                ? '✓ Ready'
+                : autosaveSecondsAgo === 0
+                ? '✓ Autosaved just now'
+                : `✓ Autosaved ${autosaveSecondsAgo}s ago`}
             </span>
           </div>
         </div>
@@ -190,7 +237,13 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
         <div className="flex items-center gap-gutter-xs lg:gap-gutter-md shrink-0">
           <div className="hidden lg:inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-full bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint font-label text-label-md">
             <span className="w-2 h-2 rounded-full bg-light-success dark:bg-dark-success" aria-hidden="true" />
-            <span>✓ Autosaved {autosaveSecondsAgo}s ago</span>
+            <span>
+              {autosaveSecondsAgo === null
+                ? '✓ Ready (autosaves on change)'
+                : autosaveSecondsAgo === 0
+                ? '✓ Autosaved just now'
+                : `✓ Autosaved ${autosaveSecondsAgo}s ago`}
+            </span>
           </div>
 
           <div className="px-2 lg:px-gutter-md py-1 lg:py-1.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline flex items-center gap-gutter-xs">
@@ -312,7 +365,7 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
                               : ''
                           }`}
                         >
-                          {opt.text}
+                          {formatMathText(opt.text)}
                         </span>
                       </label>
                     );
@@ -326,7 +379,7 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
                   <textarea
                     rows={6}
                     value={currentResponse}
-                    onChange={(e) => handleSelectOption(e.target.value)}
+                    onChange={(e) => handleTextAnswerChange(e.target.value)}
                     placeholder="Write your step-by-step derivation, laws applied, and final numerical answer with SI units..."
                     className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline p-gutter-md font-body text-body-md focus:outline-none focus:border-light-accent focus-visible:ring-2 focus-visible:ring-light-accent"
                   />
@@ -385,7 +438,7 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
                 }}
                 className="py-2 lg:px-gutter-md lg:py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md lg:text-label-lg cursor-pointer"
               >
-                Save &amp; Next
+                {currentIndex < questions.length - 1 ? 'Save & Next' : 'Finish'}
               </button>
             </div>
           </div>

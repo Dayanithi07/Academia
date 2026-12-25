@@ -20,14 +20,28 @@ const mapValues = (answers: Record<string, string>, fn: (v: string) => string) =
 interface ApiExam {
   id: string; title: string; subject: string; class_level: 10 | 12;
   duration_minutes: number; total_marks: number; status: string;
+  opens_at?: string | null; closes_at?: string | null;
 }
+const fmtTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const windowLabel = (e: ApiExam) => {
+  if (e.status === 'Live') return e.closes_at ? `Open until ${fmtTime(e.closes_at)}` : 'Available now';
+  if (e.status === 'Scheduled' && e.opens_at) return `Opens ${fmtTime(e.opens_at)}`;
+  return e.status === 'Completed' ? 'Closed' : 'Not yet open';
+};
+
 interface ApiAttempt {
   id: string; exam_id: string; started_at: string; submitted_at: string | null;
   score: number | null; max_score: number; status: string;
+  remarks?: string | null;
+  student_confirmed?: boolean;
+  appeal_status?: 'None' | 'Appealed' | 'Resolved' | 'Confirmed';
+  appeal_question_ids?: string[] | null;
+  appeal_reason?: string | null;
 }
 interface ApiReview {
-  question_id: string; chapter: string; topic: string; marks: number;
-  awarded: number; correct: boolean; explanation: string;
+  question_id: string; stem?: string; kind?: 'mcq' | 'short' | 'detailed'; attempted?: boolean;
+  chapter: string; topic: string; marks: number;
+  awarded: number; correct: boolean; teacher_remark?: string; explanation: string;
 }
 
 interface ApiPerformance {
@@ -56,6 +70,18 @@ export async function loadStudentData() {
 
   const studentExams: StudentAssignedExam[] = exams.map((e) => {
     const attempt = done.find((a) => a.exam_id === e.id);
+    const rawMins = attempt
+      ? Math.max(
+          1,
+          Math.round(
+            (new Date(attempt.submitted_at ?? attempt.started_at).getTime() -
+              new Date(attempt.started_at).getTime()) /
+              60000
+          )
+        )
+      : undefined;
+    const timeTakenMinutes =
+      rawMins !== undefined ? Math.min(e.duration_minutes, rawMins) : undefined;
     return {
       id: e.id,
       title: e.title,
@@ -63,12 +89,17 @@ export async function loadStudentData() {
       classLevel: e.class_level,
       board: 'CBSE',
       status: attempt ? 'Submitted' : e.status === 'Live' ? 'Live Now' : 'Upcoming',
-      dueLabel: attempt ? 'Submitted' : e.status === 'Live' ? 'Available now' : 'Not yet open',
+      dueLabel: attempt ? 'Submitted' : windowLabel(e),
       totalMarks: e.total_marks,
       durationMinutes: e.duration_minutes,
       questionCount: e.total_marks,
       attemptId: attempt?.id,
-      scoreSummary: attempt ? `${attempt.score ?? 0} / ${attempt.max_score}` : undefined,
+      timeTakenMinutes,
+      scoreSummary: attempt
+        ? attempt.status === 'Evaluated'
+          ? `${attempt.score ?? 0} / ${attempt.max_score}`
+          : 'Pending evaluation'
+        : undefined,
       questions: [],
     };
   });
@@ -85,14 +116,24 @@ export async function loadStudentData() {
         title: exam?.title ?? 'Examination',
         shortTitle: exam?.title ?? 'Examination',
         subject: exam?.subject ?? '',
-        submittedAt: submitted.toLocaleString(),
-        timeTakenMinutes: Math.max(1, Math.round((submitted.getTime() - new Date(a.started_at).getTime()) / 60000)),
+        submittedAt: submitted.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }),
+        submittedAtIso: a.submitted_at ?? a.started_at,
+        status: a.status === 'Evaluated' ? 'Evaluated' : 'Submitted',
+        studentConfirmed: Boolean(a.student_confirmed),
+        appealStatus: a.appeal_status ?? 'None',
+        appealQuestionIds: a.appeal_question_ids ?? [],
+        appealReason: a.appeal_reason ?? '',
+        teacherRemarks: a.remarks ?? '',
+        timeTakenMinutes: (() => {
+          const raw = Math.max(1, Math.round((submitted.getTime() - new Date(a.started_at).getTime()) / 60000));
+          return exam ? Math.min(exam.duration_minutes, raw) : raw;
+        })(),
         totalScore: a.score ?? 0,
         maxScore: a.max_score,
-        objectiveScore: a.score ?? 0,
-        objectiveMax: a.max_score,
-        subjectiveScore: 0,
-        subjectiveMax: 0,
+        objectiveScore: reviews.filter((r) => (r.kind ?? 'mcq') === 'mcq').reduce((s, r) => s + r.awarded, 0),
+        objectiveMax: reviews.filter((r) => (r.kind ?? 'mcq') === 'mcq').reduce((s, r) => s + r.marks, 0),
+        subjectiveScore: reviews.filter((r) => r.kind && r.kind !== 'mcq').reduce((s, r) => s + r.awarded, 0),
+        subjectiveMax: reviews.filter((r) => r.kind && r.kind !== 'mcq').reduce((s, r) => s + r.marks, 0),
         chapterBreakdown: chapters.map((chapter) => {
           const rows = reviews.filter((r) => r.chapter === chapter);
           const max = rows.reduce((s, r) => s + r.marks, 0);
@@ -102,14 +143,22 @@ export async function loadStudentData() {
         questionReviews: reviews.map((r, i) => ({
           id: r.question_id,
           label: `Q${i + 1}`,
+          stem: r.stem,
+          kind: r.kind,
+          attempted: r.attempted,
           topic: r.topic,
           marksAwarded: r.awarded,
           maxMarks: r.marks,
-          status: r.correct ? 'Correct' : 'Incorrect',
+          status: r.correct ? 'Correct' : r.awarded > 0 ? 'Partial' : 'Incorrect',
+          teacherRemark: r.teacher_remark,
           solution: r.explanation,
         })),
       };
     })
+  );
+
+  studentAttempts.sort((a, b) =>
+    (b.submittedAtIso ?? '').localeCompare(a.submittedAtIso ?? '')
   );
 
   const computedAccuracy = studentAttempts.length
@@ -202,12 +251,20 @@ export async function startExam(exam: StudentAssignedExam) {
     questions: { id: string; stem: string; marks: number; options: string[] | null }[];
     saved_answers: Record<string, string>;
     saved_marked_ids: string[];
+    violation_policy: string;
+    max_violations: number;
+    violation_count: number;
   }>(`/student/exams/${exam.id}/start`, { method: 'POST' });
 
   return {
     attemptId: data.attempt_id,
     answers: mapValues(data.saved_answers, toKey),
     markedIds: data.saved_marked_ids,
+    integrity: {
+      policy: data.violation_policy,
+      maxViolations: data.max_violations,
+      violationCount: data.violation_count,
+    },
     exam: {
       ...exam,
       // The server's deadline wins over the nominal duration (matters on resume).
@@ -228,6 +285,19 @@ export async function startExam(exam: StudentAssignedExam) {
   };
 }
 
+export type ExamEventKind =
+  | 'tab_hidden' | 'fullscreen_exit' | 'window_blur' | 'copy' | 'paste' | 'contextmenu' | 'fullscreen_denied';
+export interface IntegrityState {
+  violation_count: number; max_violations: number; violation_policy: string; auto_submitted: boolean;
+}
+
+export function reportExamEvents(examId: string, attemptId: string, events: { kind: ExamEventKind; duration_ms?: number }[]) {
+  return apiRequest<IntegrityState>(`/student/exams/${examId}/events`, {
+    method: 'POST',
+    body: JSON.stringify({ attempt_id: attemptId, events }),
+  });
+}
+
 export function autosave(examId: string, attemptId: string, answers: Record<string, string>, markedIds: string[]) {
   return apiRequest(`/student/exams/${examId}/autosave`, {
     method: 'PUT',
@@ -239,5 +309,18 @@ export function submit(examId: string, attemptId: string, answers: Record<string
   return apiRequest<{ id: string }>(`/student/exams/${examId}/submit`, {
     method: 'POST',
     body: JSON.stringify({ attempt_id: attemptId, idempotency_key: `submit-${attemptId}`, answers: mapValues(answers, toIndex) }),
+  });
+}
+
+export function confirmStudentResult(attemptId: string) {
+  return apiRequest<ApiAttempt>(`/student/results/${attemptId}/confirm`, {
+    method: 'POST',
+  });
+}
+
+export function appealStudentResult(attemptId: string, questionIds: string[], reason: string) {
+  return apiRequest<ApiAttempt>(`/student/results/${attemptId}/appeal`, {
+    method: 'POST',
+    body: JSON.stringify({ question_ids: questionIds, reason }),
   });
 }

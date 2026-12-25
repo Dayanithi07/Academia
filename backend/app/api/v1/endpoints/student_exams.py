@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +8,9 @@ from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.repositories.exam_repo import ExamRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas.exam import (
+    AppealRequest,
+    AttemptEventsRequest,
+    AttemptEventsResponse,
     AutosaveRequest,
     ExamAttemptOut,
     ExamOut,
@@ -70,8 +74,23 @@ async def autosave_exam(
     )
     if attempt.status != "In Progress":
         raise HTTPException(status_code=409, detail="Attempt already submitted")
+    if attempt.deadline_at is not None and datetime.now(timezone.utc) > attempt.deadline_at:
+        raise HTTPException(status_code=409, detail="Time is up")
     await save_autosave_state(str(body.attempt_id), body.answers, body.marked_ids)
     return {"status": "autosaved", "exam_id": str(exam_id)}
+
+
+@router.post("/exams/{exam_id}/events", response_model=AttemptEventsResponse)
+async def report_attempt_events(
+    exam_id: UUID,
+    body: AttemptEventsRequest,
+    current_user: CurrentUser = Depends(require_roles("Student")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Tab switches, fullscreen exits and similar. Timestamps are taken on the server."""
+    return await ExamService(db).record_events(
+        body, UUID(current_user.user_id), exam_id, UUID(current_user.school_id)
+    )
 
 
 @router.post("/exams/{exam_id}/submit", response_model=ExamAttemptOut)
@@ -135,18 +154,44 @@ async def review_attempt(
         exam = await service.require_school_exam(attempt.exam_id, school_id)
         questions = await service.questions_for(exam)
         answers = attempt.answers or {}
+        saved_marks = (
+            attempt.question_scores.get("marks", {})
+            if isinstance(attempt.question_scores, dict)
+            else {}
+        )
+        saved_remarks = (
+            attempt.question_scores.get("remarks", {})
+            if isinstance(attempt.question_scores, dict)
+            else {}
+        )
+        is_evaluated = attempt.status == "Evaluated"
         review = []
         for q in questions:
-            given = answers.get(str(q.id))
-            correct = q.correct_option is not None and str(given).strip() == str(q.correct_option)
+            qid = str(q.id)
+            given = answers.get(qid)
+            q_marks = ExamService.effective_marks(exam, q)
+            if is_evaluated:
+                if qid in saved_marks:
+                    awarded = float(saved_marks[qid])
+                    correct = awarded >= float(q_marks)
+                else:
+                    correct = q.correct_option is not None and str(given).strip() == str(q.correct_option)
+                    awarded = q_marks if correct else 0
+            else:
+                correct = False
+                awarded = 0
             review.append({
-                "question_id": str(q.id),
+                "question_id": qid,
+                "stem": q.stem,
+                "kind": "mcq" if q.options else ("detailed" if q_marks >= 4 else "short"),
+                "attempted": given is not None and str(given).strip() != "",
                 "chapter": q.chapter,
                 "topic": q.topic,
-                "marks": q.marks,
-                "awarded": q.marks if correct else 0,
+                "marks": q_marks,
+                "awarded": awarded,
                 "correct": correct,
-                "explanation": q.ai_explanation or "",
+                "teacher_remark": saved_remarks.get(qid, "") if is_evaluated else "",
+                "explanation": (q.ai_explanation or "") if is_evaluated else "",
             })
         return review
 
@@ -155,4 +200,31 @@ async def review_attempt(
     return await cp.serve(
         request, cp.user_scope(current_user.user_id), cp.STUDENT, load,
         params={"v": "review", "attempt": str(attempt_id)},
+    )
+
+
+@router.post("/results/{attempt_id}/confirm", response_model=ExamAttemptOut)
+async def confirm_student_result(
+    attempt_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Student")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await ExamService(db).confirm_result(
+        attempt_id, UUID(current_user.user_id), UUID(current_user.school_id)
+    )
+
+
+@router.post("/results/{attempt_id}/appeal", response_model=ExamAttemptOut)
+async def appeal_student_result(
+    attempt_id: UUID,
+    body: AppealRequest,
+    current_user: CurrentUser = Depends(require_roles("Student")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    return await ExamService(db).appeal_result(
+        attempt_id,
+        UUID(current_user.user_id),
+        UUID(current_user.school_id),
+        body.question_ids,
+        body.reason,
     )

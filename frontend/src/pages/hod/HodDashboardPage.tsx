@@ -1,8 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { GitCompare } from 'lucide-react';
-import { apiRequest } from '../../services/apiClient';
+import { useApi } from '../../lib/useApi';
 import type {
   BoardType,
   DuplicatePair,
@@ -27,33 +26,31 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
 }) => {
   const navigate = useNavigate();
 
-  const { data: liveSubmissions, isLoading: isLoadingSubmissions } = useQuery({
-    queryKey: ['hod', 'submissions'],
-    queryFn: () =>
-      apiRequest<
-        {
-          id: string;
-          school_id: string;
-          title: string;
-          board: BoardType;
-          class_level: number;
-          subject: string;
-          chapter: string;
-          topic: string | null;
-          resource_type: string;
-          year: string;
-          r2_key: string;
-          status: HodSubmissionStatus;
-          hod_feedback: string | null;
-          created_at: string;
-        }[]
-      >('/hod/submissions'),
-  });
+  const { data: liveSubmissions, isLoading: isLoadingSubmissions } = useApi<
+    {
+      id: string;
+      school_id: string;
+      title: string;
+      board: BoardType;
+      class_level: number;
+      subject: string;
+      chapter: string;
+      topic: string | null;
+      resource_type: string;
+      year: string;
+      r2_key: string;
+      status: HodSubmissionStatus;
+      hod_feedback: string | null;
+      created_at: string;
+      question_count?: number;
+    }[]
+  >('/hod/submissions');
 
-  const { data: liveDuplicates, isLoading: isLoadingDuplicates } = useQuery({
-    queryKey: ['hod', 'duplicates'],
-    queryFn: () => apiRequest<DuplicatePair[]>('/hod/duplicates'),
-  });
+  const { data: liveDuplicates, isLoading: isLoadingDuplicates } = useApi<DuplicatePair[]>('/hod/duplicates');
+
+  const { data: livePapers } = useApi<{ id: string; status: string; question_count?: number }[]>('/teacher/papers');
+
+  const { data: liveQuestionEdits } = useApi<{ id: string; paper_id: string }[]>('/hod/question-edits');
 
   const isInitialLoading =
     (isLoadingSubmissions || isLoadingDuplicates) && propSubmissions.length === 0;
@@ -69,7 +66,7 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
         classLevel: (p.class_level === 10 ? 10 : 12) as 10 | 12,
         subject: p.subject,
         submittedDate: p.created_at,
-        questionCount: 0,
+        questionCount: p.question_count ?? 0,
         aiConfidence: 0,
         duplicateCount: 0,
         status: p.status,
@@ -84,12 +81,19 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
   const pendingSubmissionsCount = liveSubmissions
     ? submissions.filter(
         (s) => s.status === 'Submitted' || s.status === 'Resubmitted'
-      ).length
+      ).length + (liveQuestionEdits?.length ?? 0)
     : propPendingSubmissionsCount;
 
   const pendingDuplicatesCount = liveDuplicates
     ? liveDuplicates.filter((d) => !d.status || d.status === 'Pending').length
     : propPendingDuplicatesCount;
+
+  const computedReadiness =
+    livePapers && livePapers.length > 0
+      ? Math.round(
+          (livePapers.filter((p) => p.status === 'Approved').length / livePapers.length) * 100
+        )
+      : syllabusReadinessPercent;
 
   const recentPending = submissions.filter(
     (s) => s.status === 'Submitted' || s.status === 'Resubmitted'
@@ -180,13 +184,13 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
                 Syllabus Readiness
               </span>
               <p className="font-mono text-mono-md lg:text-headline-lg tabular-nums">
-                {syllabusReadinessPercent}% Approved
+                {computedReadiness}% Approved
               </p>
             </div>
             <div className="w-full h-1.5 rounded-full bg-light-outline dark:bg-dark-outline overflow-hidden">
               <div
                 className="h-full bg-light-accent dark:bg-dark-accent rounded-full transition-all duration-surface-enter"
-                style={{ width: `${syllabusReadinessPercent}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, computedReadiness))}%` }}
               />
             </div>
           </div>
@@ -201,10 +205,9 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
       >
         <article className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md">
           <div className="flex flex-col gap-gutter-xs">
-            <h2 className="font-headline text-headline-sm">Paper Approval Queue</h2>
+            <h2 className="font-headline text-headline-sm">Approved Submissions</h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Inspect extracted questions against original PDF scans and publish to
-              the approved bank.
+              Browse approved question papers and review any edited questions awaiting re-approval.
             </p>
           </div>
           <button
@@ -212,7 +215,7 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
             onClick={() => navigate('/hod/submissions')}
             className="w-full px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:opacity-90 transition-opacity cursor-pointer"
           >
-            Pending Paper Submissions
+            Approved Submissions
           </button>
         </article>
 

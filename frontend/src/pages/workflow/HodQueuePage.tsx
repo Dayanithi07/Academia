@@ -1,25 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SkeletonList } from '../../components/common/Loader';
-import { papersApi, type Paper, type Question } from '../../services/papers';
+import { useApi } from '../../lib/useApi';
+import type { Paper, Question } from '../../services/papers';
 import { card, Page } from './ui';
 
 export const HodQueuePage: React.FC = () => {
   const navigate = useNavigate();
-  const [papers, setPapers] = useState<Paper[] | null>(null);
-  const [pendingEdits, setPendingEdits] = useState<Question[]>([]);
-  const [error, setError] = useState('');
+  const papersQuery = useApi<Paper[]>('/teacher/papers');
+  const editsQuery = useApi<Question[]>('/hod/question-edits');
+  const papers = papersQuery.data ?? null;
+  const pendingEdits = editsQuery.data ?? [];
+  const error = (papersQuery.error ?? editsQuery.error)?.message ?? '';
 
-  useEffect(() => {
-    Promise.all([papersApi.list(), papersApi.pendingEdits()])
-      .then(([paperList, edits]) => {
-        setPapers(paperList);
-        setPendingEdits(edits);
-      })
-      .catch((e: Error) => setError(e.message));
-  }, []);
-
-  const shown = (papers ?? []).filter((p) => p.status !== 'Draft');
+  const shown = (papers ?? []).filter((p) => p.status === 'Approved');
   const editsByPaper = pendingEdits.reduce<Record<string, Question[]>>((acc, q) => {
     (acc[q.paper_id] ??= []).push(q);
     return acc;
@@ -27,7 +21,7 @@ export const HodQueuePage: React.FC = () => {
   const paperMap = Object.fromEntries((papers ?? []).map((p) => [p.id, p]));
 
   return (
-    <Page title="Paper submissions">
+    <Page title="Approved Submissions">
       {error && <p role="alert">⚠ {error}</p>}
       {!error && papers === null && <SkeletonList items={4} variant="row" />}
 
@@ -53,7 +47,7 @@ export const HodQueuePage: React.FC = () => {
         </div>
       )}
 
-      {papers && shown.length === 0 && Object.keys(editsByPaper).length === 0 && <p>No papers have been submitted yet.</p>}
+      {papers && shown.length === 0 && Object.keys(editsByPaper).length === 0 && <p>No approved papers yet.</p>}
       {shown.map((p) => (
         <button key={p.id} type="button" onClick={() => navigate(`/hod/papers/${p.id}/review`)} className={`${card} text-left cursor-pointer`}>
           <span className="font-headline text-headline-sm">{p.title}</span>

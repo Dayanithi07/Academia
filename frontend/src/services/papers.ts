@@ -63,15 +63,58 @@ export const papersApi = {
   add: (paperId: string, q: Omit<Question, 'id' | 'paper_id'> & { board: string }) =>
     post<Question>(`/teacher/papers/${paperId}/questions`, q),
   submit: (paperId: string) => post<Paper>(`/teacher/papers/${paperId}/submit`),
+  renamePaper: (paperId: string, title: string) =>
+    apiRequest<Paper>(`/teacher/papers/${paperId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
+    }),
+  deletePaper: (paperId: string) =>
+    apiRequest<{ deleted: boolean; paper_id: string }>(`/teacher/papers/${paperId}`, {
+      method: 'DELETE',
+    }),
   versions: (questionId: string) => apiRequest<QuestionVersion[]>(`/teacher/questions/${questionId}/versions`),
   pendingEdits: () => apiRequest<Question[]>('/hod/question-edits'),
   approveEdit: (questionId: string) => post<Question>(`/hod/questions/${questionId}/approve-edit`),
   rejectEdit: (questionId: string, feedback: string) => post<Question>(`/hod/questions/${questionId}/reject-edit`, { feedback }),
   approve: (paperId: string, visibility: 'Private' | 'Public' = 'Private') =>
     post<Paper>(`/hod/papers/${paperId}/approve`, { visibility }),
+  acceptUnique: (paperId: string) =>
+    post<{ paper_id: string; accepted_count: number; flagged_count: number }>(`/hod/papers/${paperId}/accept-unique`),
+  duplicateChecks: (paperId: string) =>
+    apiRequest<Array<{
+      id: string;
+      similarity_score: number;
+      resolution: string;
+      hod_note?: string | null;
+      teacher_note?: string | null;
+      source: { id: string; stem: string; marks: number; chapter: string } | null;
+      candidate: { id: string; stem: string; marks: number; chapter: string } | null;
+    }>>(`/teacher/papers/${paperId}/duplicate-checks`),
+  respondDuplicate: (flagId: string, action: 'remove' | 'keep', note?: string) =>
+    post<{ id: string; resolution: string; teacher_note?: string | null }>(
+      `/teacher/duplicates/${flagId}/respond`,
+      { action, ...(note?.trim() ? { note: note.trim() } : {}) }
+    ),
   reject: (paperId: string, feedback: string) => post<Paper>(`/hod/papers/${paperId}/reject`, { feedback }),
   bank: (classLevel: number, subject: string) =>
     apiRequest<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`),
-  publish: (body: { title: string; class_level: number; subject: string; duration_minutes: number; total_marks: number; question_ids: string[] }) =>
+  publish: (body: { title: string; class_level: number; subject: string; duration_minutes: number; total_marks: number; question_ids: string[]; question_marks?: Record<string, number>; opens_at?: string; closes_at?: string; violation_policy?: 'warn' | 'auto_submit'; max_violations?: number }) =>
     post<{ id: string }>('/teacher/exams', { ...body, publish: true }),
+  exams: () =>
+    apiRequest<Array<{
+      id: string;
+      title: string;
+      class_level: 10 | 12;
+      subject: string;
+      duration_minutes: number;
+      total_marks: number;
+      question_ids?: string[] | null;
+      status: string;
+      opens_at?: string | null;
+      closes_at?: string | null;
+      created_at?: string;
+    }>>('/teacher/exams'),
+  deleteExam: (examId: string) =>
+    apiRequest<{ deleted: boolean; exam_id: string }>(`/teacher/exams/${examId}`, { method: 'DELETE' }),
+  usedQuestions: () => apiRequest<string[]>('/teacher/exams/used-questions'),
 };

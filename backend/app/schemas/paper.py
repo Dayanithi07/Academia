@@ -25,11 +25,15 @@ class PaperOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PaperRename(BaseModel):
+    title: str = Field(..., min_length=2, max_length=255)
+
+
 class QuestionUpdate(BaseModel):
-    stem: str | None = None
-    subject: str | None = None
-    chapter: str | None = None
-    topic: str | None = None
+    stem: str | None = Field(default=None, max_length=5000)
+    subject: str | None = Field(default=None, max_length=255)
+    chapter: str | None = Field(default=None, max_length=255)
+    topic: str | None = Field(default=None, max_length=255)
     marks: int | None = Field(default=None, ge=1, le=20)
     difficulty: str | None = Field(default=None, pattern="^(Easy|Medium|Hard)$")
     options: list[str] | None = Field(default=None, max_length=4)
@@ -37,12 +41,12 @@ class QuestionUpdate(BaseModel):
 
 
 class QuestionCreate(BaseModel):
-    stem: str = Field(..., min_length=5)
+    stem: str = Field(..., min_length=5, max_length=5000)
     board: str = Field(..., pattern="^(CBSE|ICSE)$")
     class_level: int = Field(..., ge=10, le=12)
-    subject: str
-    chapter: str
-    topic: str
+    subject: str = Field(..., max_length=255)
+    chapter: str = Field(..., max_length=255)
+    topic: str = Field(..., max_length=255)
     marks: int = Field(..., ge=1, le=20)
     difficulty: str = Field(..., pattern="^(Easy|Medium|Hard)$")
     options: list[str] | None = Field(default=None, max_length=4)
@@ -107,6 +111,7 @@ class HodRejectRequest(BaseModel):
 
 class DuplicateSideOut(BaseModel):
     id: UUID
+    paper_id: UUID | None = None
     stem: str
     marks: int
     chapter: str
@@ -118,12 +123,20 @@ class DuplicateOut(BaseModel):
     id: UUID
     similarity_score: float
     resolution: str
+    hod_note: str | None = None
+    teacher_note: str | None = None
     source: DuplicateSideOut | None = None
     candidate: DuplicateSideOut | None = None
 
 
 class DuplicateResolveRequest(BaseModel):
-    resolution: str = Field(..., pattern="^(Retained|Flagged)$")
+    resolution: str = Field(..., pattern="^(Retained|Flagged|TeacherReview|Removed)$")
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class TeacherDuplicateResponseRequest(BaseModel):
+    action: str = Field(..., pattern="^(remove|keep)$")
+    note: str | None = Field(default=None, max_length=1000)
 
 
 class TakedownSubmitRequest(BaseModel):

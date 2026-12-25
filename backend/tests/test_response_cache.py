@@ -61,6 +61,14 @@ class FakeRedis:
         self._check()
         return set(self.sets.get(name, ()))
 
+    async def incr(self, key):
+        self._check()
+        self.data[key] = str(int(self.data.get(key, 0)) + 1)
+
+    async def mget(self, keys):
+        self._check()
+        return [self.data.get(k) for k in keys]
+
     async def delete(self, *names):
         self._check()
         for n in names:
@@ -143,7 +151,7 @@ def test_grant_change_clears_both_schools_and_the_grant_lookup(fake):
     run(cache.fetch(cache.make_key("target", "grants-target"), 60, [("target", "grants-target")], counter.load))
     run(cache.fetch(cache.make_key("target", "bank"), 60, [("target", "bank")], counter.load))
     run(cache_policy.grants_changed("source", "target"))
-    assert not fake.data
+    assert not [k for k in fake.data if ":ver:" not in k]
 
 
 def test_redis_down_fails_open_and_serves_from_the_loader(fake):
@@ -258,3 +266,105 @@ def test_every_resource_has_a_ttl():
         if k.isupper() and isinstance(v, str) and k not in {"ADMIN", "PUBLIC"}
     }
     assert resources == set(cache_policy.TTL)
+
+
+def test_get_many_is_one_round_trip_and_falls_back(fake):
+    fake.data.update({"a": "1", "b": "2"})
+    assert run(cache.get_many(["a", "x", "b"])) == ["1", None, "2"]
+    fake.fail = True
+    assert run(cache.get_many(["a"])) == [None]
+
+
+def test_invalidate_bumps_version_even_when_nothing_was_cached(fake):
+    key = cache.version_key("school-a", "papers")
+    run(cache_policy.papers_changed("school-a"))
+    run(cache_policy.papers_changed("school-a"))
+    assert fake.data[key] == "2"
+    assert cache.version_key("admin", "content") in fake.data
+
+
+def _bank_app(fake, grants):
+    from fastapi import FastAPI
+    from app.api.v1.endpoints import question_bank
+    from app.dependencies.auth import CurrentUser, get_current_user, get_tenant_db
+
+    app = FastAPI()
+    app.include_router(question_bank.router)
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(
+        "u1", "Teacher", "11111111-1111-1111-1111-111111111111"
+    )
+    app.dependency_overrides[get_tenant_db] = lambda: None
+    return TestClient(app)
+
+
+def test_question_bank_hit_needs_one_get_many_and_no_loader(fake, monkeypatch):
+    from app.api.v1.endpoints import question_bank
+
+    calls = {"get_many": 0, "loads": 0}
+
+    class Gov:
+        def __init__(self, db): ...
+
+        async def list_active_grants_for_target(self, school):
+            return []
+
+    class Papers:
+        def __init__(self, db): ...
+
+        async def list_approved_questions(self, **kw):
+            calls["loads"] += 1
+            return []
+
+        async def get_papers_by_ids(self, ids):
+            return {}
+
+    real = cache.get_many
+
+    async def counting(keys):
+        calls["get_many"] += 1
+        return await real(keys)
+
+    monkeypatch.setattr(question_bank, "GovernanceRepository", Gov)
+    monkeypatch.setattr(question_bank, "PaperRepository", Papers)
+    monkeypatch.setattr(cache, "get_many", counting)
+    client = _bank_app(fake, [])
+    assert client.get("/question-bank").headers["x-cache"] == "MISS"
+    calls["get_many"] = 0
+    hit = client.get("/question-bank")
+    assert hit.headers["x-cache"] == "HIT" and hit.json() == []
+    assert calls == {"get_many": 1, "loads": 1}
+
+
+def test_worker_helper_uses_the_api_key_format(monkeypatch):
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from worker.tasks import cache_bust
+
+    seen = {}
+
+    class Pipe:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def delete(self, *n): seen["deleted"] = set(n)
+        def incr(self, k): seen.setdefault("incr", []).append(k)
+        def expire(self, *a): ...
+        def execute(self): ...
+
+    class Client:
+        def smembers(self, t): return {"v1:school-a:bank"}
+        def pipeline(self, transaction=False): return Pipe()
+        def close(self): ...
+
+    monkeypatch.setattr(cache_bust.redis.Redis, "from_url", lambda *a, **k: Client())
+    cache_bust.bust_school_cache("school-a")
+    assert cache.tag_key("school-a", "papers") in seen["deleted"]
+    assert "v1:school-a:bank" in seen["deleted"]
+    assert cache.version_key("school-a", "bank") in seen["incr"]
+
+    def boom(*a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(cache_bust.redis.Redis, "from_url", boom)
+    cache_bust.bust_school_cache("school-a")  # must not raise
