@@ -125,7 +125,10 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
             <span className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Pending Paper Submissions
             </span>
-            <StatusBadge label="Awaiting Review" />
+            <StatusBadge
+              label="Awaiting Review"
+              tone={pendingSubmissionsCount > 0 ? 'warning' : 'neutral'}
+            />
           </div>
           <div className="lg:hidden flex flex-col">
             <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -136,7 +139,10 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
             </p>
           </div>
           <div className="lg:hidden">
-            <StatusBadge label="Review" />
+            <StatusBadge
+              label="Review"
+              tone={pendingSubmissionsCount > 0 ? 'warning' : 'neutral'}
+            />
           </div>
           <p className="hidden lg:block font-mono text-headline-lg tabular-nums">
             {pendingSubmissionsCount} Awaiting Review
@@ -193,6 +199,11 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
                 style={{ width: `${Math.min(100, Math.max(0, computedReadiness))}%` }}
               />
             </div>
+            {livePapers && (
+              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {livePapers.filter((p) => p.status === 'Approved').length} of {livePapers.length} papers approved
+              </span>
+            )}
           </div>
         </article>
       </section>

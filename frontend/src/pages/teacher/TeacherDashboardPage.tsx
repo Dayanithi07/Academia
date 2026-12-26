@@ -109,9 +109,7 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
         </button>
         <button
           type="button"
-          onClick={() =>
-            submissionsRef.current?.scrollIntoView({ behavior: 'smooth' })
-          }
+          onClick={() => navigate('/teacher/upload#papers')}
           className="px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg transition-colors cursor-pointer"
         >
           My Submissions
@@ -317,8 +315,7 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
                       }
                       className="w-full lg:w-auto lg:self-end mt-1 px-gutter-sm py-1.5 lg:py-1 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:opacity-90 cursor-pointer"
                     >
-                      <span className="lg:hidden">Evaluate Submissions</span>
-                      <span className="hidden lg:inline">Evaluate Scripts</span>
+                      <span>Evaluate Scripts</span>
                     </button>
                   )}
                 </div>

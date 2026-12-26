@@ -4,6 +4,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
   useNavigate,
 } from 'react-router-dom';
 import type { PortalType } from './components/layout/AppShell';
@@ -101,6 +102,7 @@ const StudentBankPage = lazy(() => import('./pages/workflow/StudentBankPage').th
 const StudentResultsPage = lazy(() => import('./pages/student/StudentResultsPage').then((m) => ({ default: m.StudentResultsPage })));
 const TeacherScriptsPage = lazy(() => import('./pages/teacher/TeacherScriptsPage').then((m) => ({ default: m.TeacherScriptsPage })));
 const TeacherScriptCorrectPage = lazy(() => import('./pages/teacher/TeacherScriptCorrectPage').then((m) => ({ default: m.TeacherScriptCorrectPage })));
+const TeacherWorkspacePage = lazy(() => import('./pages/teacher/TeacherWorkspacePage').then((m) => ({ default: m.TeacherWorkspacePage })));
 const TeacherDashboardRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.TeacherDashboardRoute })));
 const TeacherBankRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.TeacherBankRoute })));
 const HodDuplicatesRoute = lazy(() => import('./pages/workflow/DataRoutes').then((m) => ({ default: m.HodDuplicatesRoute })));
@@ -194,6 +196,28 @@ function AcademiaRoutes() {
       void refreshSnapshot();
     }
   }, [isAuthenticated]);
+
+  const location = useLocation();
+  useEffect(() => {
+    const path = location.pathname;
+    if (path === '/login') {
+      document.title = 'Sign In · Academia';
+    } else if (path === '/register') {
+      document.title = 'Create Account · Academia';
+    } else if (path === '/reset-password') {
+      document.title = 'Reset Password · Academia';
+    } else if (path.startsWith('/admin')) {
+      document.title = 'Academia — Admin Console';
+    } else if (path.startsWith('/hod')) {
+      document.title = 'Academia — HOD Portal';
+    } else if (path.startsWith('/teacher')) {
+      document.title = 'Academia — Teacher Portal';
+    } else if (path.startsWith('/student')) {
+      document.title = 'Academia — Student Portal';
+    } else {
+      document.title = 'Academia';
+    }
+  }, [location.pathname]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -649,6 +673,34 @@ function AcademiaRoutes() {
               showNotifications: false,
             },
             <BuildExamPage />
+          ))}
+        />
+
+        <Route
+          path="/teacher/workspace"
+          element={RequireRole({ allowedRoles: ['Teacher', 'HOD'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Shared Workspace',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <TeacherWorkspacePage />
+          ))}
+        />
+
+        <Route
+          path="/teacher/workspace/:workspaceId"
+          element={RequireRole({ allowedRoles: ['Teacher', 'HOD'] }, withShell(
+            {
+              portal: 'Teacher',
+              pageTitle: 'Shared Workspace',
+              mobileSubtitle: 'Academia · Teacher',
+              showSearch: false,
+              showNotifications: false,
+            },
+            <TeacherWorkspacePage />
           ))}
         />
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import {
   AlertCircle,
   Eye,
@@ -27,6 +27,7 @@ const PORTAL_PLACEHOLDERS: Record<UserRole, string> = {
 };
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAccount }) => {
+  const forgotEmailId = useId();
   const [selectedPortal, setSelectedPortal] = useState<UserRole>('Admin');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -40,6 +41,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
   const [forgotSending, setForgotSending] = useState(false);
   const [forgotMessage, setForgotMessage] = useState<string | null>(null);
   const [forgotError, setForgotError] = useState<string | null>(null);
+
+  const openForgotModal = () => {
+    const trimmed = identifier.trim();
+    const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+    setForgotEmail(looksLikeEmail ? trimmed : '');
+    setForgotMessage(null);
+    setForgotError(null);
+    setShowForgotModal(true);
+  };
 
   const closeForgotModal = () => {
     setShowForgotModal(false);
@@ -106,7 +116,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body">
       {/* Mobile Brand Header (< lg) */}
-      <header className="lg:hidden bg-light-primary text-light-on-primary border-b-2 border-light-accent px-gutter-md py-gutter-lg flex flex-col gap-gutter-md">
+      <header className="lg:hidden bg-light-primary text-light-on-primary border-b-2 border-light-accent px-gutter-md py-3 sm:py-gutter-lg flex flex-col gap-2 sm:gap-gutter-md">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-gutter-sm">
             <div className="w-8 h-8 rounded bg-light-accent text-light-on-accent flex items-center justify-center">
@@ -117,11 +127,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
           <span className="font-label text-label-md text-dark-accent">Classes 10 &amp; 12</span>
         </div>
 
-        <h1 className="font-display text-display-lg-mobile text-balance">
+        <h1 className="font-title text-title-md sm:font-display sm:text-display-lg-mobile text-balance">
           Secure Board-Pattern Question Bank &amp; Intelligent Practice
         </h1>
 
-        <div className="flex flex-wrap gap-gutter-sm">
+        <div className="hidden sm:flex flex-wrap gap-gutter-sm">
           <span className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full bg-dark-surface-container border border-dark-outline text-dark-on-surface font-label text-label-md">
             <ShieldCheck className="w-3.5 h-3.5 text-dark-accent" aria-hidden="true" />
             <span>School-Isolated Vault</span>
@@ -199,8 +209,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
       </aside>
 
       {/* Right Panel: 55% Raw Plaster Canvas with Centered Pebble Card */}
-      <main className="flex-1 lg:w-[55%] bg-light-surface dark:bg-dark-surface flex items-center justify-center p-gutter-md lg:p-gutter-xl">
-        <section className="w-full max-w-[440px] bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg lg:p-gutter-xl flex flex-col gap-gutter-lg">
+      <main className="flex-1 lg:w-[55%] bg-light-surface dark:bg-dark-surface flex items-center justify-center p-3 sm:p-gutter-md lg:p-gutter-xl">
+        <section className="w-full max-w-[440px] bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-4 sm:p-gutter-lg lg:p-gutter-xl flex flex-col gap-4 sm:gap-gutter-lg">
           <header className="flex flex-col gap-gutter-xs">
             <h2 className="font-headline text-headline-md lg:text-headline-lg text-light-on-surface dark:text-dark-on-surface">
               Sign in to Academia
@@ -212,7 +222,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
 
           <div className="flex flex-col gap-1.5">
             <div
-              role="group"
+              role="tablist"
               aria-label="Select portal"
               className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline"
             >
@@ -220,6 +230,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
                 <button
                   key={portalKey}
                   type="button"
+                  role="tab"
+                  aria-selected={selectedPortal === portalKey}
                   onClick={() => handlePortalSelect(portalKey)}
                   className={`whitespace-nowrap py-1.5 px-1.5 sm:px-2.5 rounded-md font-label text-label-md text-center transition-colors duration-state-change cursor-pointer ${
                     selectedPortal === portalKey
@@ -338,7 +350,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
           <footer className="flex flex-col items-center gap-gutter-md pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
             <button
               type="button"
-              onClick={() => setShowForgotModal(true)}
+              onClick={openForgotModal}
               className="font-label text-label-lg text-light-accent dark:text-dark-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-accent rounded px-1 cursor-pointer"
             >
               Forgot Password
@@ -377,19 +389,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
             <p className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
               Enter your account email and we will send you a link to choose a new password.
             </p>
-            <input
-              type="email"
-              required
-              value={forgotEmail}
-              onChange={(e) => {
-                setForgotEmail(e.target.value);
-                if (forgotError) setForgotError(null);
-              }}
-              placeholder="name@school.edu.in"
-              autoComplete="email"
-              aria-label="Account email"
-              className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-accent focus:ring-2 focus:ring-light-accent/25"
-            />
+            <div className="flex flex-col gap-gutter-xs">
+              <label
+                htmlFor={forgotEmailId}
+                className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface"
+              >
+                Email Address
+              </label>
+              <input
+                id={forgotEmailId}
+                type="email"
+                required
+                value={forgotEmail}
+                onChange={(e) => {
+                  setForgotEmail(e.target.value);
+                  if (forgotError) setForgotError(null);
+                }}
+                placeholder="name@school.edu.in"
+                autoComplete="email"
+                className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-accent focus:ring-2 focus:ring-light-accent/25"
+              />
+            </div>
             {forgotError && (
               <p role="alert" className="font-body text-body-sm text-light-error dark:text-dark-error">
                 {forgotError}

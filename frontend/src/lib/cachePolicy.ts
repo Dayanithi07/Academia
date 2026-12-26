@@ -51,6 +51,8 @@ export const WRITE_RULES: WriteRule[] = [
   { match: /^\/admin\//, clears: ['admin', 'public', 'bank', 'student'] },
   { match: /^\/(teacher\/(papers|questions)|hod\/)/, clears: ['papers', 'bank', 'student'] },
   { match: /^\/teacher\/exams/, clears: ['exams', 'student'] },
+  { match: /^\/teacher\/workspaces/, clears: [] },
   { match: /^\/student\/exams/, clears: ['student', 'exams'] },
+  { match: /^\/student\/practice/, clears: ['student'] },
   { match: /^\/question-bank\//, clears: ['admin'] },
 ];

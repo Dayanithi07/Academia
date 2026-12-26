@@ -167,7 +167,7 @@ export const UploadPaperPage: React.FC = () => {
         {(error || loadError) && <p role="alert" className="text-body-md">⚠ {error || loadError}</p>}
       </form>
 
-      <div className={card}>
+      <div id="papers" className={card}>
         <h2 className="font-headline text-headline-sm">Papers ({papers?.length ?? 0})</h2>
         {papers === null ? (
           <SkeletonList items={3} variant="row" />

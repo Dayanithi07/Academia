@@ -106,6 +106,7 @@ const TEACHER_NAV_ITEMS = [
   { path: '/teacher', label: 'Teacher Dashboard', Icon: LayoutDashboard },
   { path: '/teacher/upload', label: 'Upload Paper', Icon: FileUp },
   { path: '/teacher/bank', label: 'Question Bank', Icon: Library },
+  { path: '/teacher/workspace', label: 'Shared Workspace', Icon: Users },
   { path: '/teacher/exams/new', label: 'Create Examination', Icon: FileSpreadsheet },
   {
     path: '/teacher/evaluate',
@@ -222,8 +223,9 @@ export const AppShell: React.FC<AppShellProps> = ({
         ? 'Head of Department'
         : 'Platform Admin';
   const profileName = getUserName() || userEmail || roleLabel;
+  const strippedProfileName = profileName.replace(/^(?:Dr|Prof|Mr|Mrs|Ms|Miss)\.?\s+/i, '');
   const avatarInitials =
-    profileName
+    strippedProfileName
       .split(/[\s@.]+/)
       .filter(Boolean)
       .slice(0, 2)

@@ -65,7 +65,7 @@ export const PdfPreviewModal: React.FC<Props> = ({ isOpen, path, title, filename
           <Skeleton className="h-[60vh] w-full" rounded="md" />
         </div>
       ) : (
-        <iframe title={`${title} preview`} src={url} className="w-full h-[65vh] rounded border border-light-outline dark:border-dark-outline" />
+        <iframe title={`${title} preview`} src={`${url}#navpanes=0`} className="w-full h-[65vh] rounded border border-light-outline dark:border-dark-outline" />
       )}
       <div className="flex justify-end gap-gutter-sm">
         <button type="button" className={plain} onClick={onClose}>Close</button>

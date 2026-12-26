@@ -143,6 +143,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
 
   const [localOtpSent, setLocalOtpSent] = useState(false);
   const [localOtpVerified, setLocalOtpVerified] = useState(false);
+  const [emailLocalError, setEmailLocalError] = useState<string | null>(null);
   const [otpLocalError, setOtpLocalError] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [localSubmitting, setLocalSubmitting] = useState(false);
@@ -181,17 +182,18 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
       if (teacherId) setTeacherId('');
       return;
     }
-    if (!filteredTeachers.some((t) => t.id === teacherId)) {
-      setTeacherId(filteredTeachers[0].id);
+    if (teacherId && !filteredTeachers.some((t) => t.id === teacherId)) {
+      setTeacherId('');
     }
   }, [filteredTeachers, teacherId]);
 
   const handleSendOtpClick = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setOtpLocalError('Please enter a valid email address.');
+      setEmailLocalError('Please enter a valid email address.');
       return;
     }
+    setEmailLocalError(null);
     setOtpLocalError(null);
     setLocalError(null);
     if (controlledOtpVerified === undefined) {
@@ -207,17 +209,18 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
     const trimmedEmail = email.trim();
     const cleanedOtp = otp.replace(/\D/g, '').slice(0, 6);
     if (!trimmedEmail) {
-      setOtpLocalError('Enter your email address before verifying the OTP.');
+      setEmailLocalError('Enter your email address before verifying the OTP.');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setOtpLocalError('Please enter a valid email address before verifying the OTP.');
+      setEmailLocalError('Please enter a valid email address before verifying the OTP.');
       return;
     }
     if (cleanedOtp.length !== 6) {
       setOtpLocalError('Enter the 6-digit verification code sent to your email.');
       return;
     }
+    setEmailLocalError(null);
     setOtpLocalError(null);
     setLocalError(null);
     const result = await onVerifyOtp(trimmedEmail, cleanedOtp);
@@ -286,7 +289,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
     schools.find((s) => s.id === schoolId)?.name ?? 'your school';
 
   const inputBaseClass =
-    'w-full rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:outline-none focus-visible:border-light-accent dark:focus-visible:border-dark-accent focus-visible:ring-2 focus-visible:ring-light-accent/25 dark:focus-visible:ring-dark-accent/25 disabled:opacity-60 disabled:cursor-not-allowed transition-colors';
+    'w-full min-h-[40px] rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:outline-none focus-visible:border-light-accent dark:focus-visible:border-dark-accent focus-visible:ring-2 focus-visible:ring-light-accent/25 dark:focus-visible:ring-dark-accent/25 disabled:opacity-60 disabled:cursor-not-allowed transition-colors';
 
   const labelClass =
     'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
@@ -485,7 +488,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                   <label htmlFor={emailId} className={labelClass}>
                     Email Address
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <input
                       id={emailId}
                       type="email"
@@ -493,6 +496,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                       disabled={busy || isSendingOtp || resendCooldown > 0}
                       onChange={(e) => {
                         setEmail(e.target.value);
+                        if (emailLocalError) setEmailLocalError(null);
                         if (otpLocalError) setOtpLocalError(null);
                         if (localError) setLocalError(null);
                       }}
@@ -504,7 +508,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                       type="button"
                       onClick={() => void handleSendOtpClick()}
                       disabled={busy || isSendingOtp || resendCooldown > 0}
-                      className="px-4 py-2 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
+                      className="min-h-[40px] w-full sm:w-auto px-4 py-2 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-md whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
                     >
                       {isSendingOtp && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -512,13 +516,18 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                       <span>{effectiveOtpSent ? 'Resend OTP' : 'Send OTP'}</span>
                     </button>
                   </div>
+                  {emailLocalError && (
+                    <p role="alert" className="font-body text-body-sm text-red-600 dark:text-red-400">
+                      {emailLocalError}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-1">
                   <label htmlFor={otpId} className={labelClass}>
                     6-Digit OTP
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <input
                       id={otpId}
                       type="text"
@@ -544,7 +553,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                         !effectiveOtpSent ||
                         otp.replace(/\D/g, '').length !== 6
                       }
-                      className="px-4 py-2 rounded-lg bg-light-accent dark:bg-dark-accent text-light-on-accent dark:text-dark-on-accent hover:opacity-90 font-label text-label-md whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer"
+                      className="min-h-[40px] w-full sm:w-auto px-4 py-2 rounded-lg bg-light-accent dark:bg-dark-accent text-light-on-accent dark:text-dark-on-accent hover:opacity-90 font-label text-label-md whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer"
                     >
                       {isVerifyingOtp && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -657,20 +666,26 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {role === 'Teacher' && (
                     <div className="flex flex-col gap-1 min-w-0">
                       <label className={labelClass}>Subject Handled</label>
-                      <select
-                        value={subjectHandled}
-                        onChange={(e) => setSubjectHandled(e.target.value)}
-                        className={inputBaseClass}
-                      >
-                        <option value="Mathematics">Mathematics</option>
-                        <option value="Science">Science</option>
-                        <option value="Physics">Physics</option>
-                        <option value="Chemistry">Chemistry</option>
-                      </select>
+                      <div className="relative">
+                        <select
+                          value={subjectHandled}
+                          onChange={(e) => setSubjectHandled(e.target.value)}
+                          className={`${inputBaseClass} appearance-none pr-9`}
+                        >
+                          <option value="Mathematics">Mathematics</option>
+                          <option value="Science">Science</option>
+                          <option value="Physics">Physics</option>
+                          <option value="Chemistry">Chemistry</option>
+                        </select>
+                        <ChevronDown
+                          className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                          aria-hidden="true"
+                        />
+                      </div>
                     </div>
                   )}
                   {role === 'Student' && (
@@ -730,15 +745,12 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                         onChange={(e) => setTeacherId(e.target.value)}
                         className={`${inputBaseClass} appearance-none pr-9`}
                       >
-                        {filteredTeachers.length === 0 ? (
-                          <option value="">No teachers listed for this school</option>
-                        ) : (
-                          filteredTeachers.map((t) => (
-                            <option key={t.id} value={t.id}>
-                              {t.name}
-                            </option>
-                          ))
-                        )}
+                        <option value="">None / Skip (Optional)</option>
+                        {filteredTeachers.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
                       </select>
                       <ChevronDown
                         className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
@@ -748,7 +760,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1 min-w-0">
                     <label htmlFor={passwordId} className={labelClass}>
                       Password
@@ -780,8 +792,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
 
                   <div className="flex flex-col gap-1 min-w-0">
                     <label htmlFor={confirmPasswordId} className={labelClass}>
-                      <span className="sm:hidden">Confirm</span>
-                      <span className="hidden sm:inline">Confirm Password</span>
+                      Confirm Password
                     </label>
                     <div className="relative">
                       <input
@@ -846,7 +857,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
               <button
                 type="submit"
                 disabled={busy || !effectiveOtpVerified}
-                className="w-full mt-1 px-4 py-2.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
+                className="w-full min-h-[40px] mt-1 px-4 py-2.5 rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg inline-flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
               >
                 {busy && (
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />

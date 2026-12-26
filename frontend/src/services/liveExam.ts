@@ -44,11 +44,11 @@ interface ApiReview {
   awarded: number; correct: boolean; teacher_remark?: string; explanation: string;
 }
 
-interface ApiPerformance {
+export interface ApiPerformance {
   total_attempts: number;
   overall_accuracy_percent: number;
 }
-interface ApiRecommendation {
+export interface ApiRecommendation {
   question_id: string;
   subject: string;
   chapter: string;
@@ -57,6 +57,36 @@ interface ApiRecommendation {
   difficulty: 'Easy' | 'Medium' | 'Hard';
   rank: number;
   reason: string;
+}
+
+export function mapApiRecommendations(
+  rawRecommendations: ApiRecommendation[],
+  overallAccuracy: number
+): StudentAiRecommendation[] {
+  const seenTopicKeys = new Set<string>();
+  const uniqueRecommendations = rawRecommendations.filter((r) => {
+    const key = `${r.subject}::${r.chapter}::${r.topic || r.chapter}`.toLowerCase();
+    if (seenTopicKeys.has(key)) return false;
+    seenTopicKeys.add(key);
+    return true;
+  });
+
+  return uniqueRecommendations.map((r, idx) => ({
+    id: r.question_id,
+    priorityRank: idx + 1,
+    subject: r.subject,
+    chapter: r.chapter,
+    topic: r.topic || r.chapter,
+    difficulty: r.difficulty,
+    marksSet: r.marks,
+    accuracyPercent: overallAccuracy,
+    boardWeightagePercent: 10,
+    reasonText: r.reason || 'Recommended based on your curriculum and recent attempts.',
+    historyDetail: `Subject: ${r.subject} · Chapter: ${r.chapter} · Marks: ${r.marks}`,
+    approvedQuestionsCount: 1,
+    tagLabel: idx === 0 ? 'Top Priority' : r.difficulty,
+    tagTone: idx === 0 ? 'warning' : 'accent',
+  }));
 }
 
 export async function loadStudentData() {
@@ -216,30 +246,7 @@ export async function loadStudentData() {
     .sort((a, b) => a.accuracyPercent - b.accuracyPercent)
     .slice(0, 5);
 
-  const seenTopicKeys = new Set<string>();
-  const uniqueRecommendations = rawRecommendations.filter((r) => {
-    const key = `${r.subject}::${r.chapter}::${r.topic || r.chapter}`.toLowerCase();
-    if (seenTopicKeys.has(key)) return false;
-    seenTopicKeys.add(key);
-    return true;
-  });
-
-  const studentAiRecommendations: StudentAiRecommendation[] = uniqueRecommendations.map((r, idx) => ({
-    id: r.question_id,
-    priorityRank: idx + 1,
-    subject: r.subject,
-    chapter: r.chapter,
-    topic: r.topic || r.chapter,
-    difficulty: r.difficulty,
-    marksSet: r.marks,
-    accuracyPercent: overallAccuracy,
-    boardWeightagePercent: 10,
-    reasonText: r.reason || 'Recommended based on your curriculum and recent attempts.',
-    historyDetail: `Subject: ${r.subject} · Chapter: ${r.chapter} · Marks: ${r.marks}`,
-    approvedQuestionsCount: 1,
-    tagLabel: idx === 0 ? 'Top Priority' : r.difficulty,
-    tagTone: idx === 0 ? 'warning' : 'accent',
-  }));
+  const studentAiRecommendations = mapApiRecommendations(rawRecommendations, overallAccuracy);
 
   return {
     studentExams,

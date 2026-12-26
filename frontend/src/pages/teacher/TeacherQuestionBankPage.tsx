@@ -328,23 +328,28 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
         {filteredQuestions.length === 0 ? (
           <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
             <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              No approved questions match the current filters.
+              {questions.length === 0
+                ? 'No approved questions in your school bank yet. Questions appear here after HOD approval.'
+                : 'No approved questions match the current filters.'}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setClassFilter('All');
-                setSubjectFilter('All');
-                setChapterFilter('All');
-                setDifficultyFilter('All');
-                setPyqOnly(false);
-                setImportantOnly(false);
-              }}
-              className="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
-            >
-              Reset Filters
-            </button>
+            {questions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setClassFilter('All');
+                  setSubjectFilter('All');
+                  setChapterFilter('All');
+                  setSelectedTopics([]);
+                  setDifficultyFilter('All');
+                  setPyqOnly(false);
+                  setImportantOnly(false);
+                }}
+                className="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-gutter-lg">

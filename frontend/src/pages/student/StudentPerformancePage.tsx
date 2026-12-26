@@ -1,7 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles } from 'lucide-react';
+import { RefreshCw, Sparkles } from 'lucide-react';
 import { SkeletonCard, SkeletonList } from '../../components/common/Loader';
+import { queryClient } from '../../lib/queryClient';
+import { useApi } from '../../lib/useApi';
+import { invalidatePath } from '../../services/apiCache';
+import {
+  mapApiRecommendations,
+  type ApiPerformance,
+  type ApiRecommendation,
+} from '../../services/liveExam';
 import type {
   StudentAiRecommendation,
   StudentSubjectMastery,
@@ -23,6 +31,33 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
 }) => {
   const navigate = useNavigate();
   const [whyOpenMap, setWhyOpenMap] = useState<Record<string, boolean>>({});
+  const [selectedSubject, setSelectedSubject] = useState<string>('All');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const recPath =
+    selectedSubject === 'All'
+      ? '/student/recommendations'
+      : `/student/recommendations?subject=${encodeURIComponent(selectedSubject)}`;
+  const perfQuery = useApi<ApiPerformance>('/student/performance', undefined, { enabled: !loading });
+  const recQuery = useApi<ApiRecommendation[]>(recPath, undefined, { enabled: !loading });
+
+  const subjects = useMemo(() => {
+    const set = new Set<string>();
+    mastery.forEach((m) => set.add(m.subject));
+    recommendations.forEach((r) => set.add(r.subject));
+    return ['All', ...Array.from(set).sort()];
+  }, [mastery, recommendations]);
+
+  const displayedRecommendations = useMemo(() => {
+    if (recQuery.data) {
+      const acc = perfQuery.data
+        ? Math.round(perfQuery.data.overall_accuracy_percent)
+        : recommendations[0]?.accuracyPercent ?? 0;
+      return mapApiRecommendations(recQuery.data, acc);
+    }
+    if (selectedSubject === 'All') return recommendations;
+    return recommendations.filter((r) => r.subject === selectedSubject);
+  }, [recQuery.data, perfQuery.data, recommendations, selectedSubject]);
 
   if (loading) {
     return (
@@ -47,8 +82,31 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
     const params = new URLSearchParams({
       subject: rec.subject,
       chapter: rec.chapter,
+      topic: rec.topic,
+      questionId: rec.id,
+      mode: 'practice',
     });
     navigate(`/student/bank?${params.toString()}`);
+  };
+
+  const handleRefreshPlan = async () => {
+    setRefreshing(true);
+    try {
+      invalidatePath('/student/performance');
+      invalidatePath('/student/recommendations');
+      invalidatePath(recPath);
+      await queryClient.invalidateQueries({
+        predicate: (q) =>
+          Array.isArray(q.queryKey) &&
+          q.queryKey[0] === 'api' &&
+          typeof q.queryKey[1] === 'string' &&
+          (q.queryKey[1].startsWith('/student/performance') ||
+            q.queryKey[1].startsWith('/student/recommendations')),
+      });
+      await Promise.all([perfQuery.refetch(), recQuery.refetch()]);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -139,14 +197,53 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
 
       {/* AI Recommended Practice Queue */}
       <section className="flex flex-col gap-gutter-sm lg:gap-gutter-md">
-        <h3 className="font-headline text-headline-sm lg:text-headline-md">
-          AI Recommended Practice Queue
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <h3 className="font-headline text-headline-sm lg:text-headline-md">
+            AI Recommended Practice Queue
+          </h3>
+          <button
+            type="button"
+            onClick={() => void handleRefreshPlan()}
+            disabled={refreshing || recQuery.isFetching}
+            className="px-gutter-md py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md inline-flex items-center gap-gutter-xs cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${refreshing || recQuery.isFetching ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span>{refreshing || recQuery.isFetching ? 'Refreshing...' : 'Refresh AI Plan'}</span>
+          </button>
+        </div>
 
-        {recommendations.length === 0 ? (
+        {subjects.length > 1 && (
+          <div className="flex flex-wrap items-center gap-gutter-xs" role="group" aria-label="Filter recommendations by subject">
+            {subjects.map((sub) => {
+              const active = selectedSubject === sub;
+              return (
+                <button
+                  key={sub}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedSubject(sub)}
+                  className={`px-3 py-1 rounded-full font-label text-label-sm border cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint border-light-accent/40 dark:border-dark-accent/40'
+                      : 'bg-light-surface dark:bg-dark-surface border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  {sub}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {displayedRecommendations.length === 0 ? (
           <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-lg text-center flex flex-col items-center gap-gutter-sm">
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              No AI practice recommendations available yet. Browse the approved question bank or complete an examination first.
+              {selectedSubject === 'All'
+                ? 'No AI practice recommendations available yet. Browse the approved question bank or complete an examination first.'
+                : `No AI practice recommendations available for ${selectedSubject} yet.`}
             </p>
             <button
               type="button"
@@ -157,7 +254,7 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
             </button>
           </div>
         ) : (
-          recommendations.map((rec, index) => {
+          displayedRecommendations.map((rec, index) => {
           const isTop = index === 0;
           const isWhyOpen = Boolean(whyOpenMap[rec.id]);
           const shortChapter = rec.chapter.includes(':')
