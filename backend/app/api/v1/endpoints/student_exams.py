@@ -37,9 +37,13 @@ async def list_assigned_exams(
     async def load():
         return await ExamRepository(db).list_exams(UUID(current_user.school_id))
 
-    return await cp.serve(
+    exams = await cp.serve(
         request, current_user.school_id, cp.EXAMS, load, response_type=list[ExamOut]
     )
+    student = await UserRepository(db).get_by_id(UUID(current_user.user_id))
+    if student is None:
+        return exams
+    return [e for e in exams if ExamService.is_student_eligible(student, e)]
 
 
 @router.post("/exams/{exam_id}/start", response_model=ExamStartResponse)
@@ -56,6 +60,7 @@ async def start_exam(
         student_id=UUID(current_user.user_id),
         student_name=user.name,
         school_id=UUID(current_user.school_id),
+        student=user,
     )
 
 

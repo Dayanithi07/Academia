@@ -2,6 +2,8 @@ from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.schemas.common import ClassLevel
+
 _ROLE_MAP = {
     "admin": "Admin",
     "hod": "HOD",
@@ -57,6 +59,8 @@ class UserCreate(BaseModel):
     email: EmailStr
     school_id: UUID
     role: str = Field(..., pattern="^(Admin|HOD|Teacher|Student)$")
+    class_level: ClassLevel | None = None
+    section: str | None = Field(default=None, max_length=32)
     password: str = Field(..., min_length=8, max_length=128)
 
     @field_validator("password")
@@ -75,6 +79,8 @@ class UserUpdate(BaseModel):
     email: EmailStr | None = None
     school_id: UUID | None = None
     role: str | None = Field(default=None, pattern="^(Admin|HOD|Teacher|Student)$")
+    class_level: ClassLevel | None = None
+    section: str | None = Field(default=None, max_length=32)
     status: str | None = Field(default=None, pattern="^(Active|Suspended)$")
 
     @field_validator("role", mode="before")
@@ -90,6 +96,8 @@ class UserOut(BaseModel):
     school_id: UUID
     school_name: str | None
     role: str
+    class_level: int | None = None
+    section: str | None = None
     status: str
     last_login_at: datetime | None = Field(default=None, validation_alias="last_login")
 

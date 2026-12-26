@@ -118,7 +118,7 @@ export const papersApi = {
   reject: (paperId: string, feedback: string) => post<Paper>(`/hod/papers/${paperId}/reject`, { feedback }),
   bank: (classLevel: number, subject: string) =>
     apiRequest<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`),
-  publish: (body: { title: string; class_level: number; subject: string; duration_minutes: number; total_marks: number; question_ids: string[]; question_marks?: Record<string, number>; opens_at?: string; closes_at?: string; violation_policy?: 'warn' | 'auto_submit'; max_violations?: number }) =>
+  publish: (body: { title: string; class_level: number; section?: string; subject: string; duration_minutes: number; late_entry_minutes?: number; total_marks: number; question_ids: string[]; question_marks?: Record<string, number>; opens_at?: string; closes_at?: string; violation_policy?: 'warn' | 'auto_submit'; max_violations?: number }) =>
     post<{ id: string }>('/teacher/exams', { ...body, publish: true }),
   exams: () =>
     apiRequest<Array<{

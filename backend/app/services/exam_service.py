@@ -212,8 +212,10 @@ class ExamService:
             title=body.title,
             school_id=school_id,
             class_level=body.class_level,
+            section=body.section.strip() if body.section and body.section.strip() else "All",
             subject=body.subject,
             duration_minutes=body.duration_minutes,
+            late_entry_minutes=body.late_entry_minutes,
             total_marks=total_marks,
             question_ids=[str(i) for i in body.question_ids] if body.question_ids else None,
             question_marks=cleaned_marks,
@@ -247,12 +249,39 @@ class ExamService:
             path="/student/exams",
         )
 
+    @staticmethod
+    def is_student_eligible(student, exam: Exam) -> bool:
+        """Check whether a student's class_level and section match the exam.
+
+        Legacy accounts with NULL class_level or section remain eligible so
+        existing seeded demo accounts are not locked out.
+        """
+        if student is None:
+            return True
+        if getattr(student, "class_level", None) is not None and student.class_level != exam.class_level:
+            return False
+        exam_sec = (getattr(exam, "section", None) or "All").strip()
+        stu_sec = (getattr(student, "section", None) or "").strip()
+        if exam_sec and exam_sec.lower() != "all" and stu_sec and stu_sec.lower() != exam_sec.lower():
+            return False
+        return True
+
     async def start_exam(
-        self, exam_id: UUID, student_id: UUID, student_name: str, school_id: UUID
+        self,
+        exam_id: UUID,
+        student_id: UUID,
+        student_name: str,
+        school_id: UUID,
+        student=None,
     ) -> ExamStartResponse:
         exam = await self.exams.get_exam(exam_id)
         if not exam or exam.school_id != school_id:
             raise HTTPException(status_code=404, detail="Examination not found")
+        if not self.is_student_eligible(student, exam):
+            raise HTTPException(
+                status_code=403,
+                detail="You are not eligible for this examination (class or section mismatch)",
+            )
         now = datetime.now(timezone.utc)
         if exam.status != "Live":
             raise HTTPException(status_code=409, detail="Examination is not live")
@@ -298,6 +327,15 @@ class ExamService:
                 max_violations=exam.max_violations,
                 violation_count=previous.violation_count,
             )
+
+        late_mins = getattr(exam, "late_entry_minutes", None)
+        if exam.opens_at is not None and late_mins is not None and late_mins > 0:
+            cutoff = exam.opens_at + timedelta(minutes=late_mins)
+            if now > cutoff:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Late entry window has closed for this examination",
+                )
 
         deadline = now + timedelta(minutes=exam.duration_minutes)
         if exam.closes_at is not None:

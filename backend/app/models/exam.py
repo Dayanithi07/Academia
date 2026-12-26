@@ -34,8 +34,14 @@ class Exam(Base):
         UUID(as_uuid=True), nullable=False
     )
     class_level: Mapped[int] = mapped_column(Integer, nullable=False)
+    section: Mapped[Optional[str]] = mapped_column(
+        String(32), nullable=True, default="All", server_default="All"
+    )
     subject: Mapped[str] = mapped_column(String(100), nullable=False)
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    late_entry_minutes: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, default=10, server_default="10"
+    )
     total_marks: Mapped[int] = mapped_column(Integer, nullable=False)
     question_ids: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
     question_marks: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)

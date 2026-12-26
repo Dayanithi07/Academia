@@ -52,9 +52,11 @@ const EXAM_DRAFT_KEY = 'academia_exam_builder_draft_v1';
 
 interface ExamBuilderDraft {
   classLevel?: number;
+  section?: string;
   subject?: string;
   title?: string;
   minutes?: number;
+  lateEntryMinutes?: number;
   durationManual?: boolean;
   opensAt?: string;
   closesAt?: string;
@@ -84,9 +86,11 @@ export const BuildExamPage: React.FC = () => {
   const initialSubject = params.get('subject') || savedDraft?.subject || 'Physics';
 
   const [classLevel, setClassLevel] = useState(initialClass);
+  const [section, setSection] = useState(savedDraft?.section || 'All');
   const [subject, setSubject] = useState(initialSubject);
   const [title, setTitle] = useState(savedDraft?.title || `Class ${initialClass} ${initialSubject} Test`);
   const [minutes, setMinutes] = useState(savedDraft?.minutes ?? 30);
+  const [lateEntryMinutes, setLateEntryMinutes] = useState(savedDraft?.lateEntryMinutes ?? 10);
   const [durationManual, setDurationManual] = useState(savedDraft?.durationManual ?? false);
   const [opensAt, setOpensAt] = useState(() => savedDraft?.opensAt || toLocalInput(startOfNextSlot()));
   const [closesAt, setClosesAt] = useState(() => savedDraft?.closesAt || toLocalInput(new Date(startOfNextSlot().getTime() + 2 * 3600_000)));
@@ -140,9 +144,11 @@ export const BuildExamPage: React.FC = () => {
     try {
       const payload: ExamBuilderDraft = {
         classLevel,
+        section,
         subject,
         title,
         minutes,
+        lateEntryMinutes,
         durationManual,
         opensAt,
         closesAt,
@@ -161,9 +167,11 @@ export const BuildExamPage: React.FC = () => {
     }
   }, [
     classLevel,
+    section,
     subject,
     title,
     minutes,
+    lateEntryMinutes,
     durationManual,
     opensAt,
     closesAt,
@@ -249,7 +257,7 @@ export const BuildExamPage: React.FC = () => {
       }
       // The API expects at least 10 for this field and replaces it with the real total.
       await papersApi.publish({
-        title, class_level: classLevel, subject, duration_minutes: minutes, total_marks: Math.max(10, marks), question_ids: picked,
+        title, class_level: classLevel, section, subject, duration_minutes: minutes, late_entry_minutes: lateEntryMinutes, total_marks: Math.max(10, marks), question_ids: picked,
         ...(Object.keys(questionMarks).length > 0 ? { question_marks: questionMarks } : {}),
         opens_at: (opensDate ?? new Date()).toISOString(), closes_at: closesDate?.toISOString(),
         violation_policy: policy, max_violations: maxViolations,
@@ -577,6 +585,31 @@ export const BuildExamPage: React.FC = () => {
                 { value: 'Chemistry', label: 'Chemistry' },
                 { value: 'Science', label: 'Science' },
               ]}
+            />
+          </Field>
+          <Field label="Eligible Section">
+            <CustomSelect
+              ariaLabel="Eligible Section"
+              value={section}
+              onChange={setSection}
+              options={[
+                { value: 'All', label: 'All Sections' },
+                { value: 'A', label: 'Section A' },
+                { value: 'B', label: 'Section B' },
+                { value: 'C', label: 'Section C' },
+              ]}
+            />
+          </Field>
+          <Field label="Late entry cutoff (mins, 0 = no cutoff)">
+            <input
+              className={input}
+              type="text"
+              inputMode="numeric"
+              value={String(lateEntryMinutes)}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/[^0-9]/g, '');
+                setLateEntryMinutes(raw === '' ? 0 : Math.min(120, Number(raw)));
+              }}
             />
           </Field>
         </div>

@@ -24,8 +24,10 @@ class AutoAssembleRequest(BaseModel):
 class ExamCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=255)
     class_level: ClassLevel
+    section: str | None = Field(default="All", max_length=32)
     subject: str = Field(..., max_length=255)
     duration_minutes: int = Field(..., ge=10, le=300)
+    late_entry_minutes: int = Field(default=10, ge=0, le=120)
     total_marks: int = Field(..., ge=10, le=200)
     publish: bool = False
     question_ids: list[UUID] | None = Field(default=None, max_length=500)
@@ -48,8 +50,10 @@ class ExamOut(BaseModel):
     title: str
     school_id: UUID
     class_level: int
+    section: str | None = "All"
     subject: str = Field(..., max_length=255)
     duration_minutes: int
+    late_entry_minutes: int | None = 10
     total_marks: int
     active_takers: int
     status: str

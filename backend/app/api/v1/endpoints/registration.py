@@ -49,6 +49,7 @@ class AccountRequestIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     roll_no: str = Field(default="", max_length=60)
     class_grade: ClassLevel = 10
+    section: str | None = Field(default=None, max_length=32)
     school_id: uuid.UUID
     teacher_id: uuid.UUID | None = None
     password: str = Field(min_length=8, max_length=128)
@@ -74,6 +75,7 @@ class RegistrationRequestUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=120)
     roll_no: str | None = Field(default=None, max_length=60)
     class_grade: ClassLevel | None = None
+    section: str | None = Field(default=None, max_length=32)
     school_id: uuid.UUID | None = None
     teacher_id: uuid.UUID | None = None
 
@@ -91,6 +93,7 @@ def _serialize_registration_request(r: RegistrationRequest) -> dict:
         "name": r.name,
         "roll_no": r.roll_no,
         "class_grade": r.class_grade,
+        "section": r.section,
         "school_id": str(r.school_id),
         "teacher_id": str(r.teacher_id) if r.teacher_id else None,
         "status": r.status,
@@ -229,6 +232,7 @@ async def request_account(payload: AccountRequestIn, db: AsyncSession = Depends(
         name=payload.name.strip(),
         roll_no=payload.roll_no.strip(),
         class_grade=payload.class_grade,
+        section=payload.section.strip() if payload.section and payload.section.strip() else None,
         school_id=payload.school_id,
         teacher_id=payload.teacher_id,
         password_hash=hash_password(payload.password),
@@ -295,6 +299,8 @@ async def update_registration_request(
         req.roll_no = payload.roll_no.strip()
     if payload.class_grade is not None:
         req.class_grade = payload.class_grade
+    if payload.section is not None:
+        req.section = payload.section.strip() or None
     if payload.teacher_id is not None:
         req.teacher_id = payload.teacher_id
 
@@ -350,6 +356,8 @@ async def decide_registration_request(
                 school_id=req.school_id,
                 school_name=school.name if school else "",
                 role=req.role,
+                class_level=req.class_grade if req.role == "Student" else None,
+                section=req.section if req.role == "Student" else None,
                 password_hash=req.password_hash,
                 status="Active",
             )
