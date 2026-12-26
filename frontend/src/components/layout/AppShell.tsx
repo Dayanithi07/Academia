@@ -273,10 +273,24 @@ export const AppShell: React.FC<AppShellProps> = ({
     { enabled: searchActive && isAdminPortal }
   );
   const { data: liveAdminUsers } = useApi<
-    { id: string; name: string; email: string; role: User['role']; school_id: string; school_name: string; status: User['status'] }[]
+    { id: string; name: string; email: string; role: User['role']; school_id: string; school_name?: string | null; status: User['status'] }[]
   >('/admin/users', undefined, { enabled: searchActive && isAdminPortal });
   const { data: liveAdminLogs } = useApi<
-    { id: string; actor: string; school: string; action: AuditLogEntry['action']; ip_address?: string; ipAddress?: string }[]
+    {
+      id: string;
+      timestamp?: string;
+      actor: string;
+      actor_role?: AuditLogEntry['actorRole'];
+      actorRole?: AuditLogEntry['actorRole'];
+      school: string;
+      action: AuditLogEntry['action'];
+      target_resource?: string;
+      targetResource?: string;
+      ip_address?: string;
+      ipAddress?: string;
+      http_status?: string;
+      httpStatus?: string;
+    }[]
   >('/admin/audit-logs', undefined, { enabled: searchActive && isAdminPortal });
   const { data: liveHodSubmissions } = useApi<ApiPaper[]>(
     '/hod/submissions',
@@ -308,34 +322,32 @@ export const AppShell: React.FC<AppShellProps> = ({
     { enabled: searchActive && isTeacher }
   );
 
-  const effectiveSchools = schools.length > 0 ? schools : (liveAdminSchools ?? []);
-  const effectiveUsers =
-    users.length > 0
-      ? users
-      : (liveAdminUsers ?? []).map((u) => ({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          schoolId: u.school_id,
-          schoolName: u.school_name,
-          role: u.role,
-          status: u.status,
-          lastLogin: '',
-        }));
-  const effectiveLogs =
-    auditLogs.length > 0
-      ? auditLogs
-      : (liveAdminLogs ?? []).map((l) => ({
-          id: String(l.id),
-          timestamp: '',
-          actor: l.actor,
-          actorRole: 'System' as const,
-          school: l.school,
-          action: l.action,
-          targetResource: '',
-          ipAddress: l.ipAddress ?? l.ip_address ?? '',
-          httpStatus: '200',
-        }));
+  const effectiveSchools = liveAdminSchools ?? schools;
+  const effectiveUsers = liveAdminUsers
+    ? liveAdminUsers.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        schoolId: u.school_id,
+        schoolName: u.school_name ?? '',
+        role: u.role,
+        status: u.status,
+        lastLogin: '',
+      }))
+    : users;
+  const effectiveLogs = liveAdminLogs
+    ? liveAdminLogs.map((l) => ({
+        id: String(l.id),
+        timestamp: l.timestamp ?? '',
+        actor: l.actor,
+        actorRole: l.actorRole ?? l.actor_role ?? ('System' as const),
+        school: l.school,
+        action: l.action,
+        targetResource: l.targetResource ?? l.target_resource ?? '',
+        ipAddress: l.ipAddress ?? l.ip_address ?? '',
+        httpStatus: l.httpStatus ?? l.http_status ?? '200',
+      }))
+    : auditLogs;
   const effectiveHodSubmissions: Array<Pick<HodSubmission, 'id' | 'title' | 'uploadedBy' | 'subject'> & { chapter?: string; topic?: string }> =
     hodSubmissions.length > 0
       ? hodSubmissions
@@ -367,7 +379,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   const matchedUsers =
     isAdminPortal && q
       ? effectiveUsers.filter(
-          (u) => (u.name ?? '').toLowerCase().includes(q) || (u.email ?? '').toLowerCase().includes(q)
+          (u) =>
+            (u.name ?? '').toLowerCase().includes(q) ||
+            (u.email ?? '').toLowerCase().includes(q) ||
+            (u.schoolName ?? '').toLowerCase().includes(q) ||
+            (u.role ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedLogs =
@@ -376,6 +392,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           (l) =>
             (l.id ?? '').toLowerCase().includes(q) ||
             (l.actor ?? '').toLowerCase().includes(q) ||
+            (l.school ?? '').toLowerCase().includes(q) ||
+            (l.targetResource ?? '').toLowerCase().includes(q) ||
             (l.ipAddress ?? '').toLowerCase().includes(q) ||
             (l.action ?? '').toLowerCase().includes(q)
         )

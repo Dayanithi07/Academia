@@ -182,7 +182,10 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
   const [targetSchool, setTargetSchool] = useState(
     schools[1]?.name ?? "St. Xavier's High School"
   );
-  const [resourceTitle, setResourceTitle] = useState('');
+  const [grantScopeMode, setGrantScopeMode] = useState<'syllabus' | 'content'>('syllabus');
+  const [grantClass, setGrantClass] = useState<'10' | '12'>('12');
+  const [grantSubject, setGrantSubject] = useState('Physics');
+  const [grantContentId, setGrantContentId] = useState('');
   const [expiresAt, setExpiresAt] = useState('2027-06-30');
   const [grantError, setGrantError] = useState<string | null>(null);
   const [creatingGrant, setCreatingGrant] = useState(false);
@@ -370,6 +373,31 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
     }
   };
 
+  const grantSubjectOptions = Array.from(
+    new Set(
+      Object.values(SYLLABUS_HIERARCHY).flatMap((byClass) =>
+        Object.keys(byClass[Number(grantClass)] ?? {})
+      )
+    )
+  );
+
+  const approvedContentItems = contentItems.filter(
+    (item) => item.status === 'Approved'
+  );
+
+  const selectedGrantContent = approvedContentItems.find(
+    (item) => item.id === grantContentId
+  );
+
+  const resolvedResourceTitle =
+    grantScopeMode === 'syllabus'
+      ? grantSubject
+        ? `Class ${grantClass} · ${grantSubject} (All Chapters)`
+        : ''
+      : selectedGrantContent
+        ? `${selectedGrantContent.title} (Class ${selectedGrantContent.classLevel} · ${selectedGrantContent.subject})`
+        : '';
+
   const handleGrantSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!sourceSchool || !targetSchool) {
@@ -380,8 +408,12 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
       setGrantError('Source and target schools must be different.');
       return;
     }
-    if (!resourceTitle.trim()) {
-      setGrantError('Specify a resource scope for this grant.');
+    if (!resolvedResourceTitle.trim()) {
+      setGrantError(
+        grantScopeMode === 'syllabus'
+          ? 'Select a class and subject scope for this grant.'
+          : 'Select an approved content item for this grant.'
+      );
       return;
     }
 
@@ -398,12 +430,12 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
         body: JSON.stringify({
           source_school: sourceSchool,
           target_school: targetSchool,
-          resource_title: resourceTitle.trim(),
+          resource_title: resolvedResourceTitle.trim(),
           expires_at: expiresIso,
         }),
       });
       await queryClient.invalidateQueries({ queryKey: apiKey('/admin/grants') });
-      setResourceTitle('');
+      setGrantContentId('');
       setGrantModalOpen(false);
       setStatusMessage(`Created cross-school grant from ${sourceSchool} to ${targetSchool}.`);
     } catch (err) {
@@ -1390,21 +1422,102 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
             />
           </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="font-label text-label-md">
-              Scope (Question Bank / Resource)
-            </span>
-            <input
-              type="text"
-              value={resourceTitle}
-              onChange={(e) => {
-                setResourceTitle(e.target.value);
-                if (grantError) setGrantError(null);
-              }}
-              placeholder="e.g., Class 12 Physics PYQ Bank"
-              className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-sm"
-            />
-          </label>
+          <div className="flex flex-col gap-gutter-sm">
+            <div className="flex flex-col gap-1">
+              <span className="font-label text-label-md">
+                Scope (Question Bank / Resource)
+              </span>
+              <CustomSelect
+                value={grantScopeMode}
+                ariaLabel="Scope Type"
+                onChange={(v) => {
+                  setGrantScopeMode(v as 'syllabus' | 'content');
+                  if (grantError) setGrantError(null);
+                }}
+                options={[
+                  { value: 'syllabus', label: 'Syllabus Subject (All Chapters)' },
+                  { value: 'content', label: 'Approved Content Item' },
+                ]}
+              />
+            </div>
+
+            {grantScopeMode === 'syllabus' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                <div className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Class
+                  </span>
+                  <CustomSelect
+                    value={grantClass}
+                    ariaLabel="Grant Class"
+                    onChange={(v) => {
+                      const nextClass = v as '10' | '12';
+                      setGrantClass(nextClass);
+                      const nextSubjects = Array.from(
+                        new Set(
+                          Object.values(SYLLABUS_HIERARCHY).flatMap((byClass) =>
+                            Object.keys(byClass[Number(nextClass)] ?? {})
+                          )
+                        )
+                      );
+                      if (!nextSubjects.includes(grantSubject)) {
+                        setGrantSubject(nextSubjects[0] ?? '');
+                      }
+                      if (grantError) setGrantError(null);
+                    }}
+                    options={[
+                      { value: '10', label: 'Class 10' },
+                      { value: '12', label: 'Class 12' },
+                    ]}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Subject
+                  </span>
+                  <CustomSelect
+                    value={grantSubject}
+                    ariaLabel="Grant Subject"
+                    onChange={(v) => {
+                      setGrantSubject(v);
+                      if (grantError) setGrantError(null);
+                    }}
+                    options={grantSubjectOptions.map((sub) => ({
+                      value: sub,
+                      label: sub,
+                    }))}
+                    emptyMessage="No subjects available"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Approved Content Item
+                </span>
+                <CustomSelect
+                  value={grantContentId}
+                  ariaLabel="Approved Content Item"
+                  placeholder="Select an approved content item"
+                  onChange={(v) => {
+                    setGrantContentId(v);
+                    if (grantError) setGrantError(null);
+                  }}
+                  options={approvedContentItems.map((item) => ({
+                    value: item.id,
+                    label: `${item.title} (${item.school} · Class ${item.classLevel} ${item.subject})`,
+                  }))}
+                  emptyMessage="No approved content items available"
+                />
+              </div>
+            )}
+
+            {resolvedResourceTitle && (
+              <p className="font-body text-body-xs text-light-on-surface-variant dark:text-dark-on-surface-variant bg-light-surface-variant/40 dark:bg-dark-surface-variant/40 rounded px-gutter-sm py-1.5">
+                Scope: <span className="font-medium text-light-on-surface dark:text-dark-on-surface">{resolvedResourceTitle}</span>
+              </p>
+            )}
+          </div>
 
           <label className="flex flex-col gap-1">
             <span className="font-label text-label-md">Expiration Date</span>
