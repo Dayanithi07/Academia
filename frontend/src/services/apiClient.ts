@@ -12,8 +12,12 @@ const ACCESS_KEY = 'academia_access_token_v1';
 const LEGACY_REFRESH_KEY = 'academia_refresh_token_v1';
 export const SESSION_EXPIRED_EVENT = 'academia:session-expired';
 
+// P0-7: Access token lives strictly in memory (never localStorage/sessionStorage);
+// page reloads restore it via the HttpOnly refresh cookie (`resumeSession()`).
+let inMemoryAccessToken: string | null = null;
+
 export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_KEY);
+  return inMemoryAccessToken;
 }
 
 let refreshTimer: number | null = null;
@@ -81,19 +85,29 @@ async function safeFetch(input: string, init: RequestInit): Promise<Response> {
 }
 
 export function setAccessToken(accessToken: string): void {
-  localStorage.setItem(ACCESS_KEY, accessToken);
-  localStorage.removeItem(LEGACY_REFRESH_KEY);
+  inMemoryAccessToken = accessToken;
+  try {
+    localStorage.removeItem(ACCESS_KEY);
+    localStorage.removeItem(LEGACY_REFRESH_KEY);
+  } catch {
+    // Ignore storage errors
+  }
   scheduleSilentRefresh(accessToken);
 }
 
 export function clearAuthTokens(): void {
+  inMemoryAccessToken = null;
   if (refreshTimer !== null) {
     window.clearTimeout(refreshTimer);
     refreshTimer = null;
   }
-  localStorage.removeItem(ACCESS_KEY);
-  localStorage.removeItem(LEGACY_REFRESH_KEY);
-  localStorage.removeItem(NAME_KEY);
+  try {
+    localStorage.removeItem(ACCESS_KEY);
+    localStorage.removeItem(LEGACY_REFRESH_KEY);
+    localStorage.removeItem(NAME_KEY);
+  } catch {
+    // Ignore storage errors
+  }
   clearApiCache();
 }
 
@@ -134,6 +148,9 @@ async function fetchJson<T>(path: string, options: RequestInit): Promise<T> {
     if (token) headers.set('Authorization', `Bearer ${token}`);
     return safeFetch(`${API_BASE}${path}`, { ...options, headers, credentials: 'include' });
   };
+  if (!getAccessToken() && !path.startsWith('/auth/')) {
+    await renewSession().catch(() => null);
+  }
   let res = await send();
 
   // Access tokens last 10 minutes, shorter than an exam: renew once and retry.
