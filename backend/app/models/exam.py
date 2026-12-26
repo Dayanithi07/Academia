@@ -5,6 +5,7 @@ from datetime import date, datetime
 from typing import Optional
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     Date,
@@ -38,6 +39,9 @@ class Exam(Base):
     total_marks: Mapped[int] = mapped_column(Integer, nullable=False)
     question_ids: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)
     question_marks: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    question_snapshots: Mapped[Optional[list[dict]]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=True
+    )
     active_takers: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="Scheduled"

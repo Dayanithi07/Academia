@@ -460,6 +460,11 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
               <span className="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline">
                 v{q.version ?? 1}
               </span>
+              {q.source_page != null && (
+                <span className="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Page {q.source_page}
+                </span>
+              )}
               <ImportanceBadge q={q} />
               {q.edit_status === 'Pending' && (
                 <span className="text-xs font-medium px-2 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">

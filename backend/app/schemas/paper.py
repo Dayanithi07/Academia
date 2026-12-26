@@ -41,6 +41,7 @@ class QuestionUpdate(BaseModel):
     difficulty: str | None = Field(default=None, pattern="^(Easy|Medium|Hard)$")
     options: list[str] | None = Field(default=None, max_length=4)
     correct_option: int | None = Field(default=None, ge=0, le=3)
+    source_page: int | None = Field(default=None, ge=1)
 
 
 class QuestionCreate(BaseModel):
@@ -54,6 +55,7 @@ class QuestionCreate(BaseModel):
     difficulty: str = Field(..., pattern="^(Easy|Medium|Hard)$")
     options: list[str] | None = Field(default=None, max_length=4)
     correct_option: int | None = Field(default=None, ge=0, le=3)
+    source_page: int | None = Field(default=None, ge=1)
 
 
 class QuestionOut(BaseModel):
@@ -76,6 +78,7 @@ class QuestionOut(BaseModel):
     edit_feedback: str | None = None
     options: list[str] | None = None
     correct_option: int | None = None
+    source_page: int | None = None
     # Filled in by the question bank listing, which joins the paper the question came from.
     paper_title: str | None = None
     resource_type: str | None = None
@@ -110,6 +113,7 @@ class QuestionVersionOut(BaseModel):
     difficulty: str
     options: list[str] | None = None
     correct_option: int | None = None
+    source_page: int | None = None
     edited_by_id: UUID | None = None
     approved_by_id: UUID | None = None
     change_summary: str | None = None

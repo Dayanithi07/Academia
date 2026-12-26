@@ -115,6 +115,8 @@ async def upload_paper(
     # Distinct timestamps keep the questions in the order they appear on the paper.
     start = datetime.now(timezone.utc)
     for position, (item, placed) in enumerate(zip(found, placements)):
+        raw_page = item.get("source_page") if item.get("source_page") is not None else item.get("page")
+        source_page = int(raw_page) if isinstance(raw_page, int) and raw_page > 0 else None
         db.add(Question(
             created_at=start + timedelta(microseconds=position),
             paper_id=created.id,
@@ -131,6 +133,7 @@ async def upload_paper(
             status="Draft",
             options=item["options"],
             correct_option=item["correct_option"],
+            source_page=source_page,
         ))
     await db.commit()
     await db.refresh(created)

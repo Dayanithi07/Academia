@@ -58,6 +58,7 @@ class Question(Base):
     options: Mapped[Optional[list[str]]] = mapped_column(ARRAY(String), nullable=True)
     correct_option: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     ai_explanation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_page: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     embedding: Mapped[Optional[list[float]]] = mapped_column(Vector(384), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

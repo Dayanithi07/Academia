@@ -367,5 +367,6 @@ class PaperService:
             status="Draft",
             options=data.options,
             correct_option=data.correct_option,
+            source_page=data.source_page,
         )
         return await self.repo.create_question(q)

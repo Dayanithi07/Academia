@@ -29,6 +29,7 @@ export interface PendingQuestionEdit {
 export interface Question {
   id: string; paper_id: string; stem: string; class_level: 10 | 12; subject: string; chapter: string; topic: string;
   marks: number; difficulty: 'Easy' | 'Medium' | 'Hard'; options: string[] | null; correct_option: number | null;
+  source_page?: number | null;
   version?: number;
   is_pyq?: boolean;
   is_important?: boolean;

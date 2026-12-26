@@ -106,6 +106,8 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
                 marks = int(marks_text) if marks_text.isdigit() else 0
                 confidence = min(float(item.get("confidence", 1.0)), float(item["class_confidence"]))
                 record_confidence(confidence)
+                raw_page = item.get("source_page") if item.get("source_page") is not None else item.get("page")
+                source_page = int(raw_page) if isinstance(raw_page, int) and raw_page > 0 else None
                 question = Question(
                     id=uuid.uuid4(),
                     paper_id=paper_uuid,
@@ -121,6 +123,7 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
                     # Never report more certainty than the weaker of extraction and classification.
                     confidence=confidence,
                     status="Draft",
+                    source_page=source_page,
                     embedding=item["embedding"],
                 )
                 session.add(question)

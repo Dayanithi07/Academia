@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -156,6 +157,24 @@ class ExamService:
                 return int(raw)
         return int(question.marks)
 
+    @staticmethod
+    def _snapshot_question(question, cleaned_marks: dict[str, int] | None = None) -> dict:
+        marks = (
+            cleaned_marks.get(str(question.id), question.marks)
+            if cleaned_marks
+            else question.marks
+        )
+        return {
+            "id": str(question.id),
+            "stem": question.stem,
+            "options": list(question.options) if question.options is not None else None,
+            "correct_option": question.correct_option,
+            "marks": int(marks),
+            "chapter": question.chapter,
+            "topic": question.topic,
+            "difficulty": question.difficulty,
+        }
+
     async def create_exam(self, school_id: UUID, body: ExamCreate) -> Exam:
         total_marks = body.total_marks
         opens_at, closes_at = self._validate_window(body)
@@ -169,21 +188,26 @@ class ExamService:
                         detail="Question marks must be between 1 and 50",
                     )
                 cleaned_marks[str(qid)] = int(m)
-        if body.publish:
+        snapshots: list[dict] | None = None
+        if body.publish or body.question_ids:
             approved = await self.papers.list_approved_questions(
                 class_level=body.class_level, subject=body.subject, school_id=school_id
             )
             if body.question_ids:
+                by_id = {q.id: q for q in approved}
                 wanted = set(body.question_ids)
-                approved = [q for q in approved if q.id in wanted]
-                if len(approved) != len(wanted):
+                if not wanted.issubset(by_id.keys()) and body.publish:
                     raise HTTPException(status_code=409, detail="Some picked questions are not approved for this class and subject")
-            if not approved:
+                approved = [by_id[qid] for qid in body.question_ids if qid in by_id]
+            if body.publish and not approved:
                 raise HTTPException(status_code=409, detail="No approved questions for this class and subject")
-            total_marks = sum(
-                cleaned_marks.get(str(q.id), q.marks) if cleaned_marks else q.marks
-                for q in approved
-            )
+            if body.publish:
+                total_marks = sum(
+                    cleaned_marks.get(str(q.id), q.marks) if cleaned_marks else q.marks
+                    for q in approved
+                )
+            if approved:
+                snapshots = [self._snapshot_question(q, cleaned_marks) for q in approved]
         exam = Exam(
             title=body.title,
             school_id=school_id,
@@ -193,6 +217,7 @@ class ExamService:
             total_marks=total_marks,
             question_ids=[str(i) for i in body.question_ids] if body.question_ids else None,
             question_marks=cleaned_marks,
+            question_snapshots=snapshots,
             status="Live" if body.publish else "Scheduled",
             opens_at=opens_at,
             closes_at=closes_at,
@@ -300,7 +325,23 @@ class ExamService:
         )
 
     async def questions_for(self, exam: Exam) -> list:
-        """The picked questions, or every approved one for exams without a selection."""
+        """Frozen snapshot questions when present; fall back to live bank for legacy exams."""
+        snapshots = getattr(exam, "question_snapshots", None)
+        if snapshots:
+            return [
+                SimpleNamespace(
+                    id=UUID(str(item["id"])) if item.get("id") else None,
+                    stem=item.get("stem", ""),
+                    options=item.get("options"),
+                    correct_option=item.get("correct_option"),
+                    marks=int(item.get("marks", 0)),
+                    chapter=item.get("chapter", ""),
+                    topic=item.get("topic", ""),
+                    difficulty=item.get("difficulty", "Medium"),
+                    ai_explanation=item.get("ai_explanation"),
+                )
+                for item in snapshots
+            ]
         approved = await self.papers.list_approved_questions(
             class_level=exam.class_level,
             subject=exam.subject,
