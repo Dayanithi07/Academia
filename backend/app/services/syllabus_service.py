@@ -1,27 +1,39 @@
 """Per-school syllabus helper merging base CBSE taxonomy with HOD-framed entries."""
 
+import logging
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.syllabus import SchoolSyllabusEntry
+
+log = logging.getLogger(__name__)
 
 
 async def list_school_syllabus_entries(db: AsyncSession | None, school_id: UUID) -> list[SchoolSyllabusEntry]:
     if db is None or not hasattr(db, "execute"):
         return []
-    res = await db.execute(
-        select(SchoolSyllabusEntry)
-        .where(SchoolSyllabusEntry.school_id == school_id)
-        .order_by(
-            SchoolSyllabusEntry.class_level.asc(),
-            SchoolSyllabusEntry.subject.asc(),
-            SchoolSyllabusEntry.chapter.asc(),
-            SchoolSyllabusEntry.topic.asc(),
+    try:
+        res = await db.execute(
+            select(SchoolSyllabusEntry)
+            .where(SchoolSyllabusEntry.school_id == school_id)
+            .order_by(
+                SchoolSyllabusEntry.class_level.asc(),
+                SchoolSyllabusEntry.subject.asc(),
+                SchoolSyllabusEntry.chapter.asc(),
+                SchoolSyllabusEntry.topic.asc(),
+            )
         )
-    )
-    return list(res.scalars().all())
+        return list(res.scalars().all())
+    except SQLAlchemyError:
+        log.warning("school_syllabus_entries unavailable; falling back to base CBSE syllabus")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        return []
 
 
 async def get_school_syllabus(db: AsyncSession, school_id: UUID):
