@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Eye, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { DateTimePicker } from '../../components/common/DateTimePicker';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
+import { Modal } from '../../components/common/Modal';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { apiKey, useApi } from '../../lib/useApi';
 import { queryClient } from '../../lib/queryClient';
@@ -110,6 +111,7 @@ export const BuildExamPage: React.FC = () => {
   const [kindFilter, setKindFilter] = useState<'all' | QuestionKind>('all');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const prevFilterRef = React.useRef({ classLevel: initialClass, subject: initialSubject });
 
   const refreshExamData = () =>
@@ -697,19 +699,29 @@ export const BuildExamPage: React.FC = () => {
             {busy ? <Spinner size="sm" /> : `Publish exam (${picked.length} Qs · ${marks} marks)`}
           </button>
           {picked.length > 0 && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setPicked([]);
-                setMarkOverrides({});
-                setDurationManual(false);
-                try { localStorage.removeItem(EXAM_DRAFT_KEY); } catch { /* ignore */ }
-              }}
-              className="px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:bg-light-surface-container-hover font-label text-label-md cursor-pointer"
-            >
-              Clear Selection
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                className="inline-flex items-center gap-1.5 px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:bg-light-surface-container-hover font-label text-label-md cursor-pointer"
+              >
+                <Eye className="w-4 h-4" aria-hidden="true" />
+                <span>Preview as Student</span>
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setPicked([]);
+                  setMarkOverrides({});
+                  setDurationManual(false);
+                  try { localStorage.removeItem(EXAM_DRAFT_KEY); } catch { /* ignore */ }
+                }}
+                className="px-gutter-md py-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface hover:bg-light-surface-container-hover font-label text-label-md cursor-pointer"
+              >
+                Clear Selection
+              </button>
+            </>
           )}
           {message && <span role="status" className="font-body text-body-sm">{message}</span>}
         </div>
@@ -728,6 +740,37 @@ export const BuildExamPage: React.FC = () => {
       </div>
 
       <ExamStructurePanel structure={structure} durationMinutes={minutes} />
+
+      <Modal
+        isOpen={previewOpen}
+        title={`Student View Preview · ${title || 'Untitled Exam'}`}
+        onClose={() => setPreviewOpen(false)}
+        maxWidthClass="max-w-3xl"
+      >
+        <div className="flex flex-col gap-gutter-sm max-h-[65vh] overflow-y-auto pr-1">
+          <p className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Class {classLevel} {subject} · {minutes} mins · {pickedQuestions.length} Questions · {marks} Marks (answer key hidden from students)
+          </p>
+          {pickedQuestions.map((q, idx) => (
+            <div key={q.id} className="p-gutter-sm rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Question {idx + 1} · {KIND_LABELS[inferQuestionKind(q)]}
+                </span>
+                <span className="font-mono text-mono-sm">{q.marks} {q.marks === 1 ? 'Mark' : 'Marks'}</span>
+              </div>
+              <p className="font-body text-body-md">{formatMathText(q.stem)}</p>
+              {q.options && q.options.length > 0 && (
+                <ul className="pl-4 list-disc font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  {q.options.map((opt, oi) => (
+                    <li key={oi}>{formatMathText(opt)}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+      </Modal>
     </Page>
   );
 };

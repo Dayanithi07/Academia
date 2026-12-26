@@ -245,6 +245,22 @@ export const TeacherScriptsPage: React.FC = () => {
     retry: (count, err) => !lockedAnswer(err) && count < 2,
   });
   const locked = timeLocked || lockedAnswer(scripts.error) || lockedAnswer(integrity.error);
+  const roster = useQuery({
+    queryKey: ['teacher', 'roster', examId],
+    queryFn: () => schoolApi.roster(examId ?? ''),
+    enabled: Boolean(examId) && locked,
+    refetchInterval: locked ? 15000 : false,
+  });
+  const [extendingId, setExtendingId] = useState<string | null>(null);
+  const handleExtend = async (attemptId: string, extraMinutes = 5) => {
+    setExtendingId(attemptId);
+    try {
+      await schoolApi.extendTime(examId ?? '', attemptId, extraMinutes);
+      await roster.refetch();
+    } finally {
+      setExtendingId(null);
+    }
+  };
 
   useEffect(() => {
     if (closesAtMs === null || closesAtMs <= Date.now()) return;
@@ -498,15 +514,64 @@ export const TeacherScriptsPage: React.FC = () => {
       </div>
 
       {locked && (
-        <div className={card} role="status">
-          <p className="font-body text-body-md">
-            {remaining > 0 ? (
-              <>Scripts open when the examination closes in <strong className="tabular-nums">{formatCountdown(remaining)}</strong>.</>
+        <div className="flex flex-col gap-gutter-md">
+          <div className={card} role="status">
+            <p className="font-body text-body-md">
+              {remaining > 0 ? (
+                <>Scripts open when the examination closes in <strong className="tabular-nums">{formatCountdown(remaining)}</strong>.</>
+              ) : (
+                <>Scripts open when the examination closes.</>
+              )}{' '}
+              Student scripts and integrity reports stay hidden until the deadline.
+            </p>
+          </div>
+          <div className={card}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-headline text-headline-sm">Live Student Roster ({roster.data?.length ?? 0})</h3>
+              <button
+                type="button"
+                onClick={() => void roster.refetch()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${roster.isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span>Refresh Roster</span>
+              </button>
+            </div>
+            {!roster.data || roster.data.length === 0 ? (
+              <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                No students have started this examination yet.
+              </p>
             ) : (
-              <>Scripts open when the examination closes.</>
-            )}{' '}
-            Student scripts and integrity reports stay hidden until the deadline.
-          </p>
+              <div className="flex flex-col gap-2">
+                {roster.data.map((entry) => (
+                  <div key={entry.attempt_id} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface">
+                    <div className="flex flex-col">
+                      <span className="font-title text-title-sm">{entry.student_name}</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        Deadline: {formatTime(entry.deadline_at)} · Violations: {entry.violation_count}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge
+                        label={entry.status}
+                        tone={entry.status === 'In Progress' ? 'warning' : 'success'}
+                      />
+                      {entry.status === 'In Progress' && (
+                        <button
+                          type="button"
+                          disabled={extendingId === entry.attempt_id}
+                          onClick={() => void handleExtend(entry.attempt_id, 5)}
+                          className="px-2.5 py-1 rounded border border-light-outline dark:border-dark-outline font-label text-label-sm hover:bg-light-surface-container-hover cursor-pointer disabled:opacity-50"
+                        >
+                          {extendingId === entry.attempt_id ? 'Extending...' : '+5m Time'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -1,6 +1,7 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import cache_policy as cp
@@ -217,3 +218,63 @@ async def delete_exam(
         target_resource=deleted.title,
     )
     return {"deleted": True, "exam_id": str(exam_id)}
+
+
+class ExtendTimeRequest(BaseModel):
+    extra_minutes: int = Field(..., ge=1, le=60)
+
+
+@router.get("/{exam_id}/roster")
+async def list_live_roster(
+    exam_id: UUID,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Live student participation status while exam is open (without exposing answers/scores)."""
+    school_id = UUID(current_user.school_id)
+    await ExamService(db).require_school_exam(exam_id, school_id)
+    attempts = await ExamRepository(db).list_attempts_for_exam(exam_id, school_id=school_id)
+    return [
+        {
+            "attempt_id": str(a.id),
+            "student_id": str(a.student_id),
+            "student_name": a.student_name,
+            "status": a.status,
+            "started_at": a.started_at,
+            "deadline_at": a.deadline_at,
+            "submitted_at": a.submitted_at,
+            "violation_count": a.violation_count,
+        }
+        for a in attempts
+    ]
+
+
+@router.post("/{exam_id}/roster/{attempt_id}/extend")
+async def extend_student_time(
+    exam_id: UUID,
+    attempt_id: UUID,
+    body: ExtendTimeRequest,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Extend an active student's exam deadline by 1-60 minutes (EX-3)."""
+    school_id = UUID(current_user.school_id)
+    await ExamService(db).require_school_exam(exam_id, school_id)
+    attempt = await ExamRepository(db).get_attempt(attempt_id, school_id=school_id)
+    if not attempt or attempt.exam_id != exam_id:
+        raise HTTPException(status_code=404, detail="Attempt not found for this examination")
+    if attempt.status != "In Progress":
+        raise HTTPException(status_code=409, detail="Can only extend time for an in-progress attempt")
+    base_deadline = attempt.deadline_at or datetime.now(timezone.utc)
+    attempt.deadline_at = base_deadline + timedelta(minutes=body.extra_minutes)
+    await db.commit()
+    await db.refresh(attempt)
+    actor = await resolve_actor_name(db, current_user.user_id)
+    await AuditService(db).record(
+        actor=actor,
+        actor_role=current_user.role,
+        school=current_user.school_id,
+        action="teacher.extend_exam_time",
+        target_resource=f"{attempt.student_name} (+{body.extra_minutes}m)",
+    )
+    return {"attempt_id": str(attempt.id), "deadline_at": attempt.deadline_at}

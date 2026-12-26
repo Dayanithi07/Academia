@@ -82,9 +82,26 @@ export interface ApiDuplicate {
   source: ApiDuplicateSide | null; candidate: ApiDuplicateSide | null;
 }
 
+export interface ApiRosterEntry {
+  attempt_id: string;
+  student_id: string;
+  student_name: string;
+  status: 'In Progress' | 'Submitted' | 'Evaluated';
+  started_at: string | null;
+  deadline_at: string | null;
+  submitted_at: string | null;
+  violation_count: number;
+}
+
 export const schoolApi = {
   papers: () => apiRequest<ApiPaper[]>('/teacher/papers'),
   exams: () => apiRequest<ApiExam[]>('/teacher/exams'),
+  roster: (examId: string) => apiRequest<ApiRosterEntry[]>(`/teacher/exams/${examId}/roster`),
+  extendTime: (examId: string, attemptId: string, extraMinutes: number) =>
+    apiRequest<{ attempt_id: string; deadline_at: string }>(
+      `/teacher/exams/${examId}/roster/${attemptId}/extend`,
+      { method: 'POST', body: JSON.stringify({ extra_minutes: extraMinutes }) },
+    ),
   integrity: (examId: string) =>
     apiRequest<Record<string, ApiIntegrityEvent[]>>(`/teacher/exams/${examId}/integrity`),
   scripts: (examId: string) => apiRequest<ApiScript[]>(`/teacher/exams/${examId}/scripts`),
