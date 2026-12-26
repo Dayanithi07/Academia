@@ -140,3 +140,20 @@ export const papersApi = {
     post<AutoAssembleResult>('/teacher/exams/auto-assemble', body),
   usedQuestions: () => apiRequest<string[]>('/teacher/exams/used-questions'),
 };
+
+export interface HodSyllabusEntry {
+  id: string;
+  board: string;
+  class_level: 10 | 12;
+  subject: string;
+  chapter: string;
+  topic: string;
+  description: string;
+  keywords: string[];
+}
+
+export const hodSyllabusApi = {
+  list: () => apiRequest<HodSyllabusEntry[]>('/hod/syllabus'),
+  upsert: (body: Omit<HodSyllabusEntry, 'id'>) => post<HodSyllabusEntry>('/hod/syllabus', body),
+  remove: (id: string) => apiRequest<{ deleted: boolean; id: string }>(`/hod/syllabus/${id}`, { method: 'DELETE' }),
+};

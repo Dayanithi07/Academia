@@ -93,6 +93,7 @@ const AdminSchoolsPage = lazy(() => import('./pages/admin/AdminSchoolsPage').the
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
 const HodDashboardPage = lazy(() => import('./pages/hod/HodDashboardPage').then((m) => ({ default: m.HodDashboardPage })));
 const HodReportsPage = lazy(() => import('./pages/hod/HodReportsPage').then((m) => ({ default: m.HodReportsPage })));
+const HodSyllabusPage = lazy(() => import('./pages/hod/HodSyllabusPage').then((m) => ({ default: m.HodSyllabusPage })));
 const StudentDashboardPage = lazy(() => import('./pages/student/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
 const StudentExamsPage = lazy(() => import('./pages/student/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
 const ExamInstructionsPage = lazy(() => import('./pages/student/ExamInstructionsPage').then((m) => ({ default: m.ExamInstructionsPage })));
@@ -643,6 +644,21 @@ function AcademiaRoutes() {
               topicGaps={appState.topicGaps}
               onExportReport={handleExportAcademicReport}
             />
+          ))}
+        />
+
+        <Route
+          path="/hod/syllabus"
+          element={RequireRole({ allowedRoles: ['HOD'] }, withShell(
+            {
+              portal: 'HOD',
+              pageTitle: 'Syllabus Manager',
+              mobileSubtitle: 'Academia · HOD',
+              searchPlaceholder: 'Search papers, teachers, topics...',
+              showSearch: true,
+              showNotifications: true,
+            },
+            <HodSyllabusPage onToast={showToast} />
           ))}
         />
 

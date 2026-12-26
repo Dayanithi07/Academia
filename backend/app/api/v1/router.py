@@ -34,6 +34,7 @@ api_router.include_router(student_analytics.router)
 api_router.include_router(notifications.router)
 api_router.include_router(sync.router)
 api_router.include_router(syllabus.router)
+api_router.include_router(syllabus.hod_router)
 
 
 @api_router.get("/ping", tags=["Health"])

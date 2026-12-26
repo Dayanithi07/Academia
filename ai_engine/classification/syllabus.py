@@ -6,6 +6,7 @@ official CBSE syllabus by the owner (see ``_meta`` in the file).
 
 from __future__ import annotations
 
+import copy
 import json
 import threading
 from dataclasses import dataclass
@@ -119,6 +120,33 @@ class Syllabus:
                 for board, classes in self._boards.items()
             },
         }
+
+    def merge_custom_entries(self, entries: list[dict]) -> "Syllabus":
+        """Return a new Syllabus merging school-framed chapters, topics, and keywords."""
+        if not entries:
+            return self
+        doc = copy.deepcopy(self.doc)
+        boards = doc.setdefault("boards", {})
+        for item in entries:
+            board = str(item.get("board") or "CBSE").strip() or "CBSE"
+            cls = str(item.get("class_level") or 12)
+            subject = str(item.get("subject") or "").strip()
+            chapter = str(item.get("chapter") or "").strip()
+            topic = str(item.get("topic") or "").strip()
+            if not (subject and chapter and topic):
+                continue
+            raw_kws = [str(k).strip() for k in (item.get("keywords") or []) if str(k).strip()]
+            if not raw_kws:
+                raw_kws = [topic]
+            desc = str(item.get("description") or "").strip() or f"{chapter}: {topic}"
+            topics_map = (
+                boards.setdefault(board, {})
+                .setdefault(cls, {})
+                .setdefault(subject, {})
+                .setdefault(chapter, {})
+            )
+            topics_map[topic] = {"description": desc, "keywords": raw_kws}
+        return Syllabus(doc)
 
 
 def load_syllabus(path: str | Path | None = None) -> Syllabus:

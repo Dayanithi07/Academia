@@ -26,6 +26,7 @@ from app.services.classification import place_question
 from app.services.extraction import ExtractionError, extract_questions
 from app.services.paper_service import PaperService
 from app.services.storage_r2 import MAX_UPLOAD_BYTES, upload_to_r2, validate_file_signature_and_size
+from app.services.syllabus_service import get_school_syllabus
 
 router = APIRouter(
     prefix="/teacher",
@@ -72,6 +73,7 @@ async def upload_paper(
                 detail="No numbered questions were found in this file. Check that the questions are numbered (1., 2., ...).",
             )
     # Predict chapter/topic inside the teacher's board/class/subject; weak predictions keep the form values.
+    school_syllabus = await get_school_syllabus(db, UUID(current_user.school_id))
     placements = (
         await run_in_threadpool(
             lambda: [
@@ -84,6 +86,7 @@ async def upload_paper(
                     form_topic=topic or chapter,
                     extracted_chapter=item.get("chapter"),
                     extraction_confidence=item["confidence"],
+                    syllabus=school_syllabus,
                 )
                 for item in found
             ]

@@ -101,6 +101,7 @@ const HOD_NAV_ITEMS = [
   { path: '/hod/submissions', label: 'Approved Submissions', Icon: ClipboardList },
   { path: '/hod/duplicates', label: 'Duplicate Review', Icon: GitCompare },
   { path: '/hod/reports', label: 'Academic Reports', Icon: BarChart3 },
+  { path: '/hod/syllabus', label: 'Syllabus Manager', Icon: Library },
 ];
 
 const TEACHER_NAV_ITEMS = [

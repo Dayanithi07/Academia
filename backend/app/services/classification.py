@@ -44,6 +44,7 @@ def place_question(
     form_topic: str,
     extracted_chapter: str | None,
     extraction_confidence: float,
+    syllabus=None,
 ) -> Placement:
     """Prefer a confident, syllabus-valid prediction; otherwise keep the teacher's values."""
     fallback = Placement(extracted_chapter or form_chapter, form_topic, extraction_confidence, False)
@@ -55,6 +56,7 @@ def place_question(
             chapter_hint=form_chapter,
             topic_hint=form_topic,
             class_hint=class_level,
+            syllabus=syllabus,
         )
     except Exception as exc:
         log.warning("Classification skipped (%s)", type(exc).__name__)

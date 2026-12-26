@@ -121,7 +121,9 @@ class SyllabusClassifier:
         chapter_hint: str = "General",
         topic_hint: str = "Core Concept",
         class_hint: int | None = None,
+        syllabus: Syllabus | None = None,
     ) -> ClassificationResult:
+        sil = syllabus or self.syllabus
         difficulty = difficulty_of(text)
         fallback = ClassificationResult(
             board=board_hint, subject=subject_hint, chapter=chapter_hint, topic=topic_hint,
@@ -129,7 +131,7 @@ class SyllabusClassifier:
             needs_review=True, method="hint",
         )
         try:
-            best = self._predict(text, board_hint, subject_hint, class_hint)
+            best = self._predict(text, board_hint, subject_hint, class_hint, sil)
         except Exception as exc:  # never let classification break an ingest
             log.warning("Classification failed (%s)", type(exc).__name__)
             return fallback
@@ -137,7 +139,7 @@ class SyllabusClassifier:
             return fallback
         class_level, subject, chapter, topic, chapter_conf, topic_conf, method = best
         # Reject anything that is not a real syllabus entry.
-        if not self.syllabus.has(board_hint, class_level, subject, chapter, topic):
+        if not sil.has(board_hint, class_level, subject, chapter, topic):
             return fallback
         return ClassificationResult(
             board=board_hint, subject=subject, chapter=chapter, topic=topic,
@@ -146,13 +148,13 @@ class SyllabusClassifier:
             needs_review=chapter_conf < self.review_threshold, method=method,
         )
 
-    def _predict(self, text: str, board: str, subject_hint: str, class_hint: int | None):
+    def _predict(self, text: str, board: str, subject_hint: str, class_hint: int | None, sil: Syllabus):
         if not text or not text.strip():
             return None
-        subject = self.syllabus.canonical_subject(board, subject_hint)
+        subject = sil.canonical_subject(board, subject_hint)
         if subject is None:
             return None
-        classes = self.syllabus.classes_for_subject(board, subject)
+        classes = sil.classes_for_subject(board, subject)
         if class_hint is not None:
             classes = [c for c in classes if c == class_hint]
         models = self._load_models()
@@ -164,8 +166,12 @@ class SyllabusClassifier:
                 else None
             )
             method = "model"
+            kw_candidate = self._predict_keywords(text, board, class_level, subject, sil)
             if candidate is None:
-                candidate = self._predict_keywords(text, board, class_level, subject)
+                candidate = kw_candidate
+                method = "keyword"
+            elif kw_candidate is not None and candidate[2] < self.review_threshold and kw_candidate[2] > candidate[2]:
+                candidate = kw_candidate
                 method = "keyword"
             if candidate is None:
                 continue
@@ -188,11 +194,12 @@ class SyllabusClassifier:
         )
         return chapter, topic, chapter_p, (topic_p / chapter_p if chapter_p else 0.0)
 
-    def _predict_keywords(self, text: str, board: str, class_level: int, subject: str):
+    def _predict_keywords(self, text: str, board: str, class_level: int, subject: str, sil: Syllabus | None = None):
         """Pure-Python keyword overlap. Weaker than the model, so confidence is capped low."""
+        sil = sil or self.syllabus
         lower = " " + re.sub(r"\s+", " ", text.lower()) + " "
         scores: list[tuple[float, str, str]] = []
-        for entry in self.syllabus.topics(board, class_level, subject):
+        for entry in sil.topics(board, class_level, subject):
             score = 0.0
             for kw in entry.keywords:
                 if kw.lower() in lower:
