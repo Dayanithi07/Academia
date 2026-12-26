@@ -23,6 +23,7 @@ from ai_engine.pipelines.paper_ingest import PaperIngestWorkflow
 from ai_engine.question_extraction.splitter import QuestionSplitter
 
 from app.core.config import settings
+from app.core.metrics import record_confidence, record_failure
 from app.models.question_bank import DuplicateFlag, Paper, Question
 from worker.tasks.cache_bust import bust_school_cache
 
@@ -52,6 +53,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 def _download_from_r2(object_key: str) -> str:
     if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID:
+        record_failure("storage_failure", "R2 storage is not configured")
         raise RuntimeError("R2 storage is not configured")
     client = boto3.client(
         "s3",
@@ -102,6 +104,8 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
             for item in parsed:
                 marks_text = str(item.get("marks") or "").strip()
                 marks = int(marks_text) if marks_text.isdigit() else 0
+                confidence = min(float(item.get("confidence", 1.0)), float(item["class_confidence"]))
+                record_confidence(confidence)
                 question = Question(
                     id=uuid.uuid4(),
                     paper_id=paper_uuid,
@@ -115,7 +119,7 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
                     marks=marks,
                     difficulty=item["difficulty"],
                     # Never report more certainty than the weaker of extraction and classification.
-                    confidence=min(float(item.get("confidence", 1.0)), float(item["class_confidence"])),
+                    confidence=confidence,
                     status="Draft",
                     embedding=item["embedding"],
                 )

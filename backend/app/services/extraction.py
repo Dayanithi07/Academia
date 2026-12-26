@@ -5,6 +5,7 @@ import logging
 import re
 
 from app.core.config import settings
+from app.core.metrics import record_failure
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +32,7 @@ def read_pages(content: bytes, mime: str = "application/pdf") -> list[str]:
     key = settings.GEMINI_API_KEY if len(settings.GEMINI_API_KEY) > 30 else None
     result = PDFExtractor(gemini_api_key=key).extract_document(content, _FILETYPES.get(mime, "pdf"))
     if result["empty_pages"] and len(result["empty_pages"]) == len(result["pages"]):
+        record_failure("extraction_failure", "All pages empty or unreadable")
         raise ExtractionError(
             "No text could be read from this file. It looks scanned or image-only and no OCR "
             "engine is available; upload a digital PDF or ask your administrator to enable OCR."
@@ -143,4 +145,8 @@ def extract_questions(content: bytes, mime: str = "application/pdf") -> list[dic
                 return [{**q, "confidence": 0.9} for q in found]
         except Exception as exc:  # quota, network, bad key: fall back to rules
             log.warning("Gemini extraction failed (%s); using rule-based parser", type(exc).__name__)
-    return [{**q, "confidence": 0.7} for q in parse_with_rules(read_pages(content, mime))]
+            record_failure("extraction_failure", f"Gemini extraction failed ({type(exc).__name__})")
+    questions = parse_with_rules(read_pages(content, mime))
+    if not questions:
+        record_failure("extraction_failure", "Rule parser returned no questions")
+    return [{**q, "confidence": 0.7} for q in questions]

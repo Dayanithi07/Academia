@@ -1,5 +1,6 @@
 from celery import Celery
 from app.core.config import settings
+from app.core.metrics import record_failure
 
 _celery = Celery("academia_backend", broker=settings.CELERY_BROKER_URL)
 
@@ -21,5 +22,6 @@ def dispatch_ingest_paper(paper_id: str, r2_object_key: str, school_id: str) -> 
             retry=False,
         )
     except Exception as exc:
+        record_failure("task_dispatch_failure", detail=str(exc))
         raise DispatchError("Could not queue the paper for processing") from exc
     return str(task.id)

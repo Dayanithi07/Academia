@@ -23,6 +23,7 @@ from pydantic import TypeAdapter
 from redis.exceptions import RedisError
 
 from app.core.config import settings
+from app.core.metrics import record_failure, set_degraded
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,8 @@ def _mark_down(action: str) -> None:
     global _down_until
     _down_until = time.monotonic() + _COOLDOWN_SECONDS
     stats["error"] += 1
+    record_failure("cache_degraded", detail=f"cache {action} unavailable")
+    set_degraded("valkey", True)
     log.warning("Cache %s unavailable; serving from the database for %ss", action, _COOLDOWN_SECONDS, exc_info=True)
 
 

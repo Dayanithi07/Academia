@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from app.core import cache_policy
+from app.core.metrics import record_failure
 from app.db.database import AsyncSessionLocal
 from app.repositories.exam_repo import ExamRepository
 from app.repositories.notification_repo import NotificationRepository
@@ -41,6 +42,7 @@ async def run_forever() -> None:
             await sweep_once()
         except asyncio.CancelledError:
             raise
-        except Exception:  # never let a transient DB/Valkey error kill the loop
+        except Exception as exc:  # never let a transient DB/Valkey error kill the loop
+            record_failure("sweeper_error", detail=str(exc))
             log.exception("exam sweep failed")
         await asyncio.sleep(INTERVAL_SECONDS)

@@ -5,6 +5,7 @@ from botocore.config import Config
 from fastapi import HTTPException, status
 
 from app.core.config import settings
+from app.core.metrics import record_failure
 
 log = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
@@ -45,6 +46,7 @@ def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
 
     if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID:
         log.error("R2 storage is not configured; refusing to create a paper without its file")
+        record_failure("storage_failure", "R2 storage is not configured")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="File storage is not available right now. Please try again later.",
@@ -66,6 +68,7 @@ def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
         )
     except Exception as exc:
         log.error("R2 upload failed (%s)", type(exc).__name__)
+        record_failure("storage_failure", f"R2 upload failed ({type(exc).__name__})")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The file could not be stored. Please try again later.",
@@ -76,6 +79,7 @@ def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
 def download_from_r2(object_key: str) -> bytes:
     """Download stored paper/resource bytes from Cloudflare R2."""
     if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID:
+        record_failure("storage_failure", "R2 storage is not configured")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="File storage is not available right now. Please try again later.",
@@ -92,6 +96,7 @@ def download_from_r2(object_key: str) -> bytes:
         return resp["Body"].read()
     except Exception as exc:
         log.warning("R2 download failed (%s)", type(exc).__name__)
+        record_failure("storage_failure", f"R2 download failed ({type(exc).__name__})")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Stored PDF file could not be retrieved.",

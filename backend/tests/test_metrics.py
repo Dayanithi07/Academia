@@ -2,6 +2,7 @@
 
 import asyncio
 
+import pytest
 from prometheus_client import generate_latest
 
 from app.core import metrics
@@ -82,3 +83,86 @@ def test_sweeper_task_failure_is_recorded():
     before = _sample("academia_failures_total", "kind", "sweeper_error")
     asyncio.run(run())
     assert _sample("academia_failures_total", "kind", "sweeper_error") == before + 1
+
+
+def test_r2_storage_failure_increments_counter(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    from app.services import storage_r2
+
+    monkeypatch.setattr(storage_r2.settings, "R2_ENDPOINT_URL", "")
+    monkeypatch.setattr(storage_r2.settings, "R2_ACCESS_KEY_ID", "")
+
+    before = _sample("academia_failures_total", "kind", "storage_failure")
+    with pytest.raises(HTTPException):
+        storage_r2.upload_to_r2(b"%PDF-1.4\ntest", "paper.pdf", "school-1")
+    assert _sample("academia_failures_total", "kind", "storage_failure") == before + 1
+
+    with pytest.raises(HTTPException):
+        storage_r2.download_from_r2("schools/school-1/papers/x.pdf")
+    assert _sample("academia_failures_total", "kind", "storage_failure") == before + 2
+
+
+def test_extraction_failure_increments_counter(monkeypatch):
+    from app.services import extraction
+
+    monkeypatch.setattr(extraction.settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(extraction, "read_pages", lambda content, mime="application/pdf": ["no numbered questions here"])
+
+    before = _sample("academia_failures_total", "kind", "extraction_failure")
+    assert extraction.extract_questions(b"%PDF-1.4\nblank") == []
+    assert _sample("academia_failures_total", "kind", "extraction_failure") == before + 1
+
+
+def test_classification_low_confidence_increments_counter(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import classification
+
+    class FakeClassifier:
+        def classify(self, *args, **kwargs):
+            return SimpleNamespace(
+                method="tfidf",
+                confidence=0.25,
+                accepted=False,
+                chapter="Electrostatics",
+                topic="Coulomb's Law",
+            )
+
+    monkeypatch.setattr(classification, "get_classifier", lambda: FakeClassifier())
+
+    before = _sample("academia_failures_total", "kind", "low_confidence_classification")
+    placed = classification.place_question(
+        "Define electric flux.",
+        board="CBSE",
+        class_level=12,
+        subject="Physics",
+        form_chapter="Electrostatics",
+        form_topic="Gauss's Law",
+        extracted_chapter=None,
+        extraction_confidence=0.9,
+    )
+    assert placed.confidence == 0.25
+    assert placed.predicted is False
+    assert _sample("academia_failures_total", "kind", "low_confidence_classification") == before + 1
+
+
+def test_celery_dispatch_failure_increments_counter(monkeypatch):
+    from app.services import celery_dispatch
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("broker offline")
+
+    monkeypatch.setattr(celery_dispatch._celery, "send_task", boom)
+    before = _sample("academia_failures_total", "kind", "task_dispatch_failure")
+    with pytest.raises(celery_dispatch.DispatchError):
+        celery_dispatch.dispatch_ingest_paper("paper-1", "key-1", "school-1")
+    assert _sample("academia_failures_total", "kind", "task_dispatch_failure") == before + 1
+
+
+def test_cache_mark_down_increments_degraded_counter():
+    from app.core import cache
+
+    before = _sample("academia_failures_total", "kind", "cache_degraded")
+    cache._mark_down("read")
+    assert _sample("academia_failures_total", "kind", "cache_degraded") == before + 1
+    assert _sample("academia_degraded", "component", "valkey") == 1.0

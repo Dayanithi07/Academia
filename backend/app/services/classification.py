@@ -8,6 +8,8 @@ import logging
 import threading
 from dataclasses import dataclass
 
+from app.core.metrics import record_confidence
+
 log = logging.getLogger(__name__)
 
 _classifier = None
@@ -60,6 +62,7 @@ def place_question(
     if result.method == "hint":
         return fallback
     confidence = min(extraction_confidence, result.confidence)
+    record_confidence(confidence)
     if result.accepted:
         return Placement(result.chapter, result.topic, confidence, True)
     return Placement(fallback.chapter, fallback.topic, confidence, False)
