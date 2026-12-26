@@ -1,7 +1,11 @@
 import { clearApiCache, invalidateForWrite, readRule, readThrough } from './apiCache';
 
 const API_BASE =
-  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
+  typeof window !== 'undefined' &&
+  (window.location.hostname.endsWith('.lhr.life') ||
+    window.location.hostname.endsWith('.pinggy.link'))
+    ? '/api/v1'
+    : (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1');
 
 const ACCESS_KEY = 'academia_access_token_v1';
 // Older builds kept the refresh token here; it now lives only in an HttpOnly cookie.
@@ -182,8 +186,8 @@ export async function apiRequest<T>(
   return result;
 }
 
-/** Downloads a file the API generates (for example a CSV report), sending the access token. */
-export async function downloadFile(path: string, filename: string): Promise<void> {
+/** Fetches a file the API generates (a PDF, a CSV) as a Blob, sending the access token. */
+export async function fetchBlob(path: string): Promise<Blob> {
   const send = () => {
     const token = getAccessToken();
     return safeFetch(`${API_BASE}${path}`, {
@@ -194,12 +198,22 @@ export async function downloadFile(path: string, filename: string): Promise<void
   let res = await send();
   if (res.status === 401 && (await renewSession())) res = await send();
   if (!res.ok) throw new Error(describeApiError(res.status, await res.json().catch(() => null)));
-  const url = URL.createObjectURL(await res.blob());
+  return res.blob();
+}
+
+/** Saves a Blob to the user's disk under the given file name. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/** Downloads a file the API generates (for example a CSV report), sending the access token. */
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  saveBlob(await fetchBlob(path), filename);
 }
 
 export const backendApi = {
