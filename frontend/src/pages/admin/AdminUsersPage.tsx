@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi, apiKey } from '../../lib/useApi';
 import { apiRequest, getAccessToken } from '../../services/apiClient';
@@ -99,13 +99,21 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
 
   const { data: liveUsers, isLoading: usersLoading } = useApi<ApiUserRow[]>('/admin/users');
 
+  useEffect(() => {
+    if (!editingId && !assignSchoolId && schools.length > 0) {
+      setAssignSchoolId(schools[0].id);
+    }
+  }, [editingId, assignSchoolId, schools]);
+
+  const schoolNameById = new Map(schools.map((s) => [s.id, s.name]));
+
   const effectiveUsers: User[] = liveUsers
     ? liveUsers.map((u) => ({
         id: u.id,
         name: u.name,
         email: u.email,
         schoolId: u.school_id,
-        schoolName: u.school_name,
+        schoolName: schoolNameById.get(u.school_id) ?? u.school_name,
         role: u.role,
         status: u.status,
         lastLogin: formatLastLogin(u.last_login_at),
@@ -252,7 +260,9 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
       });
       await queryClient.invalidateQueries({ queryKey: apiKey('/admin/users') });
       setCsvModalOpen(false);
-      setSuccessMessage(`Imported ${res.imported_count} account(s) from CSV.`);
+      setSuccessMessage(
+        `Imported ${res.imported_count} ${res.imported_count === 1 ? 'account' : 'accounts'} from CSV.`
+      );
     } catch (err) {
       setCsvError(err instanceof Error ? err.message : 'CSV import failed.');
     } finally {
@@ -629,7 +639,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
       {/* Create / Edit User Modal */}
       <Modal
         isOpen={userModalOpen}
-        title={editingId ? 'Edit User' : 'Create / Edit User'}
+        title={editingId ? 'Edit User' : 'Create User'}
         onClose={() => setUserModalOpen(false)}
       >
 
@@ -898,7 +908,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="font-label text-label-md">CSV Roster Payload</span>
+            <span className="font-label text-label-md">CSV Roster Data</span>
             <textarea
               rows={6}
               value={csvText}

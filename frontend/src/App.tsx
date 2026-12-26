@@ -325,9 +325,23 @@ function AcademiaRoutes() {
     return <>{children}</>;
   };
 
-  // The class comes from the student's own exams; no exams yet means no class to show.
+  // Build student context label (School · Board · Class) from user/exam context, falling back cleanly.
+  const studentUser = appState.users.find(
+    (u: { email?: string }) => u.email?.toLowerCase() === userEmail.toLowerCase()
+  );
+  const studentSchool: string | undefined =
+    studentUser?.schoolName || appState.schools[0]?.name || undefined;
+  const studentBoard: string | undefined =
+    appState.studentExams[0]?.board || appState.schools[0]?.board || undefined;
   const studentClass = appState.studentExams[0]?.classLevel;
-  const studentLabel = studentClass ? `Class ${studentClass}` : 'Student';
+  const studentLabel = [
+    studentSchool,
+    studentBoard,
+    studentClass ? `Class ${studentClass}` : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const studentMobileSubtitle = studentLabel ? `Academia · ${studentLabel}` : 'Academia';
 
   const withShell = (
     options: {
@@ -541,8 +555,9 @@ function AcademiaRoutes() {
               portal: 'HOD',
               pageTitle: 'Approved Submissions',
               mobileSubtitle: 'Academia · HOD',
-              showSearch: false,
-              showNotifications: false,
+              searchPlaceholder: 'Search papers, teachers, topics...',
+              showSearch: true,
+              showNotifications: true,
             },
             <HodQueuePage />
           ))}
@@ -555,8 +570,9 @@ function AcademiaRoutes() {
               portal: 'HOD',
               pageTitle: 'Paper Review',
               mobileSubtitle: 'Academia · HOD',
-              showSearch: false,
-              showNotifications: false,
+              searchPlaceholder: 'Search papers, teachers, topics...',
+              showSearch: true,
+              showNotifications: true,
             },
             <PaperReviewPage mode="hod" />
           ))}
@@ -569,8 +585,9 @@ function AcademiaRoutes() {
               portal: 'HOD',
               pageTitle: 'Semantic Duplicate Review',
               mobileSubtitle: `${pendingDuplicatesCount} Flagged Pairs · Academia`,
-              showSearch: false,
-              showNotifications: false,
+              searchPlaceholder: 'Search papers, teachers, topics...',
+              showSearch: true,
+              showNotifications: true,
             },
             <HodDuplicatesRoute onToast={showToast} />
           ))}
@@ -583,8 +600,9 @@ function AcademiaRoutes() {
               portal: 'HOD',
               pageTitle: 'Academic Reports',
               mobileSubtitle: 'Academia · HOD',
-              showSearch: false,
-              showNotifications: false,
+              searchPlaceholder: 'Search papers, teachers, topics...',
+              showSearch: true,
+              showNotifications: true,
               mobileHeaderAction: {
                 label: 'Export PDF',
                 onClick: () =>
@@ -767,7 +785,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Student Dashboard',
-              mobileSubtitle: `Academia · ${studentLabel}`,
+              mobileSubtitle: studentMobileSubtitle,
               showSearch: false,
               showNotifications: false,
               showProfileName: true,
@@ -792,7 +810,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Assigned Examinations',
-              mobileSubtitle: `Academia · ${studentLabel}`,
+              mobileSubtitle: studentMobileSubtitle,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,
@@ -808,7 +826,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Examination Instructions',
-              mobileSubtitle: `Academia · ${studentLabel}`,
+              mobileSubtitle: studentMobileSubtitle,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,
@@ -847,7 +865,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Results & History',
-              mobileSubtitle: `Academia · ${studentLabel}`,
+              mobileSubtitle: studentMobileSubtitle,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,
@@ -869,7 +887,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Question Bank',
-              mobileSubtitle: `Academia · ${studentLabel}`,
+              mobileSubtitle: studentMobileSubtitle,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,
@@ -885,7 +903,7 @@ function AcademiaRoutes() {
             {
               portal: 'Student',
               pageTitle: 'Performance & AI',
-              mobileSubtitle: `Academia · ${studentLabel}`,
+              mobileSubtitle: studentMobileSubtitle,
               showSearch: false,
               showNotifications: false,
               hideMobileThemeToggle: true,

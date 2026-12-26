@@ -1165,7 +1165,10 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
                   Monitor approval workflow across all school question banks and resources.
                 </p>
               </div>
-              <StatusBadge label={`${filteredContentItems.length} Items`} tone="neutral" />
+              <StatusBadge
+                label={`${filteredContentItems.length} ${filteredContentItems.length === 1 ? 'Item' : 'Items'}`}
+                tone="neutral"
+              />
             </div>
 
             {/* Compact Search & School Filter Bar */}

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { prefetchRoute } from '../../lib/prefetch';
 import { useApi } from '../../lib/useApi';
 import { getUserName } from '../../services/apiClient';
+import { type ApiDuplicate, type ApiPaper, toDuplicatePair } from '../../services/schoolApi';
 import {
   Activity,
   BarChart3,
@@ -82,7 +83,7 @@ interface AppShellProps {
   bankQuestions?: BankQuestionItem[];
   teacherExams?: TeacherExamRecord[];
   notifications: NotificationItem[];
-  /** Shown under the student's name, for example "Class 12". */
+  /** Shown under the student's name/portal, for example "School · CBSE · Class 12". */
   studentLabel?: string;
   onMarkAllRead: () => void;
 }
@@ -155,7 +156,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   bankQuestions = [],
   teacherExams = [],
   notifications,
-  studentLabel = 'Class 12 · CBSE',
+  studentLabel = '',
   onMarkAllRead,
 }) => {
   const location = useLocation();
@@ -195,14 +196,14 @@ export const AppShell: React.FC<AppShellProps> = ({
         ? studentLabel
         : 'Delhi Public Academy · CBSE';
   const mobileSchoolLabel = isStudent
-    ? studentLabel
+    ? (studentLabel || 'Academia')
     : isHod || isTeacher
       ? "St. Xavier's High School"
       : 'Delhi Public Academy';
   const resolvedMobileSubtitle =
     mobileSubtitle ??
     (isStudent
-      ? `Academia · ${studentLabel}`
+      ? (studentLabel ? `Academia · ${studentLabel}` : 'Academia')
       : isTeacher
         ? "Academia · St. Xavier's"
         : isHod
@@ -277,16 +278,20 @@ export const AppShell: React.FC<AppShellProps> = ({
   const { data: liveAdminLogs } = useApi<
     { id: string; actor: string; school: string; action: AuditLogEntry['action']; ip_address?: string; ipAddress?: string }[]
   >('/admin/audit-logs', undefined, { enabled: searchActive && isAdminPortal });
-  const { data: liveHodSubmissions } = useApi<HodSubmission[]>(
+  const { data: liveHodSubmissions } = useApi<ApiPaper[]>(
     '/hod/submissions',
     undefined,
     { enabled: searchActive && isHod }
   );
-  const { data: liveHodDuplicates } = useApi<DuplicatePair[]>(
+  const { data: liveHodDuplicates } = useApi<ApiDuplicate[]>(
     '/hod/duplicates',
     undefined,
     { enabled: searchActive && isHod }
   );
+  const { data: liveHodReport } = useApi<{
+    subject_summary: { subject: string; approved_questions: number }[];
+    total_approved: number;
+  }>('/hod/reports', undefined, { enabled: searchActive && isHod });
   const { data: liveTeacherPapers } = useApi<TeacherPaperRecord[]>(
     '/teacher/papers',
     undefined,
@@ -331,8 +336,23 @@ export const AppShell: React.FC<AppShellProps> = ({
           ipAddress: l.ipAddress ?? l.ip_address ?? '',
           httpStatus: '200',
         }));
-  const effectiveHodSubmissions = hodSubmissions.length > 0 ? hodSubmissions : (liveHodSubmissions ?? []);
-  const effectiveDuplicates = duplicatePairs.length > 0 ? duplicatePairs : (liveHodDuplicates ?? []);
+  const effectiveHodSubmissions: Array<Pick<HodSubmission, 'id' | 'title' | 'uploadedBy' | 'subject'> & { chapter?: string; topic?: string }> =
+    hodSubmissions.length > 0
+      ? hodSubmissions
+      : (liveHodSubmissions ?? []).map((p) => ({
+          id: p.id,
+          title: p.title,
+          uploadedBy: p.year ? `${p.resource_type} (${p.year})` : p.resource_type,
+          subject: p.subject,
+          chapter: p.chapter,
+          topic: p.topic ?? undefined,
+        }));
+  const effectiveDuplicates =
+    duplicatePairs.length > 0
+      ? duplicatePairs
+      : (liveHodDuplicates ?? [])
+          .map(toDuplicatePair)
+          .filter((d): d is DuplicatePair => d !== null);
   const effectiveTeacherPapers = teacherPapers.length > 0 ? teacherPapers : (liveTeacherPapers ?? []);
   const effectiveBankQuestions = bankQuestions.length > 0 ? bankQuestions : (liveBankQuestions ?? []);
   const effectiveTeacherExams = teacherExams.length > 0 ? teacherExams : (liveTeacherExams ?? []);
@@ -368,7 +388,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           (s) =>
             (s.title ?? '').toLowerCase().includes(q) ||
             (s.uploadedBy ?? '').toLowerCase().includes(q) ||
-            (s.subject ?? '').toLowerCase().includes(q)
+            (s.subject ?? '').toLowerCase().includes(q) ||
+            (s.chapter ?? '').toLowerCase().includes(q) ||
+            (s.topic ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedDuplicates =
@@ -377,7 +399,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           (d) =>
             (d.classSubjectLabel ?? '').toLowerCase().includes(q) ||
             (d.existingId ?? '').toLowerCase().includes(q) ||
-            (d.submittedId ?? '').toLowerCase().includes(q)
+            (d.submittedId ?? '').toLowerCase().includes(q) ||
+            (d.existingStem ?? '').toLowerCase().includes(q) ||
+            (d.submittedStem ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedTopics =
@@ -387,6 +411,12 @@ export const AppShell: React.FC<AppShellProps> = ({
             t.topic.toLowerCase().includes(q) ||
             t.chapter.toLowerCase().includes(q) ||
             t.subject.toLowerCase().includes(q)
+        )
+      : [];
+  const matchedReportSubjects =
+    isHod && q
+      ? (liveHodReport?.subject_summary ?? []).filter((r) =>
+          r.subject.toLowerCase().includes(q)
         )
       : [];
 
@@ -425,7 +455,8 @@ export const AppShell: React.FC<AppShellProps> = ({
     : isHod
       ? matchedSubmissions.length === 0 &&
         matchedDuplicates.length === 0 &&
-        matchedTopics.length === 0
+        matchedTopics.length === 0 &&
+        matchedReportSubjects.length === 0
       : matchedSchools.length === 0 &&
         matchedUsers.length === 0 &&
         matchedLogs.length === 0;
@@ -541,9 +572,11 @@ export const AppShell: React.FC<AppShellProps> = ({
               <StatusBadge label={portal} bordered />
             </div>
             {isStudent ? (
-              <span className="self-start px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-mono-sm">
-                {schoolSubtitle}
-              </span>
+              schoolSubtitle ? (
+                <span className="self-start px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-mono-sm">
+                  {schoolSubtitle}
+                </span>
+              ) : null
             ) : (
               <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {schoolSubtitle}
@@ -794,6 +827,25 @@ export const AppShell: React.FC<AppShellProps> = ({
                             </span>
                           </button>
                         ))}
+                        {matchedReportSubjects.slice(0, 4).map((r) => (
+                          <button
+                            key={`report-${r.subject}`}
+                            type="button"
+                            onClick={() => {
+                              navigate('/hod/reports');
+                              setSearchOpen(false);
+                              setSearchQuery('');
+                            }}
+                            className="w-full text-left px-gutter-sm py-1.5 rounded hover:bg-light-surface-container dark:hover:bg-dark-surface-container flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <span className="font-body text-body-sm truncate">
+                              {r.subject} · Academic Report
+                            </span>
+                            <span className="font-mono text-mono-sm text-light-on-surface-variant shrink-0">
+                              {r.approved_questions} Qs
+                            </span>
+                          </button>
+                        ))}
                       </>
                     ) : (
                       <>
@@ -993,6 +1045,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <span className="font-label text-label-md text-light-accent dark:text-dark-accent mt-1">
                       {profileRoleTitle}
                     </span>
+                    {isStudent && studentLabel && (
+                      <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                        {studentLabel}
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"

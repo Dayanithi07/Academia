@@ -166,7 +166,13 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
           isError,
         };
       })
-    : auditLogs;
+    : auditLogs.map((l) => ({
+        ...l,
+        timestamp: /^\d{4}-\d{2}-\d{2}/.test(l.timestamp)
+          ? formatAuditTimestamp(l.timestamp)
+          : l.timestamp,
+        school: schoolNameById.get(l.school) ?? l.school,
+      }));
 
   const nowMs = Date.now();
   const filteredLogs = effectiveLogs.filter((log) => {
@@ -222,15 +228,25 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
     liveTelemetry?.postgres_rls_status ?? systemHealth?.postgresRlsStatus ?? 'Active';
   const errorRate = liveTelemetry?.error_rate_percent ?? systemHealth?.errorRatePercent;
   const errorRateDisplay = errorRate != null ? `${errorRate}%` : '0.00%';
+  const rlsBypassed = postgresRlsStatus.toLowerCase().includes('bypassed');
+  const workersDown = systemHealth?.celeryWorkersOnline === 0;
+  const isPlatformHealthy = dbHealthy && redisHealthy && !rlsBypassed && !workersDown;
 
   return (
     <>
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
-          <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
-            Platform Monitoring &amp; Audit Logs
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface">
+              Platform Monitoring &amp; Audit Logs
+            </h1>
+            <StatusBadge
+              label={isPlatformHealthy ? 'Healthy' : 'Degraded'}
+              tone={isPlatformHealthy ? 'success' : 'warning'}
+              dot
+            />
+          </div>
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Real-time infrastructure telemetry and immutable PostgreSQL RLS audit events.
           </p>
@@ -287,40 +303,54 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
         aria-label="Infrastructure Metrics"
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
       >
-        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
+        <article className="h-full min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
           <h2 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
             API Avg Response
           </h2>
-          <p className="font-mono text-2xl font-bold whitespace-nowrap tabular-nums text-light-on-surface dark:text-dark-on-surface">
+          <p className="font-mono text-2xl font-bold break-words tabular-nums text-light-on-surface dark:text-dark-on-surface">
             {apiAvgDisplay}
           </p>
           <div className="flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-            <span>Average over recent requests</span>
+            <span className="break-words">Average over recent requests</span>
           </div>
         </article>
 
-        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
-          <h2 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Celery Worker Queue
-          </h2>
-          <p className="font-mono text-2xl font-bold whitespace-nowrap tabular-nums text-light-on-surface dark:text-dark-on-surface">
+        <article className="h-full min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Celery Worker Queue
+            </h2>
+            {workersDown && <StatusBadge label="Degraded" tone="warning" dot />}
+          </div>
+          <p className="font-mono text-2xl font-bold break-words tabular-nums text-light-on-surface dark:text-dark-on-surface">
             {celeryJobsDisplay}
           </p>
           <div className="flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${redisHealthy ? 'bg-emerald-500' : 'bg-red-500'}`}
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                !redisHealthy ? 'bg-red-500' : workersDown ? 'bg-amber-500' : 'bg-emerald-500'
+              }`}
               aria-hidden="true"
             />
-            <span>{redisHealthy ? 'Redis reachable' : 'Redis unreachable · sessions fall back to the database'}</span>
+            <span className="break-words">
+              {!redisHealthy
+                ? 'Redis unreachable · sessions fall back to the database'
+                : workersDown
+                  ? '0 workers online · Redis reachable'
+                  : 'Redis reachable'}
+            </span>
           </div>
         </article>
 
-        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
-          <h2 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            DB Connections &amp; RLS
-          </h2>
-          <p className="font-mono text-2xl font-bold whitespace-nowrap tabular-nums text-light-on-surface dark:text-dark-on-surface">
+        <article className="h-full min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              DB Connections &amp; RLS
+            </h2>
+            {(rlsBypassed || !dbHealthy) && <StatusBadge label="Degraded" tone="warning" dot />}
+          </div>
+          <p className="font-mono text-2xl font-bold break-words tabular-nums text-light-on-surface dark:text-dark-on-surface">
             {dbActive} / {dbPool}
             <span className="ml-1.5 font-body text-sm font-normal text-light-on-surface-variant dark:text-dark-on-surface-variant">
               pooled
@@ -331,7 +361,7 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
               className={`w-2 h-2 rounded-full shrink-0 ${
                 !dbHealthy
                   ? 'bg-red-500'
-                  : postgresRlsStatus.toLowerCase().includes('bypassed')
+                  : rlsBypassed
                     ? 'bg-amber-500'
                     : 'bg-emerald-500'
               }`}
@@ -343,16 +373,16 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
           </div>
         </article>
 
-        <article className="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
+        <article className="h-full min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md sm:p-gutter-lg flex flex-col justify-between gap-2">
           <h2 className="font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
             Error Rate
           </h2>
-          <p className="font-mono text-2xl font-bold whitespace-nowrap tabular-nums text-light-success dark:text-dark-success">
+          <p className="font-mono text-2xl font-bold break-words tabular-nums text-light-success dark:text-dark-success">
             {errorRateDisplay}
           </p>
           <div className="flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-            <span>Share of recent requests that failed</span>
+            <span className="break-words">Share of recent requests that failed</span>
           </div>
         </article>
       </section>
@@ -562,13 +592,13 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
       </section>
 
       {/* Immutable Audit Log Table */}
-      <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-3">
+      <section className="min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
             Immutable Audit Trail
           </h2>
           <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-            Showing {filteredLogs.length} of {effectiveLogs.length} events
+            Showing {filteredLogs.length} of {effectiveLogs.length} {effectiveLogs.length === 1 ? 'event' : 'events'}
           </span>
         </div>
         {auditLogsLoading ? (
@@ -707,11 +737,17 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
               DB: {dbHealthy ? 'Healthy' : 'Degraded'} · Redis: {redisHealthy ? 'Healthy' : 'Degraded'}
             </span>
           </div>
-          <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-md flex flex-col gap-1">
+          <div className="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-md flex flex-col gap-1">
             <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
               RLS Isolation Checks
             </span>
-            <span className="font-mono text-mono-md text-light-success dark:text-dark-success">
+            <span
+              className={`font-mono text-mono-md break-words ${
+                rlsBypassed
+                  ? 'text-light-warning dark:text-dark-warning'
+                  : 'text-light-success dark:text-dark-success'
+              }`}
+            >
               {postgresRlsStatus}
             </span>
           </div>

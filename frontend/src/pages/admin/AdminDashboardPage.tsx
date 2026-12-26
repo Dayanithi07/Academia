@@ -105,11 +105,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       propSystemHealth.concurrentTakersCap,
   };
   const rlsBypassed = systemHealth.postgresRlsStatus.toLowerCase().includes('bypassed');
-  const workersDown =
-    systemHealth.celeryWorkersTotal > 0 && systemHealth.celeryWorkersOnline === 0;
-  const isPlatformHealthy = liveTelemetry
-    ? liveTelemetry.db_healthy && liveTelemetry.redis_healthy && !rlsBypassed && !workersDown
-    : true;
+  const workersDown = systemHealth.celeryWorkersOnline === 0;
+  const isPlatformHealthy =
+    (liveTelemetry ? liveTelemetry.db_healthy && liveTelemetry.redis_healthy : true) &&
+    !rlsBypassed &&
+    !workersDown;
   const activities: ActivityEvent[] = liveTelemetry
     ? liveTelemetry.recent_activities.map((a) => ({
         id: a.id,
@@ -245,7 +245,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         <StatCard
           title="Total Active Users"
           value={`${totalUsersCount.toLocaleString()} / ${MAX_USERS_CAP.toLocaleString()}`}
-          subtitle={`${adminsHodsCount} Admins/HODs · ${teachersCount} Teachers · ${studentsCount} Students`}
+          subtitle={`${adminsHodsCount} ${adminsHodsCount === 1 ? 'Admin/HOD' : 'Admins/HODs'} · ${teachersCount} ${teachersCount === 1 ? 'Teacher' : 'Teachers'} · ${studentsCount} ${studentsCount === 1 ? 'Student' : 'Students'}`}
           icon={
             <Users
               className="w-[18px] h-[18px] text-light-accent dark:text-dark-accent"
@@ -391,7 +391,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 API Avg Latency
               </span>
-              <span className="font-mono text-mono-md sm:text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <span className="font-mono text-mono-md sm:text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums break-words">
                 {systemHealth.apiAvgResponseMs}ms
               </span>
             </div>
@@ -399,7 +399,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Celery Workers
               </span>
-              <span className="font-mono text-mono-md sm:text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">
+              <span
+                className={`font-mono text-mono-md sm:text-mono-lg tabular-nums break-words ${
+                  workersDown
+                    ? 'text-light-warning dark:text-dark-warning'
+                    : 'text-light-on-surface dark:text-dark-on-surface'
+                }`}
+              >
                 {systemHealth.celeryWorkersOnline}/{systemHealth.celeryWorkersTotal} Online
               </span>
             </div>
@@ -438,7 +444,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         </article>
 
         {/* Right: Recent Audit Events */}
-        <article className="lg:col-span-7 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md">
+        <article className="lg:col-span-7 min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md">
           <header className="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-gutter-sm">
             <h2 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface">
               Recent Audit Events
@@ -478,10 +484,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   >
                     <div className="flex flex-col min-w-0">
                       <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
-                        {row.actor.replace(/\s*\(.*?\)/, '')} · {row.school}
+                        {row.actor.replace(/\s*\(.*?\)/, '')} · {schoolNameById.get(row.school) ?? row.school}
                       </span>
                       <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                        {row.timestamp}
+                        {formatTimestamp(row.timestamp)}
                       </span>
                     </div>
                     <StatusBadge

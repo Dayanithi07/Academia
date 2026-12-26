@@ -23,13 +23,20 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   const { data: liveSchools, isLoading: schoolsLoading } = useApi<School[]>('/admin/schools');
-  const { data: liveUsers } = useApi<{ school_id: string; role: string }[]>('/admin/users');
-  const schools = (liveSchools ?? propSchools).map((s) => ({
-    ...s,
-    students: liveUsers
-      ? liveUsers.filter((u) => u.school_id === s.id && u.role === 'Student').length
-      : s.students,
-  }));
+  const { data: liveUsers } = useApi<{ school_id: string; role: string; status?: string }[]>('/admin/users');
+  const schools = (liveSchools ?? propSchools).map((s) => {
+    if (s.students > 0 || !liveUsers) return s;
+    const activeStudents = liveUsers.filter(
+      (u) =>
+        u.school_id === s.id &&
+        u.role === 'Student' &&
+        (u.status === undefined || u.status === 'Active')
+    ).length;
+    return {
+      ...s,
+      students: activeStudents,
+    };
+  });
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -313,7 +320,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   <StatusBadge label={s.status} bordered={s.status === 'Inactive'} />
                 </div>
                 <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                  {s.code} · {s.board} · Class {s.classes.join(', ')} · {s.students} Students
+                  {s.code} · {s.board} · Class {s.classes.join(', ')} · {s.students} {s.students === 1 ? 'Student' : 'Students'}
                 </span>
                 <div className="flex items-center gap-gutter-md pt-gutter-xs border-t border-light-outline dark:border-dark-outline">
                   <button
@@ -343,10 +350,10 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
           </div>
       </section>
 
-      {/* Register / Configure School Modal */}
+      {/* Register / Edit School Modal */}
       <Modal
         isOpen={schoolModalOpen}
-        title={editingId ? 'Configure School' : 'Register / Configure School'}
+        title={editingId ? 'Edit School' : 'Register School'}
         subtitle={
           editingId
             ? `Slot ${editingIndex + 1} of ${MAX_SCHOOLS_CAP}`
@@ -457,10 +464,10 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
             <div className="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
               <button
                 type="button"
-                onClick={startCreate}
+                onClick={() => setSchoolModalOpen(false)}
                 className="px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-lg hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover transition-colors duration-state-change cursor-pointer"
               >
-                Reset
+                Cancel
               </button>
               <button
                 type="submit"
