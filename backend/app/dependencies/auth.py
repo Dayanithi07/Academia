@@ -60,7 +60,14 @@ async def get_current_user(
             detail="Invalid or expired token",
         ) from exc
 
-    changed_at = await session_store.get_password_changed_at(user_id)
+    privileged = role in ("Admin", "HOD")
+    try:
+        changed_at = await session_store.get_password_changed_at(user_id, fail_closed=privileged)
+    except session_store.SessionStoreUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session verification temporarily unavailable. Please try again.",
+        ) from exc
     if changed_at is not None:
         iat = payload.get("iat")
         if iat is None or float(iat) < changed_at:

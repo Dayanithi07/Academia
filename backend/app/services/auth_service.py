@@ -91,9 +91,10 @@ class AuthService:
 
     async def refresh(self, refresh_token: str) -> tuple[TokenResponse, str]:
         payload = _read_refresh_token(refresh_token)
-        if await session_store.is_session_revoked(payload["sid"]):
+        # Fast-path: reject tokens known to be revoked/expired before hitting DB.
+        if await session_store.is_session_revoked(payload["sid"], fail_closed=False):
             raise _unauthorized("Session has ended")
-        changed_at = await session_store.get_password_changed_at(payload["sub"])
+        changed_at = await session_store.get_password_changed_at(payload["sub"], fail_closed=False)
         if changed_at is not None:
             iat = payload.get("iat")
             if iat is None or float(iat) < changed_at:
@@ -102,6 +103,22 @@ class AuthService:
         user = await self.users.get_by_id(UUID(payload["sub"]))
         if not user or user.status != "Active":
             raise _unauthorized("Account is not active")
+        if user.role in ("Admin", "HOD"):
+            try:
+                if await session_store.is_session_revoked(payload["sid"], fail_closed=True):
+                    raise _unauthorized("Session has ended")
+                changed_at = await session_store.get_password_changed_at(
+                    payload["sub"], fail_closed=True
+                )
+            except session_store.SessionStoreUnavailableError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Session verification temporarily unavailable. Please try again.",
+                ) from exc
+            if changed_at is not None:
+                iat = payload.get("iat")
+                if iat is None or float(iat) < changed_at:
+                    raise _unauthorized("Session has ended due to password reset")
         return _issue(user, payload["sid"])
 
     @staticmethod
