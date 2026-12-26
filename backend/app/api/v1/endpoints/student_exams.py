@@ -34,16 +34,21 @@ async def list_assigned_exams(
     current_user: CurrentUser = Depends(require_roles("Student")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    async def load():
-        return await ExamRepository(db).list_exams(UUID(current_user.school_id))
-
-    exams = await cp.serve(
-        request, current_user.school_id, cp.EXAMS, load, response_type=list[ExamOut]
-    )
     student = await UserRepository(db).get_by_id(UUID(current_user.user_id))
-    if student is None:
-        return exams
-    return [e for e in exams if ExamService.is_student_eligible(student, e)]
+
+    async def load():
+        exams = await ExamRepository(db).list_exams(UUID(current_user.school_id))
+        if student is None:
+            return exams
+        return [e for e in exams if ExamService.is_student_eligible(student, e)]
+
+    params = {
+        "class_level": getattr(student, "class_level", None),
+        "section": getattr(student, "section", None),
+    }
+    return await cp.serve(
+        request, current_user.school_id, cp.EXAMS, load, params=params, response_type=list[ExamOut]
+    )
 
 
 @router.post("/exams/{exam_id}/start", response_model=ExamStartResponse)

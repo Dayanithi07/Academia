@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   AlertCircle,
   Eye,
@@ -17,6 +17,7 @@ import type { UserRole } from '../../types/academia';
 interface LoginPageProps {
   onLoginSuccess: (email: string, role: UserRole) => void;
   onCreateAccount?: () => void;
+  initialShowForgotPassword?: boolean;
 }
 
 const PORTAL_PLACEHOLDERS: Record<UserRole, string> = {
@@ -26,7 +27,11 @@ const PORTAL_PLACEHOLDERS: Record<UserRole, string> = {
   Student: 'student@school.edu.in',
 };
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAccount }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({
+  onLoginSuccess,
+  onCreateAccount,
+  initialShowForgotPassword = false,
+}) => {
   const forgotEmailId = useId();
   const [selectedPortal, setSelectedPortal] = useState<UserRole>('Admin');
   const [identifier, setIdentifier] = useState('');
@@ -36,7 +41,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
   const [verifiedBanner, setVerifiedBanner] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(initialShowForgotPassword);
+  useEffect(() => {
+    if (initialShowForgotPassword) {
+      setShowForgotModal(true);
+    }
+  }, [initialShowForgotPassword]);
   const [forgotEmail, setForgotEmail] = useState('');
   const [forgotSending, setForgotSending] = useState(false);
   const [forgotMessage, setForgotMessage] = useState<string | null>(null);

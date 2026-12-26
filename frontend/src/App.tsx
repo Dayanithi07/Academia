@@ -121,6 +121,9 @@ function AcademiaRoutes() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return localStorage.getItem(AUTH_STORAGE_KEY) !== null && getAccessToken() !== null;
   });
+  const [sessionChecking, setSessionChecking] = useState<boolean>(() => {
+    return localStorage.getItem(AUTH_STORAGE_KEY) !== null && getAccessToken() === null;
+  });
   const [userEmail, setUserEmail] = useState<string>(() => {
     return localStorage.getItem(AUTH_STORAGE_KEY) ?? 'admin@dpa-cbse.edu.in';
   });
@@ -202,6 +205,8 @@ function AcademiaRoutes() {
     const path = location.pathname;
     if (path === '/login') {
       document.title = 'Sign In · Academia';
+    } else if (path === '/forgot-password') {
+      document.title = 'Forgot Password · Academia';
     } else if (path === '/register') {
       document.title = 'Create Account · Academia';
     } else if (path === '/reset-password') {
@@ -271,25 +276,44 @@ function AcademiaRoutes() {
 
   useEffect(() => {
     window.addEventListener(SESSION_EXPIRED_EVENT, endSession);
-    // Take the role from the signed token; ask the server only when the token is about to expire.
-    if (isAuthenticated) {
+    // Take the role from the signed token, or restore from the HttpOnly refresh cookie on reload.
+    if (isAuthenticated || sessionChecking) {
       resumeSession()
         .then((role) => {
           if (role) {
             localStorage.setItem(ROLE_STORAGE_KEY, role);
             setAuthRole(role);
+            setIsAuthenticated(true);
+          } else {
+            endSession();
           }
         })
-        .catch(() => undefined); // server unreachable: keep the screen as it is
+        .catch(() => {
+          if (!getAccessToken()) {
+            endSession();
+          }
+        })
+        .finally(() => {
+          setSessionChecking(false);
+        });
     }
     return () => window.removeEventListener(SESSION_EXPIRED_EVENT, endSession);
   }, []);
+
+  if (sessionChecking) {
+    return (
+      <div className="min-h-screen bg-light-surface dark:bg-dark-surface flex items-center justify-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        Loading Academia Console...
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading...</div>}>
         <Routes>
           <Route path="/login" element={<LoginPage onLoginSuccess={handleLoginSuccess} onCreateAccount={() => navigate('/register')} />} />
+          <Route path="/forgot-password" element={<LoginPage initialShowForgotPassword onLoginSuccess={handleLoginSuccess} onCreateAccount={() => navigate('/register')} />} />
           <Route path="/reset-password" element={<ResetPasswordPage onBackToLogin={() => navigate('/login')} />} />
           <Route path="/register" element={<CreateAccountPage isDark={isDark} onToggleTheme={() => setIsDark((prev) => !prev)} />} />
           <Route path="*" element={<Navigate to="/login" replace />} />

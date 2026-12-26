@@ -154,10 +154,16 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     request_id = getattr(request.state, "request_id", None) or _request_id(request)
     log.error("Unhandled error request_id=%s path=%s", request_id, request.url.path, exc_info=exc)
     record_failure("unhandled_exception", type(exc).__name__)
+    headers = {"X-Request-ID": request_id}
+    origin = request.headers.get("origin")
+    if origin and (origin in settings.CORS_ORIGINS or "*" in settings.CORS_ORIGINS):
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Vary"] = "Origin"
     return JSONResponse(
         status_code=500,
         content={"detail": "Internal server error", "request_id": request_id},
-        headers={"X-Request-ID": request_id},
+        headers=headers,
     )
 
 
