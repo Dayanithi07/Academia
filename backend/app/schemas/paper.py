@@ -79,6 +79,7 @@ class QuestionOut(BaseModel):
     options: list[str] | None = None
     correct_option: int | None = None
     source_page: int | None = None
+    variant_of: UUID | None = None
     # Filled in by the question bank listing, which joins the paper the question came from.
     paper_title: str | None = None
     resource_type: str | None = None
@@ -114,6 +115,7 @@ class QuestionVersionOut(BaseModel):
     options: list[str] | None = None
     correct_option: int | None = None
     source_page: int | None = None
+    variant_of: UUID | None = None
     edited_by_id: UUID | None = None
     approved_by_id: UUID | None = None
     change_summary: str | None = None
@@ -151,7 +153,7 @@ class DuplicateOut(BaseModel):
 
 
 class DuplicateResolveRequest(BaseModel):
-    resolution: str = Field(..., pattern="^(Retained|Flagged|TeacherReview|Removed)$")
+    resolution: str = Field(..., pattern="^(Retained|Flagged|TeacherReview|Removed|Variant)$")
     note: str | None = Field(default=None, max_length=1000)
 
 

@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Float,
+    ForeignKey,
     Integer,
     String,
     Text,
@@ -59,6 +60,9 @@ class Question(Base):
     correct_option: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     ai_explanation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source_page: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    variant_of: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("questions.id", ondelete="SET NULL"), nullable=True
+    )
     embedding: Mapped[Optional[list[float]]] = mapped_column(Vector(384), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -202,7 +206,7 @@ class DuplicateFlag(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "resolution IN ('Pending', 'Retained', 'Flagged', 'TeacherReview', 'TeacherKept', 'Removed')",
+            "resolution IN ('Pending', 'Retained', 'Flagged', 'TeacherReview', 'TeacherKept', 'Removed', 'Variant')",
             name="ck_duplicate_flags_resolution",
         ),
     )

@@ -296,7 +296,7 @@ export interface DuplicatePair {
   submittedUploader: string;
   submittedConfidence: number;
   relatedQuestions: SimilarQuestionRef[];
-  status: 'Pending' | 'Retained' | 'Flagged' | 'TeacherReview' | 'TeacherKept' | 'Removed';
+  status: 'Pending' | 'Retained' | 'Flagged' | 'TeacherReview' | 'TeacherKept' | 'Removed' | 'Variant';
   hodNote?: string;
   teacherNote?: string;
 }

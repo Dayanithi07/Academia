@@ -10,7 +10,7 @@ interface HodDuplicatesPageProps {
   pairs: DuplicatePair[];
   onResolvePair: (
     pairId: string,
-    decision: 'Retained' | 'Flagged' | 'TeacherReview' | 'Removed',
+    decision: 'Retained' | 'Flagged' | 'TeacherReview' | 'Removed' | 'Variant',
     note?: string
   ) => Promise<void>;
 }
@@ -29,7 +29,7 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
     pendingPairs.length > 0 ? Math.min(activeIndex, pendingPairs.length - 1) : 0;
   const currentPair = pendingPairs[safeIndex];
 
-  const handleDecision = async (decision: 'Retained' | 'Flagged' | 'TeacherReview' | 'Removed') => {
+  const handleDecision = async (decision: 'Retained' | 'Flagged' | 'TeacherReview' | 'Removed' | 'Variant') => {
     if (!currentPair) return;
     setSubmitting(true);
     await onResolvePair(currentPair.id, decision, hodNote);
@@ -201,6 +201,15 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
               <button
                 type="button"
                 disabled={submitting}
+                onClick={() => handleDecision('Variant')}
+                className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint border border-light-accent dark:border-dark-accent font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
+              >
+                {submitting && <Spinner size="xs" />}
+                <span>Mark as Variant (Keep Both)</span>
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
                 onClick={() => handleDecision('Removed')}
                 className="inline-flex items-center justify-center gap-2 px-gutter-md py-gutter-sm rounded bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-lg hover:opacity-90 disabled:opacity-60 cursor-pointer"
               >
@@ -229,6 +238,15 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
             >
               {submitting && <Spinner size="xs" />}
               <span>Keep Both (Not Duplicate)</span>
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleDecision('Variant')}
+              className="w-full inline-flex items-center justify-center gap-2 py-gutter-sm rounded bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint border border-light-accent dark:border-dark-accent font-label text-label-md disabled:opacity-60 cursor-pointer"
+            >
+              {submitting && <Spinner size="xs" />}
+              <span>Mark as Variant (Keep Both)</span>
             </button>
             <button
               type="button"

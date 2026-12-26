@@ -192,6 +192,12 @@ async def resolve_duplicate(
     if not flag:
         raise HTTPException(status_code=404, detail="Duplicate flag not found")
 
+    if body.resolution == "Variant":
+        cand = await repo.get_question(flag.candidate_question_id, school_id=school_id)
+        if cand:
+            cand.variant_of = flag.source_question_id
+            await db.commit()
+
     if body.resolution == "Removed":
         cand = await repo.get_question(flag.candidate_question_id, school_id=school_id)
         if cand and cand.status != "Approved":

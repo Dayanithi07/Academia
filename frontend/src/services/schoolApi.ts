@@ -76,7 +76,7 @@ interface ApiDuplicateSide {
 
 export interface ApiDuplicate {
   id: string; similarity_score: number;
-  resolution: 'Pending' | 'Retained' | 'Flagged' | 'TeacherReview' | 'TeacherKept' | 'Removed';
+  resolution: 'Pending' | 'Retained' | 'Flagged' | 'TeacherReview' | 'TeacherKept' | 'Removed' | 'Variant';
   hod_note?: string | null;
   teacher_note?: string | null;
   source: ApiDuplicateSide | null; candidate: ApiDuplicateSide | null;
@@ -128,7 +128,7 @@ export const schoolApi = {
       body: JSON.stringify({ reason }),
     }),
   duplicates: () => apiRequest<ApiDuplicate[]>('/hod/duplicates'),
-  resolveDuplicate: (id: string, resolution: 'Retained' | 'Flagged' | 'TeacherReview' | 'Removed', note?: string) =>
+  resolveDuplicate: (id: string, resolution: 'Retained' | 'Flagged' | 'TeacherReview' | 'Removed' | 'Variant', note?: string) =>
     apiRequest<unknown>(`/hod/duplicates/${id}/resolve`, {
       method: 'POST',
       body: JSON.stringify({ resolution, ...(note?.trim() ? { note: note.trim() } : {}) }),

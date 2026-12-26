@@ -101,6 +101,8 @@ export const HodDuplicatesRoute: React.FC<{ onToast: (message: string) => void }
           onToast(
             decision === 'Retained'
               ? 'Kept both questions in Question Bank'
+              : decision === 'Variant'
+              ? 'Linked as Variant and kept both in Question Bank'
               : decision === 'Removed'
               ? 'Kept existing question and removed submitted duplicate'
               : decision === 'TeacherReview'
