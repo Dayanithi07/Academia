@@ -1,4 +1,5 @@
 import logging
+import re
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,14 +14,23 @@ from app.services.auth_service import AuthService
 
 log = logging.getLogger(__name__)
 REFRESH_COOKIE_NAME = "refresh_token"
+_TAB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-def _set_refresh_cookie(response: Response, token: str) -> None:
+def _cookie_name(request: Request) -> str:
+    """Scope the HttpOnly refresh cookie per browser tab when X-Academia-Tab-Id is sent (F-12)."""
+    tab_id = request.headers.get("x-academia-tab-id", "").strip()
+    if tab_id and _TAB_ID_RE.match(tab_id):
+        return f"{REFRESH_COOKIE_NAME}_{tab_id}"
+    return REFRESH_COOKIE_NAME
+
+
+def _set_refresh_cookie(response: Response, token: str, cookie_name: str = REFRESH_COOKIE_NAME) -> None:
     is_prod = settings.ENVIRONMENT != "development"
     response.set_cookie(
-        key=REFRESH_COOKIE_NAME,
+        key=cookie_name,
         value=token,
         httponly=True,
         secure=is_prod,
@@ -47,7 +57,7 @@ async def login(
             target_resource=body.email.lower(),
             ip_address=ip,
         )
-    _set_refresh_cookie(response, refresh_token)
+    _set_refresh_cookie(response, refresh_token, _cookie_name(request))
     return token
 
 
@@ -57,26 +67,28 @@ async def refresh(
     response: Response,
     db: AsyncSession = Depends(get_admin_db),
 ) -> TokenResponse:
-    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    cookie_name = _cookie_name(request)
+    refresh_token = request.cookies.get(cookie_name)
     if not refresh_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing refresh token",
         )
     token, new_refresh_token = await AuthService(db).refresh(refresh_token)
-    _set_refresh_cookie(response, new_refresh_token)
+    _set_refresh_cookie(response, new_refresh_token, cookie_name)
     return token
 
 
 @router.post("/logout")
 async def logout(request: Request, response: Response) -> dict[str, str]:
     """Works with an expired access token: the refresh cookie identifies the session."""
-    refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
+    cookie_name = _cookie_name(request)
+    refresh_token = request.cookies.get(cookie_name)
     if refresh_token:
         await AuthService.logout(refresh_token)
     is_prod = settings.ENVIRONMENT != "development"
     response.delete_cookie(
-        key=REFRESH_COOKIE_NAME,
+        key=cookie_name,
         path="/",
         secure=is_prod,
         samesite="none" if is_prod else "lax",

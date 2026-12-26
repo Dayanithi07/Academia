@@ -40,14 +40,43 @@ function scheduleSilentRefresh(accessToken: string): void {
 }
 
 const NAME_KEY = 'academia_user_name_v1';
+const TAB_ID_KEY = 'academia_tab_id_v1';
 
-/** Display name of the signed-in user, as returned by the server at login. */
+/** Stable per-tab identifier in sessionStorage so each tab keeps its own session (F-12). */
+export function getTabId(): string {
+  if (typeof window === 'undefined') return 'ssr';
+  try {
+    let id = sessionStorage.getItem(TAB_ID_KEY);
+    if (!id) {
+      id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem(TAB_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'default';
+  }
+}
+
+/** Display name of the signed-in user for this tab, as returned by the server at login. */
 export function getUserName(): string {
-  return localStorage.getItem(NAME_KEY) ?? '';
+  try {
+    return sessionStorage.getItem(NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
 }
 
 function rememberName(name: unknown): void {
-  if (typeof name === 'string' && name) localStorage.setItem(NAME_KEY, name);
+  if (typeof name === 'string' && name) {
+    try {
+      sessionStorage.setItem(NAME_KEY, name);
+    } catch {
+      // Ignore storage errors
+    }
+  }
 }
 
 /** Turns a failed response into one readable sentence, using the server's `detail` when it has one. */
@@ -105,6 +134,7 @@ export function clearAuthTokens(): void {
     localStorage.removeItem(ACCESS_KEY);
     localStorage.removeItem(LEGACY_REFRESH_KEY);
     localStorage.removeItem(NAME_KEY);
+    sessionStorage.removeItem(NAME_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -120,7 +150,11 @@ let renewing: Promise<Role | null> | null = null;
  */
 export function renewSession(): Promise<Role | null> {
   renewing ??= (async () => {
-    const res = await safeFetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    const res = await safeFetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Academia-Tab-Id': getTabId() },
+    });
     if (res.status === 401) {
       clearAuthTokens();
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
@@ -139,6 +173,7 @@ export function renewSession(): Promise<Role | null> {
 
 async function fetchJson<T>(path: string, options: RequestInit): Promise<T> {
   const headers = new Headers(options.headers);
+  headers.set('X-Academia-Tab-Id', getTabId());
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }

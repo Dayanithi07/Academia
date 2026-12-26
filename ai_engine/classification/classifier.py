@@ -160,19 +160,21 @@ class SyllabusClassifier:
         models = self._load_models()
         best = None
         for class_level in classes:
-            candidate = (
-                self._predict_model(models[model_key(board, class_level, subject)], text)
-                if model_key(board, class_level, subject) in models
-                else None
-            )
+            bundle = models.get(model_key(board, class_level, subject))
+            candidate = self._predict_model(bundle, text) if bundle is not None else None
             method = "model"
             kw_candidate = self._predict_keywords(text, board, class_level, subject, sil)
             if candidate is None:
                 candidate = kw_candidate
                 method = "keyword"
-            elif kw_candidate is not None and candidate[2] < self.review_threshold and kw_candidate[2] > candidate[2]:
-                candidate = kw_candidate
-                method = "keyword"
+            elif kw_candidate is not None:
+                known_pairs = {tuple(pair) for pair in bundle.get("labels", ())} if bundle else set()
+                is_custom_topic = (kw_candidate[0], kw_candidate[1]) not in known_pairs
+                if (is_custom_topic and kw_candidate[2] >= 0.25) or (
+                    candidate[2] < self.review_threshold and kw_candidate[2] > candidate[2]
+                ):
+                    candidate = kw_candidate
+                    method = "keyword"
             if candidate is None:
                 continue
             row = (class_level, subject, *candidate, method)

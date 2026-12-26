@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import re
 import time
 from uuid import UUID
 
@@ -11,11 +13,13 @@ import redis.asyncio as aioredis
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai_engine.llm.gemini_client import gemini_available, generate_text
 from ai_engine.recommendations.recommender import Recommender
 
 from app.core.config import settings
 from app.repositories.exam_repo import ExamRepository
 from app.repositories.paper_repo import PaperRepository
+from app.repositories.user_repo import UserRepository
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +81,7 @@ def _merge_stats(
 
 class StudentAnalyticsService:
     def __init__(self, db: AsyncSession) -> None:
+        self.db = db
         self.exams = ExamRepository(db)
         self.papers = PaperRepository(db)
         self.recommender = Recommender()
@@ -135,7 +140,17 @@ class StudentAnalyticsService:
         limit: int = 10,
         focus_chapters: list[str] | None = None,
     ) -> list[dict]:
-        questions = await self.papers.list_approved_questions(subject=subject, school_id=school_id)
+        student_class: int | None = None
+        if self.db is not None and hasattr(self.db, "execute"):
+            student = await UserRepository(self.db).get_by_id(student_id)
+            if student is not None:
+                student_class = getattr(student, "class_level", None)
+
+        questions = await self.papers.list_approved_questions(
+            subject=subject,
+            class_level=student_class,
+            school_id=school_id,
+        )
         question_ids = [str(q.id) for q in questions]
         if not question_ids:
             return []
@@ -159,25 +174,116 @@ class StudentAnalyticsService:
         warm_ranked, results = self.recommender.warm_start_rank(
             question_ids, interaction_data, syllabus_db, cold_ranked
         )
-
         by_result = {r.question_id: r for r in results}
-        payload: list[dict] = []
-        for qid in warm_ranked[:limit]:
-            question = by_id[qid]
-            result = by_result[qid]
-            payload.append(
-                {
-                    "question_id": qid,
-                    "subject": question.subject,
-                    "chapter": question.chapter,
-                    "topic": question.topic,
-                    "marks": question.marks,
-                    "difficulty": question.difficulty,
-                    "rank": result.rank,
-                    "reason": result.reason,
-                }
-            )
-        return payload
+
+        # Apply eligibility/mastery/importance ordering:
+        # 1) Prioritize unattempted or previously missed questions over already-mastered ones
+        # 2) Boost important / High-priority / PYQ questions slightly within the same tier
+        def _priority_key(qid: str) -> tuple[int, float, int]:
+            st = interaction_data.get(qid, {})
+            att = int(st.get("attempts", 0))
+            corr = int(st.get("correct", 0))
+            mastered = 1 if (att > 0 and corr >= att) else 0
+            q = by_id[qid]
+            imp = str(getattr(q, "importance", "") or "")
+            imp_boost = 0.15 if imp == "High" else (0.08 if getattr(q, "is_important", False) else 0.0)
+            pyq_boost = 0.05 if getattr(q, "pyq_year", None) else 0.0
+            base_pos = warm_ranked.index(qid)
+            return (mastered, -(imp_boost + pyq_boost), base_pos)
+
+        ordered_ids = sorted(warm_ranked, key=_priority_key)[:limit]
+
+        payload: list[dict] = [
+            {
+                "question_id": qid,
+                "subject": by_id[qid].subject,
+                "chapter": by_id[qid].chapter,
+                "topic": by_id[qid].topic,
+                "marks": by_id[qid].marks,
+                "difficulty": by_id[qid].difficulty,
+                "rank": idx + 1,
+                "reason": by_result[qid].reason,
+            }
+            for idx, qid in enumerate(ordered_ids)
+        ]
+        return await self._apply_gemini_coaching(payload, interaction_data, by_id)
+
+    @staticmethod
+    async def _apply_gemini_coaching(
+        payload: list[dict],
+        interaction_data: dict[str, dict],
+        by_id: dict[str, object],
+    ) -> list[dict]:
+        """Optionally refine order & explanations via Gemini; always fall back cleanly."""
+        if not payload or not gemini_available():
+            return payload
+
+        chap_stats: dict[str, list[float]] = {}
+        for qid, st in interaction_data.items():
+            q = by_id.get(qid)
+            if not q or not st.get("attempts"):
+                continue
+            acc = float(st.get("correct", 0)) / max(1, int(st["attempts"]))
+            chap_stats.setdefault(getattr(q, "chapter", "General"), []).append(acc)
+
+        weak_summary = [
+            {"chapter": ch, "accuracy_pct": round((sum(vals) / len(vals)) * 100, 1), "items": len(vals)}
+            for ch, vals in sorted(chap_stats.items())
+        ][:8]
+        candidates = [
+            {
+                "question_id": item["question_id"],
+                "subject": item["subject"],
+                "chapter": item["chapter"],
+                "topic": item["topic"],
+                "marks": item["marks"],
+                "difficulty": item["difficulty"],
+            }
+            for item in payload
+        ]
+        prompt = (
+            "You are an academic study coach for CBSE Classes 10/12. "
+            "Given the student's chapter accuracy summary and candidate questions, "
+            "return ONLY a JSON array of objects with keys `question_id` and `reason` (max 18 words each), "
+            "ordering the most helpful questions first using ONLY the provided question_ids.\n"
+            f"Weak summary: {json.dumps(weak_summary)}\n"
+            f"Candidates: {json.dumps(candidates)}"
+        )
+        try:
+            raw = await asyncio.wait_for(asyncio.to_thread(generate_text, prompt), timeout=3.0)
+        except Exception:
+            return payload
+        if not raw:
+            return payload
+
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.IGNORECASE)
+        try:
+            parsed = json.loads(cleaned)
+        except ValueError:
+            return payload
+        if not isinstance(parsed, list):
+            return payload
+
+        by_qid = {item["question_id"]: dict(item) for item in payload}
+        reranked: list[dict] = []
+        seen: set[str] = set()
+        for entry in parsed:
+            if not isinstance(entry, dict):
+                continue
+            qid = str(entry.get("question_id") or "")
+            reason = str(entry.get("reason") or "").strip()
+            if qid in by_qid and qid not in seen:
+                seen.add(qid)
+                row = by_qid[qid]
+                if reason:
+                    row["reason"] = reason[:180]
+                reranked.append(row)
+        for item in payload:
+            if item["question_id"] not in seen:
+                reranked.append(dict(item))
+        for idx, item in enumerate(reranked, start=1):
+            item["rank"] = idx
+        return reranked
 
     async def performance(self, student_id: UUID, school_id: UUID) -> dict:
         """Compute overall, subject-level, and chapter-level accuracy for a student."""

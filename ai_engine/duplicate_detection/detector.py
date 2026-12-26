@@ -27,7 +27,7 @@ def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
 class DuplicateDetector:
     """Flags semantic duplicates above threshold; NEVER auto-deletes questions."""
 
-    def __init__(self, threshold: float = 0.85) -> None:
+    def __init__(self, threshold: float = 0.65) -> None:
         self.threshold = threshold
 
     def find_duplicates(

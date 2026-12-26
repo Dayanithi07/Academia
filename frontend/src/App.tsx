@@ -120,16 +120,16 @@ function AcademiaRoutes() {
   const navigate = useNavigate();
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return localStorage.getItem(AUTH_STORAGE_KEY) !== null && getAccessToken() !== null;
+    return sessionStorage.getItem(AUTH_STORAGE_KEY) !== null && getAccessToken() !== null;
   });
   const [sessionChecking, setSessionChecking] = useState<boolean>(() => {
-    return localStorage.getItem(AUTH_STORAGE_KEY) !== null && getAccessToken() === null;
+    return sessionStorage.getItem(AUTH_STORAGE_KEY) !== null && getAccessToken() === null;
   });
   const [userEmail, setUserEmail] = useState<string>(() => {
-    return localStorage.getItem(AUTH_STORAGE_KEY) ?? 'admin@dpa-cbse.edu.in';
+    return sessionStorage.getItem(AUTH_STORAGE_KEY) ?? 'admin@dpa-cbse.edu.in';
   });
   const [authRole, setAuthRole] = useState<UserRole>(() => {
-    const stored = localStorage.getItem(ROLE_STORAGE_KEY);
+    const stored = sessionStorage.getItem(ROLE_STORAGE_KEY);
     return stored === 'Student'
       ? 'Student'
       : stored === 'Teacher'
@@ -234,8 +234,8 @@ function AcademiaRoutes() {
 
   const handleLoginSuccess = async (email: string, role: UserRole) => {
     queryClient.clear(); // never start from the previous user's cached screens
-    localStorage.setItem(AUTH_STORAGE_KEY, email);
-    localStorage.setItem(ROLE_STORAGE_KEY, role);
+    sessionStorage.setItem(AUTH_STORAGE_KEY, email);
+    sessionStorage.setItem(ROLE_STORAGE_KEY, role);
     setUserEmail(email);
     setAuthRole(role);
     setIsAuthenticated(true);
@@ -253,6 +253,8 @@ function AcademiaRoutes() {
   };
 
   const endSession = () => {
+    sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    sessionStorage.removeItem(ROLE_STORAGE_KEY);
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(ROLE_STORAGE_KEY);
     queryClient.clear();
