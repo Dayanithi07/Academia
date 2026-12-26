@@ -21,10 +21,10 @@ interface LoginPageProps {
 }
 
 const PORTAL_PLACEHOLDERS: Record<UserRole, string> = {
-  Admin: 'admin@school.edu.in',
-  HOD: 'hod@school.edu.in',
-  Teacher: 'teacher@school.edu.in',
-  Student: 'student@school.edu.in',
+  Admin: 'Enter your email address',
+  HOD: 'Enter your email address',
+  Teacher: 'Enter your email address',
+  Student: 'Enter your email address',
 };
 
 export const LoginPage: React.FC<LoginPageProps> = ({
