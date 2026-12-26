@@ -1,5 +1,6 @@
 from urllib.parse import urlparse
 
+from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy import event, text
@@ -26,32 +27,47 @@ class Base(DeclarativeBase):
     pass
 
 
-def _bind_tenant_on_first_use(session: AsyncSession, school_id: str) -> None:
-    """Set the RLS school on the session's first transaction instead of when it is created, so a
-    request answered from the cache never touches the database."""
+def _bind_rls_on_first_use(
+    session: AsyncSession, school_id: str | None = None, bypass_rls: bool = False
+) -> None:
+    """Set RLS GUCs on the session's first transaction so cache hits never touch the database."""
 
     @event.listens_for(session.sync_session, "after_begin")
     def _set_tenant(sync_session, _transaction, connection) -> None:
         if sync_session.info.get("tenant_bound"):
             return
-        connection.execute(
-            text("SELECT set_config('app.current_school_id', :sid, false)"), {"sid": school_id}
-        )
+        if bypass_rls:
+            connection.execute(text("SELECT set_config('app.rls_bypass', 'on', false)"))
+        if school_id:
+            connection.execute(
+                text("SELECT set_config('app.current_school_id', :sid, false)"), {"sid": school_id}
+            )
         sync_session.info["tenant_bound"] = True
 
 
-async def get_db(school_id: str | None = None):
-    """Yield an async DB session, optionally binding PostgreSQL RLS tenant context."""
+async def get_db(school_id: str | None = None, bypass_rls: bool = False):
+    """Yield an async DB session, optionally binding PostgreSQL RLS tenant or admin context."""
     async with AsyncSessionLocal() as session:
         is_pg = session.bind is not None and session.bind.dialect.name == "postgresql"
-        if school_id and is_pg:
-            _bind_tenant_on_first_use(session, school_id)
+        if (school_id or bypass_rls) and is_pg:
+            _bind_rls_on_first_use(session, school_id=school_id, bypass_rls=bypass_rls)
         try:
             yield session
         finally:
             if session.sync_session.info.get("tenant_bound"):
                 try:
                     await session.rollback()
-                    await session.execute(text("RESET app.current_school_id"))
+                    if school_id:
+                        await session.execute(text("RESET app.current_school_id"))
+                    if bypass_rls:
+                        await session.execute(text("RESET app.rls_bypass"))
                 except Exception:
                     pass
+
+
+async def get_admin_db(db: AsyncSession = Depends(get_db)):
+    """Bind transaction-local Platform Admin RLS bypass on top of `get_db` (preserves test overrides)."""
+    bind = getattr(db, "bind", None)
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(text("SELECT set_config('app.rls_bypass', 'on', true)"))
+    yield db

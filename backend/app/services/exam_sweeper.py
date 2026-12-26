@@ -4,6 +4,8 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import text
+
 from app.core import cache_policy
 from app.core.metrics import record_failure
 from app.db.database import AsyncSessionLocal
@@ -18,6 +20,9 @@ INTERVAL_SECONDS = 30
 
 async def sweep_once() -> None:
     async with AsyncSessionLocal() as db:
+        bind = getattr(db, "bind", None)
+        if bind is not None and bind.dialect.name == "postgresql":
+            await db.execute(text("SELECT set_config('app.rls_bypass', 'on', true)"))
         closed = await ExamService(db).close_expired_attempts()
         now = datetime.now(timezone.utc)
         for exam in await ExamRepository(db).list_closing_exams(now, now - timedelta(hours=2)):

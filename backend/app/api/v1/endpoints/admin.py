@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.pagination import Page, page_params, serve_paged
 from app.core import cache, cache_policy as cp
-from app.db.database import get_db
+from app.db.database import get_admin_db
 from app.dependencies.auth import CurrentUser, require_roles
 from app.models.registration import RegistrationRequest
 from app.repositories.governance_repo import GovernanceRepository
@@ -39,7 +39,7 @@ router = APIRouter(
 
 
 @router.get("/schools", response_model=list[SchoolOut])
-async def list_schools(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_schools(request: Request, db: AsyncSession = Depends(get_admin_db)):
     async def load():
         return await SchoolRepository(db).list_all()
 
@@ -50,7 +50,7 @@ async def list_schools(request: Request, db: AsyncSession = Depends(get_db)):
 async def create_school(
     body: SchoolCreate,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     school = await AdminService(db).create_school(body)
     await AuditService(db).record(
@@ -68,7 +68,7 @@ async def update_school(
     school_id: UUID,
     body: SchoolUpdate,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     school = await AdminService(db).update_school(school_id, body)
     await AuditService(db).record(
@@ -85,7 +85,7 @@ async def update_school(
 async def list_users(
     request: Request,
     page: Page = Depends(page_params),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     repo = UserRepository(db)
 
@@ -101,7 +101,7 @@ async def list_users(
 async def create_user(
     body: UserCreate,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     user = await AdminService(db).create_user(body)
     await AuditService(db).record(
@@ -119,7 +119,7 @@ async def update_user(
     user_id: UUID,
     body: UserUpdate,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     existing = await UserRepository(db).get_by_id(user_id)
     old_email = existing.email if existing else None
@@ -156,7 +156,7 @@ async def update_user(
 async def bulk_import_users(
     body: BulkImportRequest,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ) -> dict[str, int]:
     count = await AdminService(db).bulk_import_users(body.csv_text)
     await AuditService(db).record(
@@ -170,7 +170,7 @@ async def bulk_import_users(
 
 
 @router.get("/grants", response_model=list[ContentGrantOut])
-async def list_grants(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_grants(request: Request, db: AsyncSession = Depends(get_admin_db)):
     async def load():
         return await GovernanceRepository(db).list_grants()
 
@@ -181,7 +181,7 @@ async def list_grants(request: Request, db: AsyncSession = Depends(get_db)):
 async def create_grant(
     body: ContentGrantCreate,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     grant = await AdminService(db).create_grant(body, granted_by=current_user.user_id)
     await AuditService(db).record(
@@ -198,7 +198,7 @@ async def create_grant(
 async def revoke_grant(
     grant_id: UUID,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     grant = await GovernanceRepository(db).revoke_grant(grant_id)
     if not grant:
@@ -214,7 +214,7 @@ async def revoke_grant(
 
 
 @router.get("/takedowns")
-async def list_takedowns(request: Request, db: AsyncSession = Depends(get_db)):
+async def list_takedowns(request: Request, db: AsyncSession = Depends(get_admin_db)):
     async def load():
         return await GovernanceRepository(db).list_takedowns()
 
@@ -226,7 +226,7 @@ async def resolve_takedown(
     takedown_id: UUID,
     body: TakedownResolveRequest,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     takedown = await GovernanceRepository(db).resolve_takedown(
         takedown_id, body.decision
@@ -276,7 +276,7 @@ async def list_audit_logs(
     action: str | None = None,
     export_csv: bool = False,
     page: Page = Depends(page_params),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     repo = GovernanceRepository(db)
     filters = {"school": school, "actor_role": actor_role, "action": action}
@@ -327,7 +327,7 @@ async def list_audit_logs(
 async def list_all_content(
     request: Request,
     page: Page = Depends(page_params),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     repo = GovernanceRepository(db)
 
@@ -344,7 +344,7 @@ async def update_content_status(
     item_id: UUID,
     body: ContentStatusUpdateRequest,
     current_user: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     item = await GovernanceRepository(db).update_content_status(
         item_id=item_id,
@@ -364,7 +364,7 @@ async def update_content_status(
 
 
 @router.get("/telemetry", response_model=TelemetryOut)
-async def get_telemetry(request: Request, db: AsyncSession = Depends(get_db)):
+async def get_telemetry(request: Request, db: AsyncSession = Depends(get_admin_db)):
     async def load():
         return {**await GovernanceRepository(db).get_telemetry(), "cache": dict(cache.stats)}
 

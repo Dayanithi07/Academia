@@ -131,11 +131,6 @@ def test_tenant_binding_is_cleared_when_session_ends(pg, monkeypatch):
     assert pg.run(go()) == "", "tenant id leaked onto the pooled connection after the request ended"
 
 
-@pytest.mark.xfail(
-    reason="P0-1 known gap: the policy keeps `current_setting(...) IS NULL OR ...`, so a session that never "
-           "bound a tenant sees every school. Expected to pass once policies fail closed.",
-    strict=False,
-)
 def test_unbound_session_fails_closed(pg, monkeypatch):
     use_app_pool(monkeypatch, pg, pool_size=1, max_overflow=0)
 
