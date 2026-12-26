@@ -3,6 +3,10 @@ import { apiRequest } from './apiClient';
 
 export interface Paper {
   id: string; title: string; board: 'CBSE' | 'ICSE'; class_level: 10 | 12; subject: string; chapter: string;
+  topic?: string | null;
+  resource_type?: string;
+  year?: string;
+  question_count?: number;
   status: 'Draft' | 'Submitted' | 'Approved' | 'Rejected';
   visibility?: 'Private' | 'Public';
   admin_approval_status?: 'None' | 'Pending' | 'Approved' | 'Rejected';
@@ -26,6 +30,11 @@ export interface Question {
   id: string; paper_id: string; stem: string; class_level: 10 | 12; subject: string; chapter: string; topic: string;
   marks: number; difficulty: 'Easy' | 'Medium' | 'Hard'; options: string[] | null; correct_option: number | null;
   version?: number;
+  is_pyq?: boolean;
+  is_important?: boolean;
+  importance?: 'High' | 'Medium' | 'Low' | null;
+  resource_type?: string | null;
+  paper_year?: string | number | null;
   pending_edit?: PendingQuestionEdit | null;
   edit_status?: 'None' | 'Pending' | 'Rejected';
   edit_feedback?: string | null;
@@ -45,6 +54,14 @@ export interface QuestionVersion {
   correct_option: number | null;
   change_summary: string | null;
   created_at: string;
+}
+
+export interface AutoAssembleResult {
+  questions: Array<{ id: string; chapter: string; marks: number; difficulty: string; stem: string }>;
+  target_marks: number;
+  assembled_marks: number;
+  shortfalls?: Array<{ chapter: string; target_marks?: number; assembled_marks?: number; missing_marks?: number }> | Record<string, number> | string[];
+  chapter_targets?: Record<string, number> | Array<{ chapter: string; target_marks: number }>;
 }
 
 const post = <T,>(path: string, body?: unknown) =>
@@ -72,6 +89,8 @@ export const papersApi = {
     apiRequest<{ deleted: boolean; paper_id: string }>(`/teacher/papers/${paperId}`, {
       method: 'DELETE',
     }),
+  setImportance: (questionId: string, body: { is_important: boolean; importance?: 'High' | 'Medium' | 'Low' | null }) =>
+    apiRequest<Question>(`/question-bank/${questionId}/importance`, { method: 'PATCH', body: JSON.stringify(body) }),
   versions: (questionId: string) => apiRequest<QuestionVersion[]>(`/teacher/questions/${questionId}/versions`),
   pendingEdits: () => apiRequest<Question[]>('/hod/question-edits'),
   approveEdit: (questionId: string) => post<Question>(`/hod/questions/${questionId}/approve-edit`),
@@ -116,5 +135,7 @@ export const papersApi = {
     }>>('/teacher/exams'),
   deleteExam: (examId: string) =>
     apiRequest<{ deleted: boolean; exam_id: string }>(`/teacher/exams/${examId}`, { method: 'DELETE' }),
+  autoAssemble: (body: { class_level: number; subject: string; total_marks: number; weightages: Array<{ chapter: string; weight_percent: number }> }) =>
+    post<AutoAssembleResult>('/teacher/exams/auto-assemble', body),
   usedQuestions: () => apiRequest<string[]>('/teacher/exams/used-questions'),
 };

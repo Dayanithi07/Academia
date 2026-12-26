@@ -15,8 +15,10 @@
   Cache-Control: public, max-age=86400
 
 # Security headers for every page. The Cache-Control rules above still apply.
-# EDIT BEFORE DEPLOY: replace https://YOUR-API-HOST in connect-src with the real API origin
-# (the value of VITE_API_BASE_URL, without the /api/v1 path).
+# EDIT BEFORE DEPLOY: the connect-src entry on the CSP line below holds the single API-host placeholder
+# token (the all-caps YOUR, dash, API, dash, HOST word, grep for it). Replace the whole https:// entry with
+# the real API origin: the VITE_API_BASE_URL value without its /api/v1 path. scripts/check_production_ready.py
+# fails while the token is still present.
 # style-src needs 'unsafe-inline' because React writes style="..." attributes; scripts stay strict.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://YOUR-API-HOST; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'

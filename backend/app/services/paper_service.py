@@ -1,28 +1,16 @@
 from datetime import datetime, timezone
-from difflib import SequenceMatcher
-import re
 from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ai_engine.duplicate_detection.detector import find_duplicate_pairs, text_similarity
 from app.models.question_bank import DuplicateFlag, Paper, Question, QuestionVersion
 from app.repositories.paper_repo import PaperRepository
 from app.schemas.paper import QuestionCreate, QuestionUpdate
 
 
-def _normalize_stem(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", text.lower())).strip()
-
-
-def _stem_similarity(a: str, b: str) -> float:
-    na, nb = _normalize_stem(a), _normalize_stem(b)
-    if not na or not nb:
-        return 0.0
-    seq = SequenceMatcher(None, na, nb).ratio()
-    ta, tb = set(na.split()), set(nb.split())
-    jaccard = len(ta & tb) / max(1, len(ta | tb))
-    return max(seq, jaccard)
+TEXT_DUPLICATE_THRESHOLD = 0.72
 
 
 class PaperService:
@@ -46,48 +34,38 @@ class PaperService:
         return await self.repo.save_paper(paper)
 
     async def _flag_text_duplicates(self, paper_id: UUID, school_id: UUID) -> None:
-        paper_qs = await self.repo.list_paper_questions(paper_id, school_id=school_id)
+        """One flag per unordered pair: this paper's questions vs the school's and vs each other."""
+        paper_qs = sorted(
+            await self.repo.list_paper_questions(paper_id, school_id=school_id),
+            key=lambda q: (q.created_at, str(q.id)),
+        )
         if not paper_qs:
             return
-        all_school_qs = (
+        other_qs = (
             await self.repo.db.execute(
-                select(Question).where(
-                    Question.school_id == school_id,
-                    Question.paper_id != paper_id,
+                select(Question).where(Question.school_id == school_id, Question.paper_id != paper_id)
+            )
+        ).scalars().all()
+        existing_flags = (
+            await self.repo.db.execute(select(DuplicateFlag).where(DuplicateFlag.school_id == school_id))
+        ).scalars().all()
+        pairs = find_duplicate_pairs(
+            [(q.id, q.stem) for q in paper_qs],
+            [(q.id, q.stem) for q in other_qs],
+            text_similarity,
+            TEXT_DUPLICATE_THRESHOLD,
+            skip_pairs=[(f.source_question_id, f.candidate_question_id) for f in existing_flags],
+        )
+        for pair in pairs:
+            self.repo.db.add(
+                DuplicateFlag(
+                    school_id=school_id,
+                    source_question_id=pair.source_id,
+                    candidate_question_id=pair.candidate_id,
+                    similarity_score=pair.similarity_score,
+                    resolution="Pending",
                 )
             )
-        ).scalars().all()
-        if not all_school_qs:
-            return
-        existing_flags = (
-            await self.repo.db.execute(
-                select(DuplicateFlag).where(DuplicateFlag.school_id == school_id)
-            )
-        ).scalars().all()
-        seen_pairs = {
-            (f.source_question_id, f.candidate_question_id) for f in existing_flags
-        } | {(f.candidate_question_id, f.source_question_id) for f in existing_flags}
-        already_checked_candidates = {f.candidate_question_id for f in existing_flags}
-
-        for pq in paper_qs:
-            # Skip recomputation if this question already has saved duplicate flags from upload
-            if pq.id in already_checked_candidates:
-                continue
-            for other in all_school_qs:
-                if (pq.id, other.id) in seen_pairs:
-                    continue
-                sim = _stem_similarity(pq.stem, other.stem)
-                if sim >= 0.72:
-                    seen_pairs.add((pq.id, other.id))
-                    self.repo.db.add(
-                        DuplicateFlag(
-                            school_id=school_id,
-                            source_question_id=other.id,
-                            candidate_question_id=pq.id,
-                            similarity_score=round(sim, 4),
-                            resolution="Pending",
-                        )
-                    )
 
     async def accept_unique_questions(self, paper_id: UUID, school_id: UUID) -> dict:
         paper = await self.repo.get_paper(paper_id, school_id=school_id)

@@ -19,12 +19,12 @@
 - [x] `docker compose up -d postgres redis rabbitmq` running cleanly
 - [x] `alembic upgrade head` (`0001`, `0002`, `0003` applied to live Aiven PostgreSQL with `pgvector` + `FORCE ROW LEVEL SECURITY`)
 - [x] Seeded demo data cleared from Aiven PostgreSQL (`DB_CLEARED`) and `scripts/seed.py` removed
-- [x] `backend/.venv` (`pytest` 3/3 passed, `app/main.py` monorepo `sys.path` fixed for `uvicorn`) & `worker/.venv` (`asyncpg` installed, `start.sh` LF line endings)
+- [x] `backend/.venv` (`pytest` suite passing, `app/main.py` monorepo `sys.path` fixed for `uvicorn`) & `worker/.venv` (`asyncpg` installed, `start.sh` LF line endings)
 - [x] `frontend/` (`npm run lint` & `npm run build` passed)
 
 > **Next Orchestrator Onboarding Note:**
-> Phases 1–6 have code on disk (`pytest` 3/3, `AI_EVAL_OK`). That is not a security sign-off.
-> **Immediate next work is `docs/architecture/DEFECT_REGISTER.md`.** Close Critical C1–C7 before replacing `mockApi.ts` or starting new features. High exam and ingest bugs (H1–H15) come next. Each closed row needs a regression test.
+> Phases 1–6 have code on disk and `mockData.ts`/`mockApi.ts` have been removed.
+> **Current backlog and remaining items are tracked in `docs/architecture/MASTER_BACKLOG.md` and `docs/architecture/DEFECT_REGISTER.md`.** Each closed row needs a regression test.
 >
 > Do not treat the old "wire the frontend and deploy" list as the current queue. Deploy and the root image are themselves defects (C6, C7). Re-verify C7 against `.github/workflows/ci.yml` before editing it: this tree already puts `HF_TOKEN` in the Space push URL and already has a root `README.md` with Space YAML.
 
@@ -89,7 +89,7 @@
   - [x] Add `<RequireRole>` guards in `frontend/src/App.tsx`
   - [x] Gate demo portal switcher in `frontend/src/components/layout/AppShell.tsx` and add Student search branch
   - [x] Fix `frontend/src/pages/student/StudentLiveExamPage.tsx` server deadline auto-submit & `notVisitedCount`
-  - [ ] Replace remaining `mockApi.ts` methods with `apiClient.ts` + TanStack Query
+  - [x] Replaced `mockApi.ts` / `mockData.ts` with `apiClient.ts` + TanStack Query (`mockApi.ts` deleted; 0 references remaining)
 - [x] Observability (`backend/app/main.py`): Prometheus `/metrics` + Sentry SDK
 - [ ] Security & Integration Tests (`backend/tests/`): verify live Aiven `FORCE ROW LEVEL SECURITY` cross-school isolation, `content_grants`, HOD approval workflow, and timer/autosave/retry recovery
 - [ ] AI Evaluation (`ai_engine/evaluation/`): run `evaluate_pipeline.py` on `>= 20` labeled papers (`>= 85%` separation, `>= 80%` subject/chapter accuracy, duplicate precision/recall)
@@ -107,7 +107,7 @@
    - [ ] Run live integration tests against Aiven PostgreSQL to verify `FORCE ROW LEVEL SECURITY` cross-school isolation and `content_grants` read-only access.
    - [ ] Verify Aiven connection pool budget under load (`5+5` FastAPI + `2+2` Celery <= `20` Aiven free-tier connections).
 2. **Frontend → Backend Integration:**
-   - [ ] Replace remaining `mockApi.ts` calls in `frontend/src/` with `apiClient.ts` + TanStack Query.
+   - [x] Replaced `mockApi.ts` calls in `frontend/src/` with `apiClient.ts` + TanStack Query (`mockApi.ts` and `mockData.ts` deleted).
 3. **Go-Live Deployment:**
    - [ ] Select and deploy Backend + Worker container (`Dockerfile`, `start.sh`) to a $0 Python/Docker host (Convex is incompatible as it only runs JS/TS) with `DATABASE_URL`, `REDIS_URL`, `R2_*`, `GEMINI_API_KEY`, `JWT_SECRET_KEY`, and `SENTRY_DSN` (`<your Sentry DSN, set as a server secret>`) configured.
    - [ ] Deploy `frontend/dist` to **Cloudflare Pages** with `VITE_API_BASE_URL` pointing to the backend URL, then update `CORS_ORIGINS` on the backend.

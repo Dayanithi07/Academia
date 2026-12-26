@@ -8,6 +8,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
     JSON,
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -39,6 +40,10 @@ class Question(Base):
     marks: Mapped[int] = mapped_column(Integer, nullable=False)
     difficulty: Mapped[str] = mapped_column(String(16), nullable=False)
     confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    is_important: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    importance: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="Draft")
     version: Mapped[int] = mapped_column(
         Integer, nullable=False, default=1, server_default="1"
@@ -69,6 +74,10 @@ class Question(Base):
         CheckConstraint("class_level IN (10, 12)", name="ck_questions_class_level"),
         CheckConstraint(
             "difficulty IN ('Easy', 'Medium', 'Hard')", name="ck_questions_difficulty"
+        ),
+        CheckConstraint(
+            "importance IS NULL OR importance IN ('High', 'Medium', 'Low')",
+            name="ck_questions_importance",
         ),
         CheckConstraint(
             "status IN ('Draft', 'Submitted', 'Approved', 'Rejected')",

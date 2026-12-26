@@ -120,26 +120,29 @@ class QuestionSplitter:
 
     def split_questions(self, text_pages: List[str]) -> List[dict]:
         """Group numbered question blocks from extracted PDF pages."""
-        blocks: list[str] = []
+        blocks: list[tuple[str, int]] = []  # (text, 1-based page where the block starts)
         buffer: list[str] = []
+        buffer_page = 1
 
         def flush() -> None:
             if buffer:
-                blocks.append(" ".join(buffer))
+                blocks.append((" ".join(buffer), buffer_page))
                 buffer.clear()
 
-        for page_text in text_pages:
+        for page_number, page_text in enumerate(text_pages, start=1):
             for line in page_text.splitlines():
                 stripped = line.strip()
                 if not stripped:
                     continue
                 if _QUESTION_START.match(stripped) and buffer:
                     flush()
+                if not buffer:
+                    buffer_page = page_number
                 buffer.append(stripped)
         flush()
 
         questions: List[dict] = []
-        for block in blocks:
+        for block, page_number in blocks:
             if not (
                 _QUESTION_START.match(block)
                 or _MARKS.search(block)
@@ -148,6 +151,8 @@ class QuestionSplitter:
                 continue
             parsed = self.parse_question(block)
             if parsed["text"]:
+                # In-memory only: there is no database column for the source page yet.
+                parsed["source_page"] = page_number
                 questions.append(parsed)
         return questions
 

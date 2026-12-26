@@ -600,7 +600,7 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
                 Submit
               </button>
             )}
-            {c.status === 'Submitted' && (
+            {(c.status === 'Submitted' || (c.status as string) === 'Pending') && (
               <>
                 <button
                   type="button"

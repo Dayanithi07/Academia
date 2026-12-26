@@ -43,6 +43,10 @@ Copy `.env.example` to `.env` and fill in your values; never commit real secrets
 - **Database & Cache**: Aiven PostgreSQL (`pgvector`) + Aiven Valkey
 - **File Storage**: Cloudflare R2
 
+## Production
+
+Before deploying, export the production environment variables (names in the runbook) and run `python scripts/check_production_ready.py`; it prints a pass/warn/fail table and exits non-zero on failures. With `ENVIRONMENT=production` the API also refuses to start on unsafe configuration. Full procedure, migrations, smoke checklist, rotation and incident playbooks: [docs/architecture/PRODUCTION_RUNBOOK.md](docs/architecture/PRODUCTION_RUNBOOK.md). Build the Docker images from the repository root.
+
 ## Run locally
 
 ```bash

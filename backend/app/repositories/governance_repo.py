@@ -113,21 +113,39 @@ class GovernanceRepository:
             await cache_policy.takedowns_changed(req.source_school)
         return req
 
-    async def list_audit_logs(
-        self,
-        school: str | None = None,
-        actor_role: str | None = None,
-        action: str | None = None,
-    ) -> list[AuditLog]:
-        stmt = select(AuditLog)
+    @staticmethod
+    def _audit_filters(stmt, school: str | None, actor_role: str | None, action: str | None):
         if school:
             stmt = stmt.where(AuditLog.school == school)
         if actor_role:
             stmt = stmt.where(AuditLog.actor_role == actor_role)
         if action:
             stmt = stmt.where(AuditLog.action == action)
-        res = await self.db.execute(stmt.order_by(AuditLog.created_at.desc()))
+        return stmt
+
+    async def list_audit_logs(
+        self,
+        school: str | None = None,
+        actor_role: str | None = None,
+        action: str | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[AuditLog]:
+        stmt = self._audit_filters(select(AuditLog), school, actor_role, action)
+        stmt = stmt.order_by(AuditLog.created_at.desc())
+        if limit is not None:
+            stmt = stmt.limit(limit).offset(offset)
+        res = await self.db.execute(stmt)
         return list(res.scalars().all())
+
+    async def count_audit_logs(
+        self,
+        school: str | None = None,
+        actor_role: str | None = None,
+        action: str | None = None,
+    ) -> int:
+        stmt = self._audit_filters(select(func.count(AuditLog.id)), school, actor_role, action)
+        return int((await self.db.execute(stmt)).scalar_one())
 
     async def append_audit(self, log: AuditLog) -> AuditLog:
         self.db.add(log)
@@ -167,19 +185,27 @@ class GovernanceRepository:
             "updated_at": paper.updated_at,
         }
 
-    async def list_content_items(self) -> list[dict]:
-        papers_res = await self.db.execute(
-            select(Paper)
-            .where(Paper.status == "Approved", Paper.visibility == "Public")
-            .order_by(Paper.updated_at.desc())
+    _PUBLIC_PAPERS = (Paper.status == "Approved", Paper.visibility == "Public")
+
+    async def count_content_items(self) -> int:
+        res = await self.db.execute(
+            select(func.count(Paper.id)).where(*self._PUBLIC_PAPERS)
         )
-        papers = list(papers_res.scalars().all())
+        return int(res.scalar_one())
+
+    async def list_content_items(self, limit: int | None = None, offset: int = 0) -> list[dict]:
+        stmt = select(Paper).where(*self._PUBLIC_PAPERS).order_by(Paper.updated_at.desc())
+        if limit is not None:
+            stmt = stmt.limit(limit).offset(offset)
+        papers = list((await self.db.execute(stmt)).scalars().all())
 
         schools_res = await self.db.execute(select(School.id, School.name))
         school_names = {row[0]: row[1] for row in schools_res.all()}
 
         q_counts_res = await self.db.execute(
-            select(Question.paper_id, func.count(Question.id)).group_by(Question.paper_id)
+            select(Question.paper_id, func.count(Question.id))
+            .where(Question.paper_id.in_([p.id for p in papers]))
+            .group_by(Question.paper_id)
         )
         question_counts = {row[0]: int(row[1]) for row in q_counts_res.all()}
 

@@ -44,7 +44,11 @@ def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
     object_key = f"schools/{school_id}/papers/{uuid.uuid4()}.{ext}"
 
     if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID:
-        return object_key
+        log.error("R2 storage is not configured; refusing to create a paper without its file")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="File storage is not available right now. Please try again later.",
+        )
 
     try:
         client = boto3.client(
@@ -60,6 +64,35 @@ def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
             Body=content,
             ContentType=mime,
         )
-    except Exception as exc:  # storage is optional: the questions are already extracted
-        log.warning("R2 upload failed (%s); the PDF was not stored", type(exc).__name__)
+    except Exception as exc:
+        log.error("R2 upload failed (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The file could not be stored. Please try again later.",
+        ) from exc
     return object_key
+
+
+def download_from_r2(object_key: str) -> bytes:
+    """Download stored paper/resource bytes from Cloudflare R2."""
+    if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="File storage is not available right now. Please try again later.",
+        )
+    try:
+        client = boto3.client(
+            "s3",
+            endpoint_url=settings.R2_ENDPOINT_URL,
+            aws_access_key_id=settings.R2_ACCESS_KEY_ID,
+            aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+            config=Config(connect_timeout=10, read_timeout=30, retries={"max_attempts": 2}),
+        )
+        resp = client.get_object(Bucket=settings.R2_BUCKET_NAME, Key=object_key)
+        return resp["Body"].read()
+    except Exception as exc:
+        log.warning("R2 download failed (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Stored PDF file could not be retrieved.",
+        ) from exc

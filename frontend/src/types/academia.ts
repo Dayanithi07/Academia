@@ -375,6 +375,8 @@ export interface BankQuestionItem {
   difficulty: 'Easy' | 'Medium' | 'Hard';
   isPyq: boolean;
   isImportant: boolean;
+  importance?: 'High' | 'Medium' | 'Low' | null;
+  paperYear?: string | number | null;
   pyqLabel?: string;
   sourcePaper: string;
   approvedAt: string;

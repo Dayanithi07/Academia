@@ -3,7 +3,11 @@ import type { BankQuestionItem } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
 import { CustomSelect } from '../../components/common/CustomSelect';
+import { ImportanceBadge } from '../../components/common/ImportanceBadge';
+import { ImportanceControl } from '../../components/exam/ImportanceControl';
 import { Spinner } from '../../components/common/Loader';
+import { QuestionBankPdfButton } from '../../components/export/QuestionBankPdfButton';
+import { ResourceLibrarySection } from '../../components/export/ResourceLibrarySection';
 import { formatMathText } from '../../utils/mathText';
 
 interface TeacherQuestionBankPageProps {
@@ -18,10 +22,12 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
   questions,
   onRequestTakedown,
 }) => {
+  const [activeTab, setActiveTab] = useState<'questions' | 'sample_papers' | 'study_materials'>('questions');
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState<string>('All');
   const [subjectFilter, setSubjectFilter] = useState<string>('All');
   const [chapterFilter, setChapterFilter] = useState<string>('All');
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [difficultyFilter, setDifficultyFilter] = useState<string>('All');
   const [pyqOnly, setPyqOnly] = useState(false);
   const [importantOnly, setImportantOnly] = useState(false);
@@ -46,6 +52,18 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
     return Array.from(new Set(base.map((q) => q.chapter)));
   }, [questions, subjectFilter]);
 
+  const topicOptions = useMemo(() => {
+    if (chapterFilter === 'All') return [];
+    const counts = new Map<string, number>();
+    questions
+      .filter((q) => (subjectFilter === 'All' || q.subject === subjectFilter) && q.chapter === chapterFilter)
+      .forEach((q) => {
+        const t = (q.topic || q.chapter || 'General').trim();
+        counts.set(t, (counts.get(t) ?? 0) + 1);
+      });
+    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
+  }, [questions, subjectFilter, chapterFilter]);
+
   const filteredQuestions = useMemo(() => {
     const term = searchQuery.trim().toLowerCase();
     return questions.filter((q) => {
@@ -56,6 +74,12 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
         return false;
       }
       if (chapterFilter !== 'All' && q.chapter !== chapterFilter) {
+        return false;
+      }
+      if (
+        selectedTopics.length > 0 &&
+        !selectedTopics.includes((q.topic || q.chapter || 'General').trim())
+      ) {
         return false;
       }
       if (difficultyFilter !== 'All' && q.difficulty !== difficultyFilter) {
@@ -83,6 +107,7 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
     classFilter,
     subjectFilter,
     chapterFilter,
+    selectedTopics,
     difficultyFilter,
     pyqOnly,
     importantOnly,
@@ -107,6 +132,40 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
 
   return (
     <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
+      <div className="flex flex-wrap gap-gutter-xs" role="tablist" aria-label="Question bank resources">
+        {(
+          [
+            { id: 'questions', label: 'Question Bank' },
+            { id: 'sample_papers', label: 'Sample Question Papers' },
+            { id: 'study_materials', label: 'Study Materials' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-gutter-md py-1.5 rounded-lg font-label text-label-md transition-colors cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+                : 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab !== 'questions' ? (
+        <ResourceLibrarySection
+          key={activeTab}
+          resourceType={activeTab === 'sample_papers' ? 'Sample Question Paper' : 'Study Material'}
+          classLevel={classFilter === 'All' ? undefined : Number(classFilter)}
+          subject={subjectFilter}
+        />
+      ) : (
+        <>
       {/* Top Filter Bar */}
       <section className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-sm lg:p-gutter-md flex flex-col gap-gutter-xs lg:gap-gutter-sm">
         <div className="grid grid-cols-2 lg:grid-cols-6 gap-gutter-xs lg:gap-gutter-sm">
@@ -136,6 +195,7 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
             onChange={(v) => {
               setSubjectFilter(v);
               setChapterFilter('All');
+              setSelectedTopics([]);
             }}
             options={[
               { value: 'All', label: 'All Subjects' },
@@ -146,7 +206,10 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
           <CustomSelect
             ariaLabel="Chapter"
             value={chapterFilter}
-            onChange={setChapterFilter}
+            onChange={(v) => {
+              setChapterFilter(v);
+              setSelectedTopics([]);
+            }}
             className="hidden lg:block"
             options={[
               { value: 'All', label: 'All Chapters' },
@@ -196,10 +259,68 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
             </button>
           </div>
 
-          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            {filteredQuestions.length} Approved Questions
-          </span>
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            {classFilter !== 'All' && subjectFilter !== 'All' && (
+              <QuestionBankPdfButton
+                classLevel={Number(classFilter)}
+                subject={subjectFilter}
+                chapter={chapterFilter === 'All' ? '' : chapterFilter}
+                topics={selectedTopics}
+                disabled={filteredQuestions.length === 0}
+              />
+            )}
+            <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {filteredQuestions.length} Approved {filteredQuestions.length === 1 ? 'Question' : 'Questions'}
+            </span>
+          </div>
         </div>
+
+        {topicOptions.length > 0 && (
+          <div className="pt-gutter-xs border-t border-light-outline/60 dark:border-dark-outline/60 flex flex-wrap items-center gap-2">
+            <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Topics in {chapterFilter}:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedTopics(topicOptions.map((t) => t.name))}
+              className="font-label text-label-sm text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
+            >
+              Select all
+            </button>
+            {selectedTopics.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedTopics([])}
+                className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+            {topicOptions.map((t) => {
+              const checked = selectedTopics.includes(t.name);
+              return (
+                <label
+                  key={t.name}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-body text-body-sm cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedTopics((prev) =>
+                        prev.includes(t.name) ? prev.filter((x) => x !== t.name) : [...prev, t.name]
+                      )
+                    }
+                  />
+                  <span>{t.name}</span>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    ({t.count})
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Question Cards Feed */}
@@ -255,17 +376,19 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-gutter-sm">
                   <StatusBadge label="Approved" />
+                  <ImportanceBadge q={{ is_important: q.isImportant, importance: q.importance }} />
                   {q.pyqLabel && (
                     <StatusBadge label={q.pyqLabel} tone="accent" mono />
                   )}
                   <span className="hidden lg:inline font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Class {q.classLevel} · {q.subject} · {q.chapter} · {q.topic}
+                    Class {q.classLevel} · {q.subject} · {q.chapter}
+                    {q.topic && q.topic !== q.chapter ? ` · ${q.topic}` : ''}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-gutter-sm">
                   <span className="px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-mono text-mono-sm">
-                    {q.marks} Marks
+                    {q.marks} {q.marks === 1 ? 'Mark' : 'Marks'}
                   </span>
                   <StatusBadge
                     label={q.difficulty}
@@ -287,6 +410,9 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
               <p className="font-body text-body-sm lg:text-body-md">{formatMathText(q.stem)}</p>
 
               <footer className="grid grid-cols-2 lg:flex lg:items-center lg:justify-end gap-gutter-xs lg:gap-gutter-sm pt-gutter-xs lg:border-t lg:border-light-outline lg:dark:border-dark-outline">
+                <div className="col-span-2 lg:mr-auto">
+                  <ImportanceControl questionId={q.id} isImportant={q.isImportant} importance={q.importance} />
+                </div>
                 <button
                   type="button"
                   onClick={() => setSourceModalQ(q)}
@@ -415,6 +541,8 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
           </div>
         </form>
       </Modal>
+        </>
+      )}
     </div>
   );
 };

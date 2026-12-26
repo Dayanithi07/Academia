@@ -18,6 +18,7 @@ export interface ApiBankQuestion {
   id: string; stem: string; board: BoardType; class_level: 10 | 12; subject: string; chapter: string; topic: string;
   marks: number; difficulty: 'Easy' | 'Medium' | 'Hard'; confidence: number; paper_title: string | null;
   resource_type: string | null; created_at: string | null;
+  is_important?: boolean; importance?: 'High' | 'Medium' | 'Low' | null; is_pyq?: boolean; paper_year?: string | number | null;
 }
 
 export interface ApiExam {
@@ -127,8 +128,10 @@ export const toPaperRecord = (p: ApiPaper): TeacherPaperRecord => ({
 export const toBankItem = (q: ApiBankQuestion): BankQuestionItem => ({
   id: q.id, stem: q.stem, board: q.board, classLevel: q.class_level, subject: q.subject, chapter: q.chapter,
   topic: q.topic, marks: q.marks, difficulty: q.difficulty,
-  isPyq: q.resource_type === 'Previous Year Paper',
-  isImportant: q.resource_type === 'Important Questions',
+  isPyq: Boolean(q.is_pyq) || q.resource_type === 'Previous Year Paper',
+  isImportant: Boolean(q.is_important) || q.resource_type === 'Important Questions',
+  importance: q.importance ?? null,
+  paperYear: q.paper_year ?? null,
   pyqLabel: q.resource_type === 'Previous Year Paper' ? q.paper_title ?? undefined : undefined,
   sourcePaper: q.paper_title ?? 'Unknown paper',
   approvedAt: q.created_at ?? '',

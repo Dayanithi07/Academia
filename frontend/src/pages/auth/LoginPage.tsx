@@ -19,12 +19,20 @@ interface LoginPageProps {
   onCreateAccount?: () => void;
 }
 
+const PORTAL_PLACEHOLDERS: Record<UserRole, string> = {
+  Admin: 'admin@school.edu.in',
+  HOD: 'hod@school.edu.in',
+  Teacher: 'teacher@school.edu.in',
+  Student: 'student@school.edu.in',
+};
+
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAccount }) => {
-  const [selectedPortal, setSelectedPortal] = useState<'Admin' | 'HOD' | 'Teacher' | 'Student'>('Admin');
+  const [selectedPortal, setSelectedPortal] = useState<UserRole>('Admin');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [verifiedBanner, setVerifiedBanner] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -57,21 +65,38 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
     }
   };
 
-  const handlePortalSelect = (portal: 'Admin' | 'HOD' | 'Teacher' | 'Student') => {
+  const handlePortalSelect = (portal: UserRole) => {
     setSelectedPortal(portal);
     setErrorMsg(null);
-    setIdentifier('');
-    setPassword('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedEmail = identifier.trim();
+    if (!trimmedEmail) {
+      setErrorMsg('Please enter your email address.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMsg('Please enter a valid email address (for example, name@school.edu.in).');
+      return;
+    }
+    if (!password) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
     setSubmitting(true);
+    setVerifiedBanner(null);
     try {
-      const data = await backendApi.login(identifier, password);
-      setSubmitting(false);
+      const data = await backendApi.login(trimmedEmail, password);
       setErrorMsg(null);
-      onLoginSuccess(identifier, data.role);
+      if (data.role !== selectedPortal) {
+        setSelectedPortal(data.role);
+        setVerifiedBanner(`Verified as ${data.role} · Redirecting...`);
+        await new Promise((resolve) => window.setTimeout(resolve, 450));
+      }
+      setSubmitting(false);
+      onLoginSuccess(trimmedEmail, data.role);
     } catch (err) {
       setSubmitting(false);
       setErrorMsg(err instanceof Error ? err.message : 'Invalid credentials. Please check your email and password.');
@@ -185,26 +210,44 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
             </p>
           </header>
 
-          <div
-            role="group"
-            aria-label="Select demo portal"
-            className="grid grid-cols-2 gap-gutter-xs p-1 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline"
-          >
-            {(['Admin', 'HOD', 'Teacher', 'Student'] as const).map((portalKey) => (
-              <button
-                key={portalKey}
-                type="button"
-                onClick={() => handlePortalSelect(portalKey)}
-                className={`py-1.5 px-gutter-xs rounded-sm font-label text-label-md transition-colors duration-state-change cursor-pointer ${
-                  selectedPortal === portalKey
-                    ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
-                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
-                }`}
-              >
-                {portalKey} Portal
-              </button>
-            ))}
+          <div className="flex flex-col gap-1.5">
+            <div
+              role="group"
+              aria-label="Select portal"
+              className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline"
+            >
+              {(['Admin', 'HOD', 'Teacher', 'Student'] as const).map((portalKey) => (
+                <button
+                  key={portalKey}
+                  type="button"
+                  onClick={() => handlePortalSelect(portalKey)}
+                  className={`whitespace-nowrap py-1.5 px-1.5 sm:px-2.5 rounded-md font-label text-label-md text-center transition-colors duration-state-change cursor-pointer ${
+                    selectedPortal === portalKey
+                      ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary shadow-sm'
+                      : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'
+                  }`}
+                >
+                  {portalKey}
+                </button>
+              ))}
+            </div>
+            <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
+              Auto-routed by account role — sign in from any tab.
+            </p>
           </div>
+
+          {verifiedBanner && (
+            <div
+              role="status"
+              className="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-accent-tint dark:bg-dark-accent-tint border border-light-accent/30 dark:border-dark-accent/30 text-light-on-accent-tint dark:text-dark-on-accent-tint"
+            >
+              <ShieldCheck
+                className="w-[18px] h-[18px] text-light-accent dark:text-dark-accent shrink-0"
+                aria-hidden="true"
+              />
+              <span className="font-label text-label-md">{verifiedBanner}</span>
+            </div>
+          )}
 
           {errorMsg && (
             <div
@@ -222,7 +265,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
           <form className="flex flex-col gap-gutter-md" onSubmit={handleSubmit}>
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
-                Email or Username
+                Email Address
               </span>
               <input
                 type="text"
@@ -231,7 +274,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
                   setIdentifier(e.target.value);
                   if (errorMsg) setErrorMsg(null);
                 }}
-                placeholder="name@school.edu.in"
+                placeholder={PORTAL_PLACEHOLDERS[selectedPortal]}
                 autoComplete="username"
                 className="w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-accent focus:ring-2 focus:ring-light-accent/25 transition-colors duration-state-change"
               />
@@ -277,6 +320,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
                 {submitting ? 'Signing in...' : 'Login'}
               </span>
             </button>
+
+            {onCreateAccount && (
+              <button
+                type="button"
+                onClick={onCreateAccount}
+                disabled={submitting}
+                className="w-full inline-flex items-center justify-center px-gutter-md py-2.5 rounded border border-light-outline dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-accent transition-colors duration-state-change cursor-pointer disabled:opacity-60"
+              >
+                <span className="font-label text-label-lg whitespace-nowrap">
+                  Create Account
+                </span>
+              </button>
+            )}
           </form>
 
           <footer className="flex flex-col items-center gap-gutter-md pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
@@ -287,15 +343,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onCreateAc
             >
               Forgot Password
             </button>
-            {onCreateAccount && (
-              <button
-                type="button"
-                onClick={onCreateAccount}
-                className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-accent rounded px-1 cursor-pointer"
-              >
-                Create Account
-              </button>
-            )}
             <div className="flex items-center gap-1.5 text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
               <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span className="font-body text-body-sm">

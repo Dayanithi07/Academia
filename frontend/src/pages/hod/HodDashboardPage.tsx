@@ -163,7 +163,7 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
             </p>
           </div>
           <div className="lg:hidden">
-            <StatusBadge label="pgvector" />
+            <StatusBadge label="AI Similarity" />
           </div>
           <p className="hidden lg:block font-mono text-headline-lg tabular-nums">
             {pendingDuplicatesCount} Pairs to Review
@@ -223,7 +223,7 @@ export const HodDashboardPage: React.FC<HodDashboardPageProps> = ({
           <div className="flex flex-col gap-gutter-xs">
             <h2 className="font-headline text-headline-sm">AI Duplicate Resolution</h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Compare semantic matches flagged by pgvector. Questions are never
+              Compare similar questions flagged by AI. Questions are never
               auto-deleted.
             </p>
           </div>

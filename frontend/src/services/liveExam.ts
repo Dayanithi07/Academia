@@ -216,7 +216,15 @@ export async function loadStudentData() {
     .sort((a, b) => a.accuracyPercent - b.accuracyPercent)
     .slice(0, 5);
 
-  const studentAiRecommendations: StudentAiRecommendation[] = rawRecommendations.map((r, idx) => ({
+  const seenTopicKeys = new Set<string>();
+  const uniqueRecommendations = rawRecommendations.filter((r) => {
+    const key = `${r.subject}::${r.chapter}::${r.topic || r.chapter}`.toLowerCase();
+    if (seenTopicKeys.has(key)) return false;
+    seenTopicKeys.add(key);
+    return true;
+  });
+
+  const studentAiRecommendations: StudentAiRecommendation[] = uniqueRecommendations.map((r, idx) => ({
     id: r.question_id,
     priorityRank: idx + 1,
     subject: r.subject,

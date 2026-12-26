@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.exam import AttemptEvent, Exam, ExamAttempt
@@ -36,29 +37,92 @@ class ExamService:
         self.exams = ExamRepository(db)
         self.papers = PaperRepository(db)
 
+    @staticmethod
+    def _chapter_targets(total_marks: int, weights: list[tuple[str, int]]) -> list[int]:
+        """Marks per chapter: weight% of the total, remainders given to the largest fractions."""
+        raw = [total_marks * w / 100 for _, w in weights]
+        targets = [int(r) for r in raw]
+        leftover = total_marks - sum(targets)
+        order = sorted(range(len(raw)), key=lambda i: raw[i] - targets[i], reverse=True)
+        for i in order[:leftover]:
+            targets[i] += 1
+        return targets
+
+    @staticmethod
+    def _pick_for_chapter(candidates: list, target: int) -> list:
+        """Fill ``target`` marks, cycling Easy/Medium/Hard and alternating MCQ / written."""
+        buckets: dict[str, list] = {"Easy": [], "Medium": [], "Hard": []}
+        for q in sorted(candidates, key=lambda q: (bool(q.options), str(q.id))):
+            buckets.setdefault(q.difficulty if q.difficulty in buckets else "Medium", []).append(q)
+        ordered: list = []
+        while any(buckets.values()):
+            for level in ("Medium", "Easy", "Hard"):
+                if buckets[level]:
+                    # alternate the type within a level so MCQ and written questions mix
+                    pool = buckets[level]
+                    want_mcq = sum(1 for x in ordered if x.options) <= len(ordered) / 2
+                    idx = next((i for i, x in enumerate(pool) if bool(x.options) == want_mcq), 0)
+                    ordered.append(pool.pop(idx))
+        picked, used = [], 0
+        for q in ordered:
+            if used + q.marks <= target:
+                picked.append(q)
+                used += q.marks
+        return picked
+
     async def auto_assemble(self, body: AutoAssembleRequest, school_id: UUID) -> dict:
+        weights = [(w.chapter.strip(), w.weight_percent) for w in body.weightages]
+        if not weights:
+            raise HTTPException(status_code=422, detail="Add at least one chapter weightage")
+        keys = [c.lower() for c, _ in weights]
+        if len(set(keys)) != len(keys):
+            raise HTTPException(status_code=422, detail="Each chapter may appear only once")
+        if sum(w for _, w in weights) != 100:
+            raise HTTPException(status_code=422, detail="Chapter weightages must add up to 100%")
+
         approved = await self.papers.list_approved_questions(
             class_level=body.class_level, subject=body.subject, school_id=school_id
         )
-        selected = []
-        running_marks = 0
+        by_chapter: dict[str, list] = {}
         for q in approved:
-            if running_marks + q.marks <= body.total_marks:
-                selected.append(
-                    {
-                        "id": str(q.id),
-                        "chapter": q.chapter,
-                        "marks": q.marks,
-                        "difficulty": q.difficulty,
-                        "stem": q.stem,
-                    }
+            by_chapter.setdefault((q.chapter or "").strip().lower(), []).append(q)
+        missing = [c for c, _ in weights if c.lower() not in by_chapter]
+        if missing:
+            raise HTTPException(
+                status_code=422,
+                detail=f"No approved questions for chapter(s): {', '.join(missing)}",
+            )
+
+        targets = self._chapter_targets(body.total_marks, weights)
+        selected, chapters, shortfalls = [], [], []
+        for (chapter, weight), target in zip(weights, targets):
+            picked = self._pick_for_chapter(by_chapter[chapter.lower()], target)
+            got = sum(q.marks for q in picked)
+            chapters.append(
+                {"chapter": chapter, "weight_percent": weight, "target_marks": target, "assembled_marks": got}
+            )
+            if got < target:
+                shortfalls.append(
+                    {"chapter": chapter, "target_marks": target, "assembled_marks": got, "missing_marks": target - got}
                 )
-                running_marks += q.marks
+            selected.extend(
+                {
+                    "id": str(q.id),
+                    "chapter": q.chapter,
+                    "marks": q.marks,
+                    "difficulty": q.difficulty,
+                    "type": "mcq" if q.options else "written",
+                    "stem": q.stem,
+                }
+                for q in picked
+            )
         return {
             "subject": body.subject,
             "target_marks": body.total_marks,
-            "assembled_marks": running_marks,
+            "assembled_marks": sum(q["marks"] for q in selected),
             "questions": selected,
+            "chapters": chapters,
+            "shortfalls": shortfalls,
         }
 
     @staticmethod
@@ -135,7 +199,28 @@ class ExamService:
             violation_policy=body.violation_policy,
             max_violations=body.max_violations,
         )
-        return await self.exams.create_exam(exam)
+        created = await self.exams.create_exam(exam)
+        if body.publish:
+            await self._notify_published(created, school_id)
+        return created
+
+    async def _notify_published(self, exam: Exam, school_id: UUID) -> None:
+        from app.repositories.notification_repo import NotificationRepository
+
+        now = datetime.now(timezone.utc)
+        if exam.opens_at is not None and exam.opens_at > now:
+            when = f"opens {exam.opens_at:%d %b %Y %H:%M} UTC"
+        else:
+            when = "is open now"
+        if exam.closes_at is not None:
+            when += f", closes {exam.closes_at:%d %b %Y %H:%M} UTC"
+        await NotificationRepository(self.exams.db).emit_safe(
+            school_id=school_id,
+            target_role="Student",
+            title="New Examination Published",
+            detail=f"{exam.title} ({exam.subject}, {exam.duration_minutes} min) {when}.",
+            path="/student/exams",
+        )
 
     async def start_exam(
         self, exam_id: UUID, student_id: UUID, student_name: str, school_id: UUID
@@ -260,11 +345,20 @@ class ExamService:
         await self.require_own_attempt(
             body.attempt_id, student_id, exam_id, school_id=school_id
         )
-        existing = await self.exams.get_attempt_by_idempotency(body.idempotency_key)
-        if existing and existing.id == body.attempt_id:
-            return existing
+        # Keys are stored namespaced per attempt so one student can never collide with
+        # another's; rows written before this change hold the plain key, so check both.
+        scoped_key = f"{body.attempt_id}:{body.idempotency_key}"
+        if len(scoped_key) > 255:  # column is String(255)
+            import hashlib
 
-        locked = await acquire_submit_lock(body.idempotency_key)
+            digest = hashlib.sha256(body.idempotency_key.encode()).hexdigest()
+            scoped_key = f"{body.attempt_id}:{digest}"
+        for candidate in (scoped_key, body.idempotency_key):
+            existing = await self.exams.get_attempt_by_idempotency(candidate)
+            if existing and existing.id == body.attempt_id:
+                return existing
+
+        locked = await acquire_submit_lock(scoped_key)
         if not locked:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -288,7 +382,7 @@ class ExamService:
             exam,
             "timeout" if late else "student",
             body.answers if not late else {},
-            idempotency_key=body.idempotency_key,
+            idempotency_key=scoped_key,
         )
 
     async def finalize_attempt(
@@ -317,7 +411,14 @@ class ExamService:
         attempt.submit_reason = reason
         if idempotency_key:
             attempt.idempotency_key = idempotency_key
-        return await self.exams.save_attempt(attempt)
+        try:
+            return await self.exams.save_attempt(attempt)
+        except IntegrityError:
+            await self.exams.db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This submission key was already used. Please reload and try again.",
+            )
 
     async def close_expired_attempts(
         self, school_id: UUID | None = None, exam_id: UUID | None = None, limit: int = 200
@@ -428,15 +529,23 @@ class ExamService:
         if attempt.appeal_status == "Appealed":
             attempt.appeal_status = "Resolved"
         saved = await self.exams.save_attempt(attempt)
-        if attempt.appeal_status == "Resolved":
-            from app.repositories.notification_repo import NotificationRepository
+        from app.repositories.notification_repo import NotificationRepository
 
-            await NotificationRepository(self.exams.db).emit(
+        if attempt.appeal_status == "Resolved":
+            await NotificationRepository(self.exams.db).emit_safe(
                 school_id=school_id,
                 target_user_id=attempt.student_id,
                 title="Re-evaluation Completed",
                 detail=f"{exam.title} has been reviewed by your teacher. Please review and confirm your marks.",
                 path=f"/student/results?attemptId={attempt.id}",
+            )
+        else:
+            await NotificationRepository(self.exams.db).emit_safe(
+                school_id=school_id,
+                target_user_id=attempt.student_id,
+                title="Result Released",
+                detail=f"Your marks for {exam.title} are available.",
+                path="/student/results",
             )
         return saved
 

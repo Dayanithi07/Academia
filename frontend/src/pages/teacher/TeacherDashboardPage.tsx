@@ -52,12 +52,28 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
           </span>
         </article>
 
-        <article className="bg-light-error-tint dark:bg-dark-error-tint border border-light-error/30 dark:border-dark-error/30 rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-1">
-          <span className="font-label text-label-md lg:text-label-lg text-light-on-error-tint dark:text-dark-on-error-tint">
+        <article
+          className={`rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-1 border ${
+            rejectedPapersCount > 0
+              ? 'bg-light-error-tint dark:bg-dark-error-tint border-light-error/30 dark:border-dark-error/30'
+              : 'bg-light-surface-container dark:bg-dark-surface-container border-light-outline dark:border-dark-outline'
+          }`}
+        >
+          <span
+            className={`font-label text-label-md lg:text-label-lg ${
+              rejectedPapersCount > 0
+                ? 'text-light-on-error-tint dark:text-dark-on-error-tint'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+            }`}
+          >
             <span className="lg:hidden">Rejected</span>
             <span className="hidden lg:inline">Rejected / Needs Correction</span>
           </span>
-          <span className="font-mono text-headline-md lg:text-headline-lg text-light-on-error-tint dark:text-dark-on-error-tint tabular-nums">
+          <span
+            className={`font-mono text-headline-md lg:text-headline-lg tabular-nums ${
+              rejectedPapersCount > 0 ? 'text-light-on-error-tint dark:text-dark-on-error-tint' : ''
+            }`}
+          >
             {rejectedPapersCount}
           </span>
         </article>
@@ -123,7 +139,7 @@ export const TeacherDashboardPage: React.FC<TeacherDashboardPageProps> = ({
           }
           className="px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-lg transition-colors cursor-pointer"
         >
-          Evaluate Submissions
+          Evaluate Scripts
         </button>
       </section>
 

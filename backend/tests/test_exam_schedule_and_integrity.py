@@ -164,7 +164,9 @@ def test_deadline_is_capped_by_closing_time(service):
     assert res.server_deadline == closes  # 60 min duration, only 20 left in the window
     ex2 = exam(closes_at=NOW + timedelta(hours=5))
     res2 = run(service(ex2).start_exam(ex2.id, uuid4(), "S", SCHOOL))
-    assert res2.server_deadline - NOW <= timedelta(minutes=60, seconds=5)
+    # Measured from when the test runs, not from import time, so slow collection cannot break it.
+    assert res2.server_deadline - datetime.now(timezone.utc) <= timedelta(minutes=60, seconds=5)
+    assert res2.server_deadline - datetime.now(timezone.utc) >= timedelta(minutes=59)
 
 
 def test_closing_finalises_open_attempts_from_autosave(service):

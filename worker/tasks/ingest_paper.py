@@ -23,7 +23,7 @@ from ai_engine.pipelines.paper_ingest import PaperIngestWorkflow
 from ai_engine.question_extraction.splitter import QuestionSplitter
 
 from app.core.config import settings
-from app.models.question_bank import DuplicateFlag, Question
+from app.models.question_bank import DuplicateFlag, Paper, Question
 from worker.tasks.cache_bust import bust_school_cache
 
 
@@ -59,7 +59,8 @@ def _download_from_r2(object_key: str) -> str:
         aws_access_key_id=settings.R2_ACCESS_KEY_ID,
         aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
     )
-    fd, path = tempfile.mkstemp(suffix=".pdf")
+    suffix = os.path.splitext(object_key)[1] or ".pdf"
+    fd, path = tempfile.mkstemp(suffix=suffix)
     with os.fdopen(fd, "wb") as handle:
         client.download_fileobj(settings.R2_BUCKET_NAME, object_key, handle)
     return path
@@ -70,6 +71,22 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
     paper_uuid = uuid.UUID(paper_id)
     school_uuid = uuid.UUID(school_id)
 
+    with SessionLocal() as session:
+        paper = session.execute(
+            select(Paper).where(Paper.id == paper_uuid, Paper.school_id == school_uuid)
+        ).scalar_one_or_none()
+        if paper is None:
+            raise RuntimeError(f"Paper {paper_id} not found for school {school_id}")
+        metadata = {
+            "board": paper.board,
+            "class_level": paper.class_level,
+            "subject": paper.subject,
+            "chapter": paper.chapter,
+            "topic": paper.topic,
+            "year": paper.year,
+            "resource_type": paper.resource_type,
+        }
+
     pdf_path = _download_from_r2(r2_object_key)
     saved_questions = []
     try:
@@ -79,7 +96,7 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
             classifier=SyllabusClassifier(),
             detector=DuplicateDetector(),
         )
-        parsed = workflow.extract_questions(pdf_path)
+        parsed = workflow.extract_questions(pdf_path, metadata=metadata)
 
         with SessionLocal() as session:
             for item in parsed:
@@ -91,13 +108,14 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
                     school_id=school_uuid,
                     stem=item["text"],
                     board=item["board"],
-                    class_level=12,
+                    class_level=int(item["class_level"]),
                     subject=item["subject"],
                     chapter=item["chapter"],
                     topic=item["topic"],
                     marks=marks,
                     difficulty=item["difficulty"],
-                    confidence=float(item["class_confidence"]),
+                    # Never report more certainty than the weaker of extraction and classification.
+                    confidence=min(float(item.get("confidence", 1.0)), float(item["class_confidence"])),
                     status="Draft",
                     embedding=item["embedding"],
                 )
@@ -107,31 +125,37 @@ def process_uploaded_paper(self, paper_id: str, r2_object_key: str, school_id: s
             existing = session.execute(
                 select(Question).where(
                     Question.school_id == school_uuid,
+                    Question.paper_id != paper_uuid,
                     Question.embedding.is_not(None),
                 )
             ).scalars().all()
             existing_items = [
-                (str(row.id), [float(value) for value in row.embedding])
+                (row.id, [float(value) for value in row.embedding])
                 for row in existing
                 if row.embedding is not None
             ]
+            known = session.execute(
+                select(DuplicateFlag.source_question_id, DuplicateFlag.candidate_question_id).where(
+                    DuplicateFlag.school_id == school_uuid
+                )
+            ).all()
 
-            for question, embedding in saved_questions:
-                others = [
-                    (qid, vector)
-                    for qid, vector in existing_items
-                    if qid != str(question.id)
-                ]
-                for candidate in workflow.detector.find_duplicates(embedding, others):
-                    session.add(
-                        DuplicateFlag(
-                            school_id=school_uuid,
-                            source_question_id=question.id,
-                            candidate_question_id=uuid.UUID(candidate.candidate_question_id),
-                            similarity_score=candidate.similarity_score,
-                            resolution="Pending",
-                        )
+            # New-vs-existing AND new-vs-new, one flag per unordered pair (shared helper).
+            pairs = workflow.detector.find_pairs(
+                [(question.id, embedding) for question, embedding in saved_questions],
+                existing_items,
+                skip_pairs=[tuple(row) for row in known],
+            )
+            for pair in pairs:
+                session.add(
+                    DuplicateFlag(
+                        school_id=school_uuid,
+                        source_question_id=pair.source_id,
+                        candidate_question_id=pair.candidate_id,
+                        similarity_score=pair.similarity_score,
+                        resolution="Pending",
                     )
+                )
             session.commit()
         bust_school_cache(school_id)
     finally:

@@ -30,22 +30,44 @@ class PaperIngestWorkflow:
         self.embedder = embedder or TextEmbedder()
         self.detector = detector or DuplicateDetector()
 
-    def extract_questions(self, pdf_path: str, **classify_hints: str) -> list[dict]:
+    def extract_questions(self, pdf_path: str, metadata: dict | None = None, **classify_hints) -> list[dict]:
+        """Extract, split, classify and embed. ``metadata`` is the Paper row's board/class_level/
+        subject/chapter/topic/year/resource_type; it drives classification and is echoed per question.
+        """
+        meta = metadata or {}
+        hints = {
+            key: value
+            for key, value in {
+                "board_hint": meta.get("board"),
+                "subject_hint": meta.get("subject"),
+                "chapter_hint": meta.get("chapter"),
+                "topic_hint": meta.get("topic") or meta.get("chapter"),
+                "class_hint": meta.get("class_level"),
+            }.items()
+            if value
+        }
+        hints.update(classify_hints)
         extraction = self.extractor.extract_with_fallback(pdf_path)
         parsed = self.splitter.split_questions(extraction.get("pages", []))
         questions: list[dict] = []
         for item in parsed:
-            classified = self.classifier.classify(item["text"], **classify_hints)
+            classified = self.classifier.classify(item["text"], **hints)
+            # Use the prediction only when confident; otherwise keep the paper's own chapter/topic.
+            use_prediction = classified.accepted
             embedding = self.embedder.embed(item["text"])
             questions.append(
                 {
                     **item,
                     "board": classified.board,
+                    "class_level": meta.get("class_level") or classified.class_level,
+                    "year": meta.get("year"),
+                    "resource_type": meta.get("resource_type"),
                     "subject": classified.subject,
-                    "chapter": classified.chapter,
-                    "topic": classified.topic,
+                    "chapter": classified.chapter if use_prediction else hints.get("chapter_hint", classified.chapter),
+                    "topic": classified.topic if use_prediction else hints.get("topic_hint", classified.topic),
                     "difficulty": classified.difficulty,
                     "class_confidence": classified.confidence,
+                    "needs_review": classified.needs_review,
                     "embedding": embedding,
                     "extraction_reason": extraction.get("reason", ""),
                 }

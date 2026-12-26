@@ -67,7 +67,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const { data: liveAuditLogs, isLoading: auditLogsLoading } = useApi<AuditLogEntry[]>('/admin/audit-logs');
 
-  const { data: liveTelemetry } = useApi<AdminTelemetryResponse>('/admin/telemetry');
+  const { data: liveTelemetry, isLoading: telemetryLoading } = useApi<AdminTelemetryResponse>('/admin/telemetry');
 
   const kpiLoading = schoolsLoading || usersLoading || takedownsLoading;
 
@@ -104,8 +104,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       liveTelemetry?.counts.concurrent_takers_cap ??
       propSystemHealth.concurrentTakersCap,
   };
+  const rlsBypassed = systemHealth.postgresRlsStatus.toLowerCase().includes('bypassed');
+  const workersDown =
+    systemHealth.celeryWorkersTotal > 0 && systemHealth.celeryWorkersOnline === 0;
   const isPlatformHealthy = liveTelemetry
-    ? liveTelemetry.db_healthy && liveTelemetry.redis_healthy
+    ? liveTelemetry.db_healthy && liveTelemetry.redis_healthy && !rlsBypassed && !workersDown
     : true;
   const activities: ActivityEvent[] = liveTelemetry
     ? liveTelemetry.recent_activities.map((a) => ({
@@ -127,13 +130,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const visibleLogs = filteredLogs.slice(0, 4);
 
+  const schoolNameById = new Map(schools.map((s) => [s.id, s.name]));
+  const formatTimestamp = (raw: string) => {
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return raw;
+    return d.toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
   const auditColumns: DataTableColumn<AuditLogEntry>[] = [
     {
       key: 'timestamp',
       header: 'Timestamp',
       render: (row) => (
-        <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-          {row.timestamp}
+        <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums whitespace-nowrap">
+          {formatTimestamp(row.timestamp)}
         </span>
       ),
     },
@@ -151,7 +166,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       header: 'School',
       render: (row) => (
         <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          {row.school}
+          {schoolNameById.get(row.school) ?? row.school}
         </span>
       ),
     },
@@ -242,7 +257,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
         <StatCard
           title="Active Concurrent Exams"
-          value={`${systemHealth.activeConcurrentExams} Live`}
+          value={String(systemHealth.activeConcurrentExams)}
           subtitle={`${systemHealth.activeExamTakers} / ${systemHealth.concurrentTakersCap} active takers`}
           badge={<StatusBadge label="Live" tone="success" dot />}
           onClick={() => navigate('/admin/monitoring')}
@@ -364,8 +379,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             />
           </header>
 
+          {telemetryLoading ? (
+            <div className="grid grid-cols-3 gap-gutter-xs sm:gap-gutter-sm">
+              <SkeletonCard lines={1} />
+              <SkeletonCard lines={1} />
+              <SkeletonCard lines={1} />
+            </div>
+          ) : (
           <div className="grid grid-cols-3 gap-gutter-xs sm:gap-gutter-sm">
-            <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
+            <div className="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 API Avg Latency
               </span>
@@ -373,7 +395,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 {systemHealth.apiAvgResponseMs}ms
               </span>
             </div>
-            <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
+            <div className="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Celery Workers
               </span>
@@ -381,15 +403,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 {systemHealth.celeryWorkersOnline}/{systemHealth.celeryWorkersTotal} Online
               </span>
             </div>
-            <div className="bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
+            <div className="min-w-0 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded p-gutter-sm flex flex-col gap-1">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 PostgreSQL RLS
               </span>
-              <span className="font-mono text-mono-md sm:text-mono-lg text-light-success dark:text-dark-success">
+              <span
+                className={`font-mono text-mono-sm sm:text-mono-md break-words ${
+                  rlsBypassed
+                    ? 'text-light-warning dark:text-dark-warning'
+                    : 'text-light-success dark:text-dark-success'
+                }`}
+              >
                 {systemHealth.postgresRlsStatus}
               </span>
             </div>
           </div>
+          )}
 
           <ul className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
             {activities.slice(0, 4).map((act) => (

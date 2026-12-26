@@ -49,6 +49,8 @@ const formatCountdown = (ms: number) => {
     .join(':');
 };
 
+const SCRIPTS_LOCKED = /open when the examination closes/i;
+
 type ScriptFilter = 'all' | 'submitted' | 'evaluated' | 'in_progress' | 'flagged';
 
 const ScriptRow: React.FC<{
@@ -214,22 +216,6 @@ export const TeacherScriptsPage: React.FC = () => {
   const [examSearch, setExamSearch] = useState('');
   const [examStatusFilter, setExamStatusFilter] = useState<'all' | 'Live' | 'Scheduled' | 'Completed'>('all');
 
-  const scripts = useQuery({
-    queryKey: ['teacher', 'scripts', examId],
-    queryFn: () => schoolApi.scripts(examId as string),
-    enabled: Boolean(examId),
-    staleTime: 0,
-    refetchOnMount: 'always',
-  });
-
-  const integrity = useQuery({
-    queryKey: ['teacher', 'integrity', examId],
-    queryFn: () => schoolApi.integrity(examId as string),
-    enabled: Boolean(examId),
-    staleTime: 0,
-    refetchOnMount: 'always',
-  });
-
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ScriptFilter>('all');
 
@@ -237,7 +223,28 @@ export const TeacherScriptsPage: React.FC = () => {
   const closesAtMs = selectedExam?.closes_at ? new Date(selectedExam.closes_at).getTime() : null;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const remaining = closesAtMs === null ? 0 : closesAtMs - nowMs;
-  const locked = Boolean(examId) && remaining > 0;
+  const timeLocked = Boolean(examId) && remaining > 0;
+
+  // Scripts and integrity are not even requested while the window is open (the server answers 409).
+  const canFetch = Boolean(examId) && Boolean(selectedExam) && !timeLocked;
+  const lockedAnswer = (err: unknown) => err instanceof Error && SCRIPTS_LOCKED.test(err.message);
+  const scripts = useQuery({
+    queryKey: ['teacher', 'scripts', examId],
+    queryFn: () => schoolApi.scripts(examId as string),
+    enabled: canFetch,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: (count, err) => !lockedAnswer(err) && count < 2,
+  });
+  const integrity = useQuery({
+    queryKey: ['teacher', 'integrity', examId],
+    queryFn: () => schoolApi.integrity(examId as string),
+    enabled: canFetch,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: (count, err) => !lockedAnswer(err) && count < 2,
+  });
+  const locked = timeLocked || lockedAnswer(scripts.error) || lockedAnswer(integrity.error);
 
   useEffect(() => {
     if (closesAtMs === null || closesAtMs <= Date.now()) return;
@@ -247,12 +254,13 @@ export const TeacherScriptsPage: React.FC = () => {
 
   const wasLocked = React.useRef(false);
   useEffect(() => {
-    if (wasLocked.current && !locked && examId) {
-      void scripts.refetch();
+    if (wasLocked.current && !timeLocked && examId) {
       void exams.refetch();
+      void scripts.refetch();
+      void integrity.refetch();
     }
-    wasLocked.current = locked;
-  }, [locked]); // eslint-disable-line react-hooks/exhaustive-deps
+    wasLocked.current = timeLocked;
+  }, [timeLocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const allScripts = scripts.data ?? [];
   const stats = useMemo(() => {
@@ -324,7 +332,15 @@ export const TeacherScriptsPage: React.FC = () => {
     return (
       <div className={card}>
         <p className="font-body text-body-md">
-          No examinations yet. Publish an exam from <strong>Create Examination</strong> and its submitted scripts will appear here.
+          No examinations yet. Publish an exam from{' '}
+          <button
+            type="button"
+            onClick={() => navigate('/teacher/exams/new')}
+            className="font-semibold text-light-accent dark:text-dark-accent hover:underline cursor-pointer"
+          >
+            Create Examination
+          </button>{' '}
+          and its submitted scripts will appear here.
         </p>
       </div>
     );
@@ -458,6 +474,7 @@ export const TeacherScriptsPage: React.FC = () => {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              disabled={locked}
               onClick={() => {
                 void scripts.refetch();
                 void integrity.refetch();
@@ -480,6 +497,21 @@ export const TeacherScriptsPage: React.FC = () => {
         </div>
       </div>
 
+      {locked && (
+        <div className={card} role="status">
+          <p className="font-body text-body-md">
+            {remaining > 0 ? (
+              <>Scripts open when the examination closes in <strong className="tabular-nums">{formatCountdown(remaining)}</strong>.</>
+            ) : (
+              <>Scripts open when the examination closes.</>
+            )}{' '}
+            Student scripts and integrity reports stay hidden until the deadline.
+          </p>
+        </div>
+      )}
+
+      {!locked && (
+        <>
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
         <div className={card}>
@@ -502,14 +534,6 @@ export const TeacherScriptsPage: React.FC = () => {
         </div>
       </div>
 
-      {locked && (
-        <div className={card} role="status">
-          <p className="font-body text-body-md">
-            Scripts open when the examination closes in <strong className="tabular-nums">{formatCountdown(remaining)}</strong>.
-            Until then you can monitor active students; answers and correction unlock at the deadline.
-          </p>
-        </div>
-      )}
 
       {/* Search & Status Filters */}
       {allScripts.length > 0 && (
@@ -577,6 +601,8 @@ export const TeacherScriptsPage: React.FC = () => {
           locked={locked}
         />
       ))}
+        </>
+      )}
     </div>
   );
 };

@@ -1,181 +1,130 @@
-"""PDF text extraction using PyMuPDF, with optional OCR and Gemini fallback.
+"""PDF/image text extraction using PyMuPDF with per-page OCR fallback.
 
-Lightweight mode stays inside a 512 MB budget: PaddleOCR and Tesseract are
-imported only when explicitly enabled or already installed, one page at a time.
+Every page is judged on its own: a page whose digital text is shorter than
+``_MIN_PAGE_CHARS`` is OCR'd alone, digital pages are kept as they are. OCR engines, in order:
+PaddleOCR (only when ``ACADEMIA_ENABLE_PADDLEOCR=1``), pytesseract (when the package and the
+tesseract binary exist), then Gemini transcription (when a key is configured). If nothing can
+read a page it stays empty and is recorded in ``empty_pages``. All engines are imported lazily
+and failures never raise.
 """
 
 from __future__ import annotations
 
+import io
 import os
 from typing import List
 
 _MIN_PAGE_CHARS = 40
+_OCR_DPI = 150
+_GEMINI_DPI = 100
 
 
 class PDFExtractor:
-    """Extract text and page metadata from digital PDFs using PyMuPDF.
+    """Extract text and page metadata from PDFs (and single images) with per-page OCR."""
 
-    Provides a clean interface for:
-    - Extracting raw text per page
-    - Extracting structured page metadata (size, rotation, etc.)
-    - Falling back to OCR-scanned PDF handling via a pluggable interface
-
-    The OCR fallback is pluggable. PaddleOCR loads only when
-    ``ACADEMIA_ENABLE_PADDLEOCR=1``. Otherwise a missing digital text layer
-    is transcribed with ``gemini-2.5-flash`` when an API key is configured.
-    """
-
-    def __init__(self, enable_ocr_fallback: bool = True) -> None:
+    def __init__(self, enable_ocr_fallback: bool = True, gemini_api_key: str | None = None) -> None:
         self.enable_ocr_fallback = enable_ocr_fallback
+        # The API passes its own settings key; the worker falls back to the environment.
+        self.gemini_api_key = gemini_api_key
 
     def extract_text(self, pdf_path: str) -> List[str]:
-        """Extract raw text from each page of a digital PDF."""
+        """Raw digital text of each page."""
         import pymupdf
 
         doc = pymupdf.open(pdf_path)
         try:
-            pages_text: List[str] = []
-            for page_num in range(doc.page_count):
-                text = doc[page_num].get_text("text")
-                pages_text.append(text if text else "")
-            return pages_text
+            return [(page.get_text("text") or "") for page in doc]
         finally:
             doc.close()
 
     def extract_metadata(self, pdf_path: str) -> List[dict]:
-        """Extract per-page metadata (size, rotation, index) from a digital PDF."""
         import pymupdf
 
         doc = pymupdf.open(pdf_path)
         try:
-            metadata: List[dict] = []
-            for page_num in range(doc.page_count):
-                page = doc[page_num]
-                metadata.append(
-                    {
-                        "page_index": page_num,
-                        "width": page.rect.width,
-                        "height": page.rect.height,
-                        "rotation": page.rotation,
-                    }
-                )
-            return metadata
+            return _metadata(doc)
         finally:
             doc.close()
 
     def extract_with_fallback(self, pdf_path: str) -> dict:
-        """Extract text, filling sparse pages via optional OCR then Gemini.
+        """Extract a file; see ``extract_document`` for the result shape."""
+        import pymupdf
 
-        Returns:
-            Dict with keys: pages (List[str]), metadata (List[dict]),
-            has_ocr_fallback (bool), reason (str).
+        doc = pymupdf.open(pdf_path)
+        try:
+            return self._extract(doc)
+        finally:
+            doc.close()
+
+    def extract_document(self, content: bytes, filetype: str = "pdf") -> dict:
+        """Extract in-memory bytes (``filetype`` is a PyMuPDF type: pdf, png, jpg).
+
+        Returns pages (List[str]), metadata, methods (per page: digital/ocr/gemini/empty),
+        empty_pages (indices nothing could read), has_ocr_fallback and reason.
         """
-        pages = self.extract_text(pdf_path)
-        metadata = self.extract_metadata(pdf_path)
-        if not self.enable_ocr_fallback or _has_enough_text(pages):
-            return {
-                "pages": pages,
-                "metadata": metadata,
-                "has_ocr_fallback": False,
-                "reason": "digital extraction",
-            }
+        import pymupdf
 
-        ocr_pages = self._optional_local_ocr(pdf_path, pages)
-        if _has_enough_text(ocr_pages):
-            return {
-                "pages": ocr_pages,
-                "metadata": metadata,
-                "has_ocr_fallback": True,
-                "reason": "local ocr",
-            }
+        doc = pymupdf.open(stream=content, filetype=filetype)
+        try:
+            return self._extract(doc)
+        finally:
+            doc.close()
 
-        gemini_pages = self._gemini_transcribe(pdf_path, pages)
-        if _has_enough_text(gemini_pages):
-            return {
-                "pages": gemini_pages,
-                "metadata": metadata,
-                "has_ocr_fallback": True,
-                "reason": "gemini-2.5-flash",
-            }
-
+    def _extract(self, doc) -> dict:
+        pages: List[str] = []
+        methods: List[str] = []
+        for page in doc:
+            text = page.get_text("text") or ""
+            method = "digital"
+            if self.enable_ocr_fallback and len(text.strip()) < _MIN_PAGE_CHARS:
+                text, method = self._ocr_page(page, text)
+            pages.append(text)
+            methods.append(method)
+        empty = [i for i, p in enumerate(pages) if not p.strip()]
+        used = sorted({m for m in methods if m in ("ocr", "gemini")})
+        reason = "digital extraction" if not used else "per-page fallback: " + ", ".join(used)
+        if empty and len(empty) == len(pages):
+            reason = "no digital text found - OCR fallback needed"
         return {
             "pages": pages,
-            "metadata": metadata,
-            "has_ocr_fallback": True,
-            "reason": "no digital text found - OCR fallback needed",
+            "metadata": _metadata(doc),
+            "methods": methods,
+            "empty_pages": empty,
+            "has_ocr_fallback": bool(used) or bool(empty),
+            "reason": reason,
         }
 
-    def _optional_local_ocr(self, pdf_path: str, pages: List[str]) -> List[str]:
-        """OCR sparse pages with PaddleOCR or Tesseract when those packages exist."""
-        filled = list(pages)
-        try:
-            import pymupdf
-        except Exception:
-            return filled
-
-        doc = pymupdf.open(pdf_path)
-        try:
-            for index, page in enumerate(doc):
-                if len(filled[index].strip()) >= _MIN_PAGE_CHARS:
-                    continue
-                text = _ocr_pixmap(page)
-                if text and text.strip():
-                    filled[index] = text
-        finally:
-            doc.close()
-        return filled
-
-    def _gemini_transcribe(self, pdf_path: str, pages: List[str]) -> List[str]:
-        from ai_engine.llm.gemini_client import GEMINI_MODEL, gemini_available
-
-        if not gemini_available():
-            return pages
-        try:
-            import pymupdf
-            from google import genai
-
-            from ai_engine.llm.gemini_client import gemini_api_key
-        except Exception:
-            return pages
-
-        client = genai.Client(api_key=gemini_api_key())
-        filled = list(pages)
-        doc = pymupdf.open(pdf_path)
-        try:
-            for index, page in enumerate(doc):
-                if len(filled[index].strip()) >= _MIN_PAGE_CHARS:
-                    continue
-                png = page.get_pixmap(dpi=72).tobytes("png")
-                try:
-                    response = client.models.generate_content(
-                        model=GEMINI_MODEL,
-                        contents=[
-                            "Transcribe this exam page into plain text. "
-                            "Keep question numbers and marks. Do not add commentary.",
-                            genai.types.Part.from_bytes(data=png, mime_type="image/png"),
-                        ],
-                    )
-                except Exception:
-                    continue
-                text = getattr(response, "text", None)
-                if isinstance(text, str) and text.strip():
-                    filled[index] = text
-        finally:
-            doc.close()
-        return filled
+    def _ocr_page(self, page, digital_text: str) -> tuple[str, str]:
+        """OCR one page. Returns (text, method); keeps the sparse digital text if nothing reads."""
+        png = _render(page, _OCR_DPI)
+        if png:
+            text = _local_ocr(png)
+            if text and text.strip():
+                return text, "ocr"
+        gemini_png = _render(page, _GEMINI_DPI)
+        if gemini_png:
+            text = _gemini_ocr(gemini_png, self.gemini_api_key)
+            if text and text.strip():
+                return text, "gemini"
+        return digital_text, "empty" if not digital_text.strip() else "digital"
 
 
-def _has_enough_text(pages: List[str]) -> bool:
-    return any(len(page.strip()) >= _MIN_PAGE_CHARS for page in pages)
+def _metadata(doc) -> List[dict]:
+    return [
+        {"page_index": i, "width": page.rect.width, "height": page.rect.height, "rotation": page.rotation}
+        for i, page in enumerate(doc)
+    ]
 
 
-def _ocr_pixmap(page: object) -> str | None:
-    """Run one local OCR engine on a single page. Never imports torch up front."""
+def _render(page: object, dpi: int) -> bytes | None:
     try:
-        png = page.get_pixmap(dpi=72).tobytes("png")  # type: ignore[attr-defined]
+        return page.get_pixmap(dpi=dpi).tobytes("png")  # type: ignore[attr-defined]
     except Exception:
         return None
 
+
+def _local_ocr(png: bytes) -> str | None:
+    """Run one local engine on a page image. Never imports torch up front."""
     if os.getenv("ACADEMIA_ENABLE_PADDLEOCR") == "1":
         text = _paddle_ocr(png)
         if text:
@@ -185,14 +134,34 @@ def _ocr_pixmap(page: object) -> str | None:
 
 def _tesseract_ocr(png: bytes) -> str | None:
     try:
-        import io
-
         import pytesseract
         from PIL import Image
+
+        pytesseract.get_tesseract_version()  # raises when the binary is missing
+        return pytesseract.image_to_string(Image.open(io.BytesIO(png)))
     except Exception:
         return None
+
+
+def _gemini_ocr(png: bytes, api_key: str | None = None) -> str | None:
     try:
-        return pytesseract.image_to_string(Image.open(io.BytesIO(png)))
+        from google import genai
+
+        from ai_engine.llm.gemini_client import GEMINI_MODEL, gemini_api_key
+
+        key = api_key or gemini_api_key()
+        if not key:
+            return None
+        response = genai.Client(api_key=key).models.generate_content(
+            model=GEMINI_MODEL,
+            contents=[
+                "Transcribe this exam page into plain text. Keep question numbers and marks. "
+                "Do not add commentary.",
+                genai.types.Part.from_bytes(data=png, mime_type="image/png"),
+            ],
+        )
+        text = getattr(response, "text", None)
+        return text if isinstance(text, str) and text.strip() else None
     except Exception:
         return None
 
@@ -209,7 +178,13 @@ def _paddle_ocr(png: bytes) -> str | None:
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
             handle.write(png)
             image_path = handle.name
-        result = engine.ocr(image_path, cls=False)
+        try:
+            result = engine.ocr(image_path, cls=False)
+        finally:
+            try:
+                os.unlink(image_path)
+            except OSError:
+                pass
         lines: list[str] = []
         for block in result or []:
             for item in block or []:

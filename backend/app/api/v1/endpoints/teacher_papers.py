@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.pagination import Page, page_params, serve_paged, sliced
+from app.api.v1.pagination import Page, page_params, serve_paged
 from app.core import cache_policy as cp
 from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.models.question_bank import Paper, Question
@@ -21,7 +21,9 @@ from app.schemas.paper import (
     QuestionVersionOut,
     TeacherDuplicateResponseRequest,
 )
-from app.services.extraction import extract_questions
+from app.services.audit_service import AuditService, resolve_actor_name
+from app.services.classification import place_question
+from app.services.extraction import ExtractionError, extract_questions
 from app.services.paper_service import PaperService
 from app.services.storage_r2 import MAX_UPLOAD_BYTES, upload_to_r2, validate_file_signature_and_size
 
@@ -49,14 +51,46 @@ async def upload_paper(
     if board not in ("CBSE", "ICSE") or class_level not in (10, 12):
         raise HTTPException(status_code=422, detail="Board must be CBSE or ICSE and class 10 or 12")
     content = await file.read(MAX_UPLOAD_BYTES + 1)
-    if validate_file_signature_and_size(content) != "application/pdf":
-        raise HTTPException(status_code=422, detail="Only PDF papers can be extracted")
-    try:
-        found = await run_in_threadpool(extract_questions, content)
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail="Could not read this PDF") from exc
-    if not found:
-        raise HTTPException(status_code=422, detail="No numbered questions found. Scanned PDFs are not supported.")
+    mime = validate_file_signature_and_size(content)  # PDF, PNG or JPG (scans are OCR'd)
+    rt_lower = resource_type.strip().lower()
+    is_study_material = rt_lower in ("study material", "study_material")
+    is_sample_paper = rt_lower in ("sample question paper", "sample paper", "sample_paper")
+
+    found: list[dict] = []
+    if not is_study_material:
+        try:
+            found = await run_in_threadpool(extract_questions, content, mime)
+        except ExtractionError as exc:
+            if not is_sample_paper:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except Exception as exc:
+            if not is_sample_paper:
+                raise HTTPException(status_code=422, detail="Could not read this file") from exc
+        if not found and not is_sample_paper:
+            raise HTTPException(
+                status_code=422,
+                detail="No numbered questions were found in this file. Check that the questions are numbered (1., 2., ...).",
+            )
+    # Predict chapter/topic inside the teacher's board/class/subject; weak predictions keep the form values.
+    placements = (
+        await run_in_threadpool(
+            lambda: [
+                place_question(
+                    item["stem"],
+                    board=board,
+                    class_level=class_level,
+                    subject=subject,
+                    form_chapter=chapter,
+                    form_topic=topic or chapter,
+                    extracted_chapter=item.get("chapter"),
+                    extraction_confidence=item["confidence"],
+                )
+                for item in found
+            ]
+        )
+        if found
+        else []
+    )
 
     r2_key = await run_in_threadpool(
         upload_to_r2, content, file.filename or "paper.pdf", current_user.school_id
@@ -80,7 +114,7 @@ async def upload_paper(
     created = await repo.create_paper(paper)
     # Distinct timestamps keep the questions in the order they appear on the paper.
     start = datetime.now(timezone.utc)
-    for position, item in enumerate(found):
+    for position, (item, placed) in enumerate(zip(found, placements)):
         db.add(Question(
             created_at=start + timedelta(microseconds=position),
             paper_id=created.id,
@@ -89,11 +123,11 @@ async def upload_paper(
             board=board,
             class_level=class_level,
             subject=subject,
-            chapter=item.get("chapter") or chapter,
-            topic=topic or chapter,
+            chapter=placed.chapter,
+            topic=placed.topic,
             marks=item["marks"],
             difficulty=item.get("difficulty") or "Medium",
-            confidence=item["confidence"],
+            confidence=placed.confidence,
             status="Draft",
             options=item["options"],
             correct_option=item["correct_option"],
@@ -123,17 +157,20 @@ async def list_my_papers(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    async def load_all():
+    school_id = UUID(current_user.school_id)
+
+    async def load():
         repo = PaperRepository(db)
-        school_id = UUID(current_user.school_id)
-        papers = await repo.list_papers(school_id=school_id)
-        counts = await repo.count_questions_by_paper(school_id)
+        papers = await repo.list_papers(school_id=school_id, limit=page.limit, offset=page.offset)
+        counts = await repo.count_questions_by_paper(school_id, [p.id for p in papers])
         return [
             PaperOut.model_validate(p).model_copy(update={"question_count": counts.get(p.id, 0)})
             for p in papers
         ]
 
-    load, count = sliced(load_all, page)
+    async def count():
+        return await PaperRepository(db).count_papers(school_id=school_id)
+
     return await serve_paged(
         request, current_user.school_id, cp.PAPERS, load, count, page,
         response_type=list[PaperOut], params={"v": "mine"},
@@ -171,13 +208,22 @@ async def delete_draft_paper(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
+    """Delete an unsubmitted paper with its questions and duplicate flags (Draft or Rejected only)."""
     paper = await own_paper(paper_id, current_user, db)
-    if paper.status not in ("Draft", "Submitted"):
+    if paper.status not in ("Draft", "Rejected"):
         raise HTTPException(
             status_code=409,
-            detail="Only Draft or Submitted papers can be deleted",
+            detail=f"A {paper.status} paper cannot be deleted; only Draft or Rejected papers can",
         )
+    title = paper.title
     await PaperRepository(db).delete_paper(paper_id, UUID(current_user.school_id))
+    await AuditService(db).record(
+        actor=await resolve_actor_name(db, current_user.user_id),
+        actor_role=current_user.role,
+        school=current_user.school_id,
+        action="paper.delete",
+        target_resource=f"{title} ({paper_id})",
+    )
     return {"deleted": True, "paper_id": str(paper_id)}
 
 

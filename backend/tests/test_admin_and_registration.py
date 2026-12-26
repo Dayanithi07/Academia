@@ -244,7 +244,7 @@ def test_create_and_update_school_stores_all_fields(admin_env):
             "classes": [10],
         },
     )
-    assert dup.status_code == 400
+    assert dup.status_code == 409
 
     # Update school including code
     upd = client.patch(

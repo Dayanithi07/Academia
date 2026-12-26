@@ -42,7 +42,7 @@ class AdminService:
         code = data.code.strip()
         if await self.schools.get_by_code(code):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_409_CONFLICT,
                 detail=f"School with code '{code}' already exists",
             )
         school = School(
@@ -91,7 +91,7 @@ class AdminService:
         email = data.email.lower()
         if await self.users.get_by_email(email):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
+                status_code=status.HTTP_409_CONFLICT,
                 detail="A user with this email already exists",
             )
         school = await self.schools.get_by_id(data.school_id)
@@ -141,17 +141,20 @@ class AdminService:
         return saved
 
     async def bulk_import_users(self, csv_text: str) -> int:
+        """Validate every row first, then insert: a bad row rejects the whole file."""
         if not csv_text.strip():
             return 0
         reader = csv.DictReader(io.StringIO(csv_text.strip()))
-        imported = 0
+        pending: list[User] = []
+        seen: set[str] = set()
+        room = MAX_USERS_CAP - await self.users.count()
         for raw_row in reader:
-            if await self.users.count() >= MAX_USERS_CAP:
+            if len(pending) >= room:
                 break
             row = {k.strip().lower(): (v or "").strip() for k, v in raw_row.items() if k}
             name = row.get("name", "")
             email = row.get("email", "").lower()
-            if not name or not email:
+            if not name or not email or email in seen:
                 continue
             if await self.users.get_by_email(email):
                 continue
@@ -182,19 +185,20 @@ class AdminService:
             else:
                 raw_password = secrets.token_urlsafe(16)
 
-            user = User(
+            seen.add(email)
+            pending.append(User(
                 name=name,
                 email=email,
                 school_id=school.id,
                 school_name=school.name,
                 role=role,
                 password_hash=hash_password(raw_password),
-            )
+            ))
+        for user in pending:  # nothing above can raise now
             await self.users.create(user)
-            imported += 1
-        if imported:
+        if pending:
             await cache_policy.users_changed()
-        return imported
+        return len(pending)
 
     async def create_grant(
         self, data: ContentGrantCreate, granted_by: str

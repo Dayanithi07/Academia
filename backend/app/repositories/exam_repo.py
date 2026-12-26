@@ -93,7 +93,7 @@ class ExamRepository:
         res = await self.db.execute(
             select(ExamAttempt).where(ExamAttempt.idempotency_key == idempotency_key)
         )
-        return res.scalar_one_or_none()
+        return res.scalars().first()
 
     async def list_attempts_for_exam(
         self, exam_id: UUID, school_id: UUID | None = None

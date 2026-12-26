@@ -1,5 +1,6 @@
+from datetime import datetime, timezone
 from uuid import UUID
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import cache_policy as cp
@@ -15,6 +16,15 @@ from app.schemas.exam import (
 )
 from app.services.audit_service import AuditService, resolve_actor_name
 from app.services.exam_service import ExamService
+
+SCRIPTS_LOCKED = "Scripts open when the examination closes"
+
+
+def _require_closed(exam) -> None:
+    """Scripts and integrity data stay sealed until the exam's closing time has passed."""
+    if exam.closes_at is not None and datetime.now(timezone.utc) < exam.closes_at:
+        raise HTTPException(status_code=409, detail=SCRIPTS_LOCKED)
+
 
 router = APIRouter(
     prefix="/teacher/exams",
@@ -80,7 +90,7 @@ async def list_exam_scripts(
 ):
     school_id = UUID(current_user.school_id)
     service = ExamService(db)
-    await service.require_school_exam(exam_id, school_id)
+    _require_closed(await service.require_school_exam(exam_id, school_id))
     # Scripts are ready the moment the deadline passes: close anything still open first.
     await service.close_expired_attempts(school_id=school_id, exam_id=exam_id)
     return await ExamRepository(db).list_attempts_for_exam(exam_id, school_id=school_id)
@@ -94,11 +104,10 @@ async def get_exam_script_detail(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """Per-question answers and auto-marking for one submitted student script."""
-    from fastapi import HTTPException
-
     school_id = UUID(current_user.school_id)
     service = ExamService(db)
     exam = await service.require_school_exam(exam_id, school_id)
+    _require_closed(exam)
     attempt = await ExamRepository(db).get_attempt(attempt_id, school_id=school_id)
     if not attempt or attempt.exam_id != exam_id:
         raise HTTPException(status_code=404, detail="Attempt not found for this examination")
@@ -164,7 +173,7 @@ async def list_exam_integrity(
 ):
     """Integrity events grouped by attempt id."""
     school_id = UUID(current_user.school_id)
-    await ExamService(db).require_school_exam(exam_id, school_id)
+    _require_closed(await ExamService(db).require_school_exam(exam_id, school_id))
     grouped: dict[str, list[AttemptEventOut]] = {}
     for event in await ExamRepository(db).list_events_for_exam(exam_id, school_id):
         grouped.setdefault(str(event.attempt_id), []).append(AttemptEventOut.model_validate(event))
@@ -196,8 +205,6 @@ async def delete_exam(
     current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    from fastapi import HTTPException
-
     deleted = await ExamRepository(db).delete_exam(exam_id, UUID(current_user.school_id))
     if not deleted:
         raise HTTPException(status_code=404, detail="Examination not found")

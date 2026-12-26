@@ -53,7 +53,7 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
       <div className="flex items-center gap-gutter-sm px-gutter-sm lg:px-gutter-md py-gutter-xs lg:py-gutter-sm rounded bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint border border-light-outline dark:border-dark-outline">
         <Info className="hidden lg:block w-[18px] h-[18px] shrink-0" aria-hidden="true" />
         <span className="font-body text-body-sm">
-          AI flags potential duplicates using Sentence Transformers + pgvector.
+          AI flags potential duplicates using semantic similarity.
           Questions are never automatically deleted.
         </span>
       </div>
@@ -65,7 +65,7 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
             Semantic duplicate queue is clear
           </h2>
           <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-md">
-            All flagged pgvector pairs have been reviewed. Retained questions remain
+            All flagged duplicate pairs have been reviewed. Retained questions remain
             in the bank and flagged items were routed for teacher resolution.
           </p>
         </section>

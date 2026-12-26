@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi, apiKey } from '../../lib/useApi';
-import { apiRequest } from '../../services/apiClient';
+import { apiRequest, getAccessToken } from '../../services/apiClient';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ChevronDown, Upload, UserCheck, UserPlus } from 'lucide-react';
 import { MAX_USERS_CAP } from '../../constants/academia';
@@ -47,13 +47,29 @@ function formatLastLogin(iso: string | null | undefined): string {
   });
 }
 
+function getCurrentUserIdFromToken(): string | null {
+  try {
+    const token = getAccessToken();
+    if (!token) return null;
+    const payload = JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as {
+      sub?: string;
+    };
+    return payload.sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
   users,
-  schools,
+  schools: propSchools,
   totalUsersCount: _totalUsersCount,
 }) => {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
+  const currentUserId = getCurrentUserIdFromToken();
+  const { data: liveSchools } = useApi<School[]>('/admin/schools');
+  const schools = liveSchools ?? propSchools;
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -77,7 +93,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
 
   // Bulk CSV Modal
   const [csvModalOpen, setCsvModalOpen] = useState(false);
-  const [csvText, setCsvText] = useState(SAMPLE_CSV);
+  const [csvText, setCsvText] = useState('');
   const [csvError, setCsvError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
@@ -223,6 +239,10 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
 
   const handleBulkImport = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!csvText.trim()) {
+      setCsvError('Paste CSV rows or upload a .csv file before importing.');
+      return;
+    }
     setImporting(true);
     setCsvError(null);
     try {
@@ -246,8 +266,13 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
       header: 'Name',
       render: (u) => (
         <div className="flex flex-col">
-          <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
-            {u.name}
+          <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface inline-flex items-center gap-1.5">
+            <span>{u.name}</span>
+            {currentUserId && u.id === currentUserId && (
+              <span className="px-1.5 py-0.5 rounded bg-light-accent-tint dark:bg-dark-accent-tint text-light-on-accent-tint dark:text-dark-on-accent-tint font-label text-label-sm">
+                You
+              </span>
+            )}
           </span>
           <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
             {u.email}
@@ -293,9 +318,14 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
           </button>
           <button
             type="button"
-            disabled={togglingUserId === u.id}
+            disabled={togglingUserId === u.id || (Boolean(currentUserId) && u.id === currentUserId)}
+            title={
+              currentUserId && u.id === currentUserId
+                ? 'You cannot suspend your own account'
+                : undefined
+            }
             onClick={() => void handleToggleStatus(u)}
-            className={`inline-flex items-center gap-1 font-label text-label-md hover:underline cursor-pointer disabled:opacity-50 ${
+            className={`inline-flex items-center gap-1 font-label text-label-md hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline ${
               u.status === 'Active'
                 ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
                 : 'text-light-success dark:text-dark-success'
@@ -454,7 +484,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
 
         <div className="md:col-span-3 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Assign School
+            School
           </span>
           <CustomSelect
             value={schoolFilter}
@@ -472,7 +502,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
 
         <div className="md:col-span-3 flex flex-col gap-1">
           <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            Assign Role
+            Role
           </span>
           <CustomSelect
             value={roleFilter}
@@ -872,6 +902,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
             <textarea
               rows={6}
               value={csvText}
+              placeholder={SAMPLE_CSV}
               onChange={(e) => {
                 setCsvText(e.target.value);
                 if (csvError) setCsvError(null);

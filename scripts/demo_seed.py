@@ -74,11 +74,12 @@ def print_plan(plan: dict) -> None:
 
 
 async def apply_plan(db, plan: dict, password: str, reset: bool = False) -> None:
+    from datetime import datetime, timedelta, timezone
     from sqlalchemy import delete, select
 
     from app.core.security import hash_password
     from app.models.exam import Exam, ExamAttempt
-    from app.models.question_bank import Question
+    from app.models.question_bank import Paper, Question
     from app.models.school import School
     from app.models.user import User
     from uuid import uuid4
@@ -109,11 +110,57 @@ async def apply_plan(db, plan: dict, password: str, reset: bool = False) -> None
                             subject=subject, chapter=chapter, topic=chapter, marks=1, difficulty="Easy",
                             confidence=1.0, status="Approved", options=options, correct_option=answer,
                             ai_explanation=why))
+    now = datetime.now(timezone.utc)
+    opens_at = now - timedelta(minutes=10)
+    closes_at = now + timedelta(hours=2)
     for title in plan["exams"]:
         subject = title.split()[2]
-        if not (await db.execute(select(Exam).where(Exam.school_id == sid, Exam.title == title))).first():
+        existing_exam = (await db.execute(select(Exam).where(Exam.school_id == sid, Exam.title == title))).scalar_one_or_none()
+        if existing_exam is None:
             db.add(Exam(title=title, school_id=sid, class_level=12, subject=subject,
-                        duration_minutes=30, total_marks=5, status="Live"))
+                        duration_minutes=30, total_marks=5, status="Live",
+                        opens_at=opens_at, closes_at=closes_at))
+        elif existing_exam.closes_at is None:
+            existing_exam.opens_at = opens_at
+            existing_exam.closes_at = closes_at
+
+    draft_title = "Class 12 Physics Sample Paper (Draft)"
+    teacher_row = (await db.execute(select(User).where(User.email == "r.verma@sxh.edu.in"))).scalar_one_or_none()
+    if teacher_row and not (await db.execute(select(Paper).where(Paper.school_id == sid, Paper.title == draft_title))).first():
+        draft_paper = Paper(
+            school_id=sid,
+            uploaded_by_id=teacher_row.id,
+            title=draft_title,
+            board="CBSE",
+            class_level=12,
+            subject="Physics",
+            chapter="Current Electricity",
+            topic="Ohm's Law",
+            resource_type="Question Bank",
+            year="2026",
+            status="Draft",
+            r2_key="demo/class-12-physics-draft.pdf",
+            file_size_bytes=1024,
+        )
+        db.add(draft_paper)
+        await db.flush()
+        db.add(Question(
+            paper_id=draft_paper.id, school_id=sid,
+            stem="State Ohm's law and define electrical resistance.",
+            board="CBSE", class_level=12, subject="Physics",
+            chapter="Current Electricity", topic="Ohm's Law",
+            marks=2, difficulty="Easy", confidence=0.95, status="Draft",
+            ai_explanation="V = IR at constant temperature.",
+        ))
+        db.add(Question(
+            paper_id=draft_paper.id, school_id=sid,
+            stem="What is the SI unit of magnetic flux?",
+            board="CBSE", class_level=12, subject="Physics",
+            chapter="Magnetism", topic="Magnetic Flux",
+            marks=1, difficulty="Easy", confidence=0.92, status="Draft",
+            options=["Tesla", "Weber", "Henry", "Gauss"], correct_option=1,
+            ai_explanation="Magnetic flux is measured in Weber (Wb).",
+        ))
     await db.commit()
 
 

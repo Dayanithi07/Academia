@@ -21,6 +21,7 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.metrics import record_failure, set_degraded
 from app.core.warmup import warm_up
 from app.api.v1.router import api_router
 from app.db.database import engine
@@ -43,14 +44,24 @@ if settings.SENTRY_DSN.startswith("http"):
         integrations=[LoggingIntegration(capture_sentry_logs=True)],
     )
 
+def _watch_sweeper(task: "asyncio.Task") -> None:
+    """The sweeper loop should never end; count it if it dies with an error."""
+    if not task.cancelled() and task.exception() is not None:
+        record_failure("sweeper_error", type(task.exception()).__name__)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    from app.core.production_checks import run_startup_checks
+
+    run_startup_checks(settings)  # raises in production when the configuration is unsafe
     await warm_up()
     sweeper = None
     if settings.ENVIRONMENT != "test":
         from app.services.exam_sweeper import run_forever
 
         sweeper = asyncio.create_task(run_forever())
+        sweeper.add_done_callback(_watch_sweeper)
     yield
     if sweeper:
         sweeper.cancel()
@@ -142,6 +153,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     """Ensure unhandled 500s pass through CORSMiddleware with a JSON payload."""
     request_id = getattr(request.state, "request_id", None) or _request_id(request)
     log.error("Unhandled error request_id=%s path=%s", request_id, request.url.path, exc_info=exc)
+    record_failure("unhandled_exception", type(exc).__name__)
     return JSONResponse(
         status_code=500,
         content={"detail": "Internal server error", "request_id": request_id},
@@ -176,6 +188,8 @@ async def readiness_check() -> JSONResponse:
             return "unavailable"
 
     database, valkey = await asyncio.gather(probe(_check_database), probe(_check_valkey))
+    set_degraded("database", database != "ok")
+    set_degraded("valkey", valkey != "ok")
     ready = database == "ok" and valkey == "ok"
     return JSONResponse(
         status_code=200 if ready else 503,

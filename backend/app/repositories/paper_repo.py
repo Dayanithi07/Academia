@@ -18,15 +18,31 @@ class PaperRepository:
         return paper
 
     async def list_papers(
-        self, status: str | None = None, school_id: UUID | None = None
+        self,
+        status: str | None = None,
+        school_id: UUID | None = None,
+        limit: int | None = None,
+        offset: int = 0,
     ) -> list[Paper]:
         stmt = select(Paper)
         if school_id:
             stmt = stmt.where(Paper.school_id == school_id)
         if status:
             stmt = stmt.where(Paper.status == status)
-        res = await self.db.execute(stmt.order_by(Paper.created_at.desc()))
+        # id breaks ties so pages never overlap or skip rows
+        stmt = stmt.order_by(Paper.created_at.desc(), Paper.id)
+        if limit is not None:
+            stmt = stmt.limit(limit).offset(offset)
+        res = await self.db.execute(stmt)
         return list(res.scalars().all())
+
+    async def count_papers(self, status: str | None = None, school_id: UUID | None = None) -> int:
+        stmt = select(func.count()).select_from(Paper)
+        if school_id:
+            stmt = stmt.where(Paper.school_id == school_id)
+        if status:
+            stmt = stmt.where(Paper.status == status)
+        return int((await self.db.execute(stmt)).scalar_one())
 
     async def get_papers_by_ids(self, paper_ids: list[UUID]) -> dict[UUID, Paper]:
         if not paper_ids:
@@ -107,12 +123,15 @@ class PaperRepository:
         res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 
-    async def count_questions_by_paper(self, school_id: UUID) -> dict[UUID, int]:
-        res = await self.db.execute(
-            select(Question.paper_id, func.count())
-            .where(Question.school_id == school_id)
-            .group_by(Question.paper_id)
-        )
+    async def count_questions_by_paper(
+        self, school_id: UUID, paper_ids: list[UUID] | None = None
+    ) -> dict[UUID, int]:
+        stmt = select(Question.paper_id, func.count()).where(Question.school_id == school_id)
+        if paper_ids is not None:
+            if not paper_ids:
+                return {}
+            stmt = stmt.where(Question.paper_id.in_(paper_ids))
+        res = await self.db.execute(stmt.group_by(Question.paper_id))
         return {paper_id: count for paper_id, count in res.all()}
 
     async def get_questions(

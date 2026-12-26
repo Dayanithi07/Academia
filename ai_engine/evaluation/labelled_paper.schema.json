@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Academia labelled exam paper",
+  "type": "object",
+  "required": ["paper_id", "board", "class_level", "subject", "questions"],
+  "properties": {
+    "paper_id": {"type": "string", "minLength": 1},
+    "synthetic": {"type": "boolean", "description": "true only for generated fixtures"},
+    "board": {"enum": ["CBSE", "ICSE"]},
+    "class_level": {"enum": [10, 12]},
+    "subject": {"type": "string", "minLength": 1},
+    "pdf": {"type": "string", "description": "Relative path of the source PDF (optional if pages is given)"},
+    "pages": {"type": "array", "items": {"type": "string"}, "description": "Pre-extracted text per page (optional if pdf is given)"},
+    "questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["number", "text", "marks", "chapter", "topic", "difficulty"],
+        "properties": {
+          "number": {"type": ["string", "integer"]},
+          "text": {"type": "string", "minLength": 3},
+          "marks": {"type": "integer", "minimum": 1, "maximum": 20},
+          "chapter": {"type": "string", "minLength": 1},
+          "topic": {"type": "string", "minLength": 1},
+          "difficulty": {"enum": ["Easy", "Medium", "Hard"]}
+        }
+      }
+    },
+    "duplicate_pairs": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [{"type": "integer", "minimum": 0}, {"type": "integer", "minimum": 0}, {"enum": ["same", "reworded", "different"]}],
+        "minItems": 3,
+        "maxItems": 3
+      }
+    }
+  }
+}

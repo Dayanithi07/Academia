@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 export const card = 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-md flex flex-col gap-gutter-sm';
 export const input = 'w-full rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-gutter-sm py-gutter-xs font-body text-body-md';
 export const button = 'px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer disabled:opacity-50 disabled:cursor-default';
-export const plain = 'px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-lg cursor-pointer';
+export const plain = 'px-gutter-md py-gutter-sm rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline font-label text-label-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 export const Page: React.FC<{ title: string; back?: string; children: React.ReactNode }> = ({ title, back, children }) => {
   const navigate = useNavigate();

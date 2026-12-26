@@ -1,6 +1,9 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.schemas.common import ClassLevel
 
 
 class PaperOut(BaseModel):
@@ -43,7 +46,7 @@ class QuestionUpdate(BaseModel):
 class QuestionCreate(BaseModel):
     stem: str = Field(..., min_length=5, max_length=5000)
     board: str = Field(..., pattern="^(CBSE|ICSE)$")
-    class_level: int = Field(..., ge=10, le=12)
+    class_level: ClassLevel
     subject: str = Field(..., max_length=255)
     chapter: str = Field(..., max_length=255)
     topic: str = Field(..., max_length=255)
@@ -76,9 +79,23 @@ class QuestionOut(BaseModel):
     # Filled in by the question bank listing, which joins the paper the question came from.
     paper_title: str | None = None
     resource_type: str | None = None
+    paper_year: str | None = None
+    is_pyq: bool = False
+    is_important: bool = False
+    importance: Literal["High", "Medium", "Low"] | None = None
     created_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("is_important", mode="before")
+    @classmethod
+    def _none_is_false(cls, v):
+        return bool(v)
+
+
+class QuestionImportanceUpdate(BaseModel):
+    is_important: bool
+    importance: Literal["High", "Medium", "Low"] | None = None
 
 
 class QuestionVersionOut(BaseModel):

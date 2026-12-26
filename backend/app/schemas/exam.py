@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 from typing import Annotated, Literal
 
+from app.schemas.common import ClassLevel
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 # One answer is a short reply or an essay: cap it so a client cannot store megabytes.
@@ -14,7 +15,7 @@ class ChapterWeightage(BaseModel):
 
 
 class AutoAssembleRequest(BaseModel):
-    class_level: int = Field(..., ge=10, le=12)
+    class_level: ClassLevel
     subject: str = Field(..., max_length=255)
     total_marks: int = Field(..., ge=10, le=200)
     weightages: list[ChapterWeightage] = Field(..., max_length=100)
@@ -22,7 +23,7 @@ class AutoAssembleRequest(BaseModel):
 
 class ExamCreate(BaseModel):
     title: str = Field(..., min_length=3, max_length=255)
-    class_level: int = Field(..., ge=10, le=12)
+    class_level: ClassLevel
     subject: str = Field(..., max_length=255)
     duration_minutes: int = Field(..., ge=10, le=300)
     total_marks: int = Field(..., ge=10, le=200)

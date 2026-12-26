@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { DateTimePicker } from '../../components/common/DateTimePicker';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
-import { apiKey } from '../../lib/useApi';
+import { apiKey, useApi } from '../../lib/useApi';
 import { queryClient } from '../../lib/queryClient';
+import { AutoBalancePanel } from '../../components/exam/AutoBalancePanel';
 import { ExamStructurePanel } from '../../components/exam/ExamStructurePanel';
 import { analyzeStructure, inferQuestionKind, parseLocalInput, toLocalInput, type QuestionKind } from '../../lib/examStructure';
 import { papersApi, type Question } from '../../services/papers';
@@ -90,12 +91,16 @@ export const BuildExamPage: React.FC = () => {
   const [closesAt, setClosesAt] = useState(() => savedDraft?.closesAt || toLocalInput(new Date(startOfNextSlot().getTime() + 2 * 3600_000)));
   const [policy, setPolicy] = useState<'warn' | 'auto_submit'>(savedDraft?.policy ?? 'warn');
   const [maxViolations, setMaxViolations] = useState(savedDraft?.maxViolations ?? 3);
-  const [bank, setBank] = useState<Question[]>([]);
-  const [usedIds, setUsedIds] = useState<string[]>([]);
-  const [activeExams, setActiveExams] = useState<ActiveExamItem[]>([]);
-  const [loadingExams, setLoadingExams] = useState(true);
+  const examsQuery = useApi<ActiveExamItem[]>('/teacher/exams');
+  const usedQuery = useApi<string[]>('/teacher/exams/used-questions');
+  const bankQuery = useApi<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`);
+  const bank = useMemo(() => bankQuery.data ?? [], [bankQuery.data]);
+  const usedIds = usedQuery.data ?? [];
+  const chapterList = useMemo(() => [...new Set(bank.map((q) => q.chapter))].sort(), [bank]);
+  const activeExams = examsQuery.data ?? [];
+  const loadingExams = examsQuery.isLoading;
+  const loadingBank = bankQuery.isLoading;
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [loadingBank, setLoadingBank] = useState(true);
   const [picked, setPicked] = useState<string[]>(savedDraft?.picked ?? []);
   const [markOverrides, setMarkOverrides] = useState<Record<string, string>>(savedDraft?.markOverrides ?? {});
   const [plannedTotalMarks, setPlannedTotalMarks] = useState(savedDraft?.plannedTotalMarks ?? '20');
@@ -107,28 +112,14 @@ export const BuildExamPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const prevFilterRef = React.useRef({ classLevel: initialClass, subject: initialSubject });
 
-  const loadExamMetadata = useCallback(async () => {
-    setLoadingExams(true);
-    try {
-      const [examsList, usedList] = await Promise.all([
-        papersApi.exams(),
-        papersApi.usedQuestions(),
-      ]);
-      setActiveExams(examsList);
-      setUsedIds(usedList);
-    } catch {
-      // Non-blocking: exam list error does not hide question bank
-    } finally {
-      setLoadingExams(false);
-    }
-  }, []);
+  const refreshExamData = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: apiKey('/teacher/exams') }),
+      queryClient.invalidateQueries({ queryKey: apiKey('/teacher/exams/used-questions') }),
+    ]);
 
+  // Switching class or subject starts a new selection.
   useEffect(() => {
-    void loadExamMetadata();
-  }, [loadExamMetadata]);
-
-  useEffect(() => {
-    let stale = false;
     if (
       prevFilterRef.current.classLevel !== classLevel ||
       prevFilterRef.current.subject !== subject
@@ -137,14 +128,11 @@ export const BuildExamPage: React.FC = () => {
       setMarkOverrides({});
       prevFilterRef.current = { classLevel, subject };
     }
-    setLoadingBank(true);
-    papersApi
-      .bank(classLevel, subject)
-      .then((qs) => { if (!stale) setBank(qs); })
-      .catch((e: Error) => { if (!stale) setMessage(e.message); })
-      .finally(() => { if (!stale) setLoadingBank(false); });
-    return () => { stale = true; };
   }, [classLevel, subject]);
+
+  useEffect(() => {
+    if (bankQuery.error) setMessage((bankQuery.error as Error).message);
+  }, [bankQuery.error]);
 
   useEffect(() => {
     try {
@@ -268,8 +256,7 @@ export const BuildExamPage: React.FC = () => {
       setPicked([]);
       setMarkOverrides({});
       try { localStorage.removeItem(EXAM_DRAFT_KEY); } catch { /* ignore */ }
-      await loadExamMetadata();
-      await queryClient.invalidateQueries({ queryKey: apiKey('/teacher/exams') });
+      await refreshExamData();
     } catch (err) {
       setMessage((err as Error).message);
     }
@@ -282,8 +269,7 @@ export const BuildExamPage: React.FC = () => {
     try {
       await papersApi.deleteExam(exam.id);
       setMessage(`Deleted examination "${exam.title}".`);
-      await loadExamMetadata();
-      await queryClient.invalidateQueries({ queryKey: apiKey('/teacher/exams') });
+      await refreshExamData();
     } catch (err) {
       setMessage((err as Error).message);
     } finally {
@@ -535,6 +521,11 @@ export const BuildExamPage: React.FC = () => {
                 },
               ]}
             />
+            {opensDate && closesDate && closesDate <= opensDate && (
+              <span role="alert" className="font-body text-body-sm text-light-error dark:text-dark-error">
+                Closing time must be after the opening time.
+              </span>
+            )}
           </Field>
           <Field label="When a student leaves the exam screen">
             <CustomSelect
@@ -639,7 +630,28 @@ export const BuildExamPage: React.FC = () => {
             />
           </Field>
         </div>
+        {(() => {
+          const hasAnySection = Boolean(plannedMcqMarks || plannedShortMarks || plannedDetailedMarks);
+          const sectionSum = (Number(plannedMcqMarks) || 0) + (Number(plannedShortMarks) || 0) + (Number(plannedDetailedMarks) || 0);
+          const plannedTotal = Number(plannedTotalMarks) || 0;
+          if (hasAnySection && plannedTotal > 0 && sectionSum !== plannedTotal) {
+            return (
+              <p role="alert" className="font-body text-body-sm text-light-warning dark:text-dark-warning mt-1">
+                Section marks ({sectionSum}) do not match Planned Total Marks ({plannedTotal}).
+              </p>
+            );
+          }
+          return null;
+        })()}
       </div>
+
+      <AutoBalancePanel
+        classLevel={classLevel}
+        subject={subject}
+        chapters={chapterList}
+        defaultTotalMarks={plannedTotalMarks}
+        onApply={(ids) => { setPicked(ids); setMarkOverrides({}); }}
+      />
 
       <div className={card}>
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm mb-2">

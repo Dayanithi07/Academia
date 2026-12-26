@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     RESEND_API_KEY: str = ""
     RESEND_FROM_EMAIL: str = "Academia <onboarding@resend.dev>"
+    # "resend" (default) or "smtp" (e.g. Gmail with an app password).
+    EMAIL_PROVIDER: str = "resend"
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_STARTTLS: bool = True
+    SMTP_TIMEOUT_SECONDS: float = 10.0
     # Public address of the web app, used in emailed links. Falls back to the first CORS origin.
     FRONTEND_URL: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000", "http://localhost:5173"]

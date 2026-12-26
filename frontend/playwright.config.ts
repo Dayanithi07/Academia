@@ -1,11 +1,14 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// The Vite dev server (default port 3000). Override with E2E_BASE_URL, e.g. for a preview build.
+const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
   reporter: "list",
   use: {
-    baseURL: "http://localhost:7860",
+    baseURL,
     trace: "on-first-retry",
   },
   projects: [
@@ -15,15 +18,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: process.env.CI
-      ? "uvicorn app.main:app --host 0.0.0.0 --port 7860"
-      : ".\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 7860",
-    cwd: "../backend",
-      env: {
-        PYTHONPATH: process.platform === "win32" ? "..;." : "..:.",
-      },
-    port: 7860,
+    command: "npm run dev",
+    url: baseURL,
     timeout: 120 * 1000,
-    reuseExistingServer: !process.env.CI,
+    // Never starts a second server when one is already running (the usual case).
+    reuseExistingServer: true,
   },
 });

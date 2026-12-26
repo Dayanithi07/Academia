@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { prefetchRoute } from '../../lib/prefetch';
+import { useApi } from '../../lib/useApi';
 import { getUserName } from '../../services/apiClient';
 import {
   Activity,
@@ -115,7 +116,7 @@ const TEACHER_NAV_ITEMS = [
 
 const STUDENT_NAV_ITEMS = [
   { path: '/student', label: 'Student Dashboard', Icon: LayoutDashboard },
-  { path: '/student/exams', label: 'Assigned Examinations', Icon: ClipboardList },
+  { path: '/student/exams', label: 'Assigned Exams', Icon: ClipboardList },
   { path: '/student/results', label: 'Results & History', Icon: FileCheck2 },
   { path: '/student/bank', label: 'Question Bank', Icon: Library },
   { path: '/student/performance', label: 'Performance & AI', Icon: TrendingUp },
@@ -153,7 +154,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   bankQuestions = [],
   teacherExams = [],
   notifications,
-  studentLabel = 'Student',
+  studentLabel = 'Class 12 · CBSE',
   onMarkAllRead,
 }) => {
   const location = useLocation();
@@ -242,55 +243,139 @@ export const AppShell: React.FC<AppShellProps> = ({
         setProfileOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSearchOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const activeNotifications = notifications;
   const unreadCount = activeNotifications.filter((n) => n.unread).length;
   const q = searchQuery.trim().toLowerCase();
+  const isAdminPortal = !isHod && !isTeacher && !isStudent;
+  const searchActive = showSearch && (searchOpen || q.length > 0);
+
+  const { data: liveAdminSchools } = useApi<School[]>(
+    '/admin/schools',
+    undefined,
+    { enabled: searchActive && isAdminPortal }
+  );
+  const { data: liveAdminUsers } = useApi<
+    { id: string; name: string; email: string; role: User['role']; school_id: string; school_name: string; status: User['status'] }[]
+  >('/admin/users', undefined, { enabled: searchActive && isAdminPortal });
+  const { data: liveAdminLogs } = useApi<
+    { id: string; actor: string; school: string; action: AuditLogEntry['action']; ip_address?: string; ipAddress?: string }[]
+  >('/admin/audit-logs', undefined, { enabled: searchActive && isAdminPortal });
+  const { data: liveHodSubmissions } = useApi<HodSubmission[]>(
+    '/hod/submissions',
+    undefined,
+    { enabled: searchActive && isHod }
+  );
+  const { data: liveHodDuplicates } = useApi<DuplicatePair[]>(
+    '/hod/duplicates',
+    undefined,
+    { enabled: searchActive && isHod }
+  );
+  const { data: liveTeacherPapers } = useApi<TeacherPaperRecord[]>(
+    '/teacher/papers',
+    undefined,
+    { enabled: searchActive && isTeacher }
+  );
+  const { data: liveBankQuestions } = useApi<BankQuestionItem[]>(
+    '/question-bank',
+    undefined,
+    { enabled: searchActive && isTeacher }
+  );
+  const { data: liveTeacherExams } = useApi<TeacherExamRecord[]>(
+    '/teacher/exams',
+    undefined,
+    { enabled: searchActive && isTeacher }
+  );
+
+  const effectiveSchools = schools.length > 0 ? schools : (liveAdminSchools ?? []);
+  const effectiveUsers =
+    users.length > 0
+      ? users
+      : (liveAdminUsers ?? []).map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          schoolId: u.school_id,
+          schoolName: u.school_name,
+          role: u.role,
+          status: u.status,
+          lastLogin: '',
+        }));
+  const effectiveLogs =
+    auditLogs.length > 0
+      ? auditLogs
+      : (liveAdminLogs ?? []).map((l) => ({
+          id: String(l.id),
+          timestamp: '',
+          actor: l.actor,
+          actorRole: 'System' as const,
+          school: l.school,
+          action: l.action,
+          targetResource: '',
+          ipAddress: l.ipAddress ?? l.ip_address ?? '',
+          httpStatus: '200',
+        }));
+  const effectiveHodSubmissions = hodSubmissions.length > 0 ? hodSubmissions : (liveHodSubmissions ?? []);
+  const effectiveDuplicates = duplicatePairs.length > 0 ? duplicatePairs : (liveHodDuplicates ?? []);
+  const effectiveTeacherPapers = teacherPapers.length > 0 ? teacherPapers : (liveTeacherPapers ?? []);
+  const effectiveBankQuestions = bankQuestions.length > 0 ? bankQuestions : (liveBankQuestions ?? []);
+  const effectiveTeacherExams = teacherExams.length > 0 ? teacherExams : (liveTeacherExams ?? []);
 
   // Admin search matches
   const matchedSchools =
-    !isHod && !isTeacher && !isStudent && q
-      ? schools.filter(
-          (s) => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)
+    isAdminPortal && q
+      ? effectiveSchools.filter(
+          (s) => (s.name ?? '').toLowerCase().includes(q) || (s.code ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedUsers =
-    !isHod && !isTeacher && !isStudent && q
-      ? users.filter(
-          (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    isAdminPortal && q
+      ? effectiveUsers.filter(
+          (u) => (u.name ?? '').toLowerCase().includes(q) || (u.email ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedLogs =
-    !isHod && !isTeacher && !isStudent && q
-      ? auditLogs.filter(
+    isAdminPortal && q
+      ? effectiveLogs.filter(
           (l) =>
-            l.id.toLowerCase().includes(q) ||
-            l.actor.toLowerCase().includes(q) ||
-            l.ipAddress.toLowerCase().includes(q) ||
-            l.action.toLowerCase().includes(q)
+            (l.id ?? '').toLowerCase().includes(q) ||
+            (l.actor ?? '').toLowerCase().includes(q) ||
+            (l.ipAddress ?? '').toLowerCase().includes(q) ||
+            (l.action ?? '').toLowerCase().includes(q)
         )
       : [];
 
   // HOD search matches
   const matchedSubmissions =
     isHod && q
-      ? hodSubmissions.filter(
+      ? effectiveHodSubmissions.filter(
           (s) =>
-            s.title.toLowerCase().includes(q) ||
-            s.uploadedBy.toLowerCase().includes(q) ||
-            s.subject.toLowerCase().includes(q)
+            (s.title ?? '').toLowerCase().includes(q) ||
+            (s.uploadedBy ?? '').toLowerCase().includes(q) ||
+            (s.subject ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedDuplicates =
     isHod && q
-      ? duplicatePairs.filter(
+      ? effectiveDuplicates.filter(
           (d) =>
-            d.classSubjectLabel.toLowerCase().includes(q) ||
-            d.existingId.toLowerCase().includes(q) ||
-            d.submittedId.toLowerCase().includes(q)
+            (d.classSubjectLabel ?? '').toLowerCase().includes(q) ||
+            (d.existingId ?? '').toLowerCase().includes(q) ||
+            (d.submittedId ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedTopics =
@@ -306,28 +391,28 @@ export const AppShell: React.FC<AppShellProps> = ({
   // Teacher search matches
   const matchedTeacherPapers =
     isTeacher && q
-      ? teacherPapers.filter(
+      ? effectiveTeacherPapers.filter(
           (p) =>
-            p.title.toLowerCase().includes(q) ||
-            p.subject.toLowerCase().includes(q) ||
-            p.chapter.toLowerCase().includes(q)
+            (p.title ?? '').toLowerCase().includes(q) ||
+            (p.subject ?? '').toLowerCase().includes(q) ||
+            (p.chapter ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedBankQuestions =
     isTeacher && q
-      ? bankQuestions.filter(
+      ? effectiveBankQuestions.filter(
           (b) =>
-            b.stem.toLowerCase().includes(q) ||
-            b.chapter.toLowerCase().includes(q) ||
-            b.topic.toLowerCase().includes(q)
+            (b.stem ?? '').toLowerCase().includes(q) ||
+            (b.chapter ?? '').toLowerCase().includes(q) ||
+            (b.topic ?? '').toLowerCase().includes(q)
         )
       : [];
   const matchedTeacherExams =
     isTeacher && q
-      ? teacherExams.filter(
+      ? effectiveTeacherExams.filter(
           (ex) =>
-            ex.title.toLowerCase().includes(q) ||
-            ex.subject.toLowerCase().includes(q)
+            (ex.title ?? '').toLowerCase().includes(q) ||
+            (ex.subject ?? '').toLowerCase().includes(q)
         )
       : [];
 
@@ -798,13 +883,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                   <div className="absolute right-0 top-full mt-2 w-80 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-md p-gutter-md z-30 flex flex-col gap-gutter-sm">
                     <div className="flex items-center justify-between border-b border-light-outline dark:border-dark-outline pb-gutter-xs">
                       <span className="font-headline text-headline-sm">
-                        {isTeacher
-                          ? 'Faculty Alerts'
-                          : isHod
-                            ? 'Department Alerts'
-                            : 'Governance Alerts'}
+                        {isStudent
+                          ? 'Student Alerts'
+                          : isTeacher
+                            ? 'Faculty Alerts'
+                            : isHod
+                              ? 'Department Alerts'
+                              : 'Governance Alerts'}
                       </span>
-                      {!isHod && !isTeacher && unreadCount > 0 && (
+                      {unreadCount > 0 && (
                         <button
                           type="button"
                           onClick={onMarkAllRead}
@@ -814,6 +901,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                         </button>
                       )}
                     </div>
+                    {activeNotifications.length === 0 ? (
+                      <p className="py-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-center">
+                        No new alerts right now.
+                      </p>
+                    ) : (
                     <ul className="flex flex-col divide-y divide-light-outline dark:divide-dark-outline">
                       {activeNotifications.map((n) => (
                         <li key={n.id} className="py-gutter-xs">
@@ -840,6 +932,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         </li>
                       ))}
                     </ul>
+                    )}
                   </div>
                 )}
               </div>

@@ -1,14 +1,19 @@
-"""Resend email + Valkey OTP verification service."""
+"""Email (Resend or SMTP) + Valkey OTP verification service."""
 
 import hashlib
+import logging
+import smtplib
+from email.message import EmailMessage
 import secrets
 import time
 import httpx
 import redis.asyncio as aioredis
+from fastapi.concurrency import run_in_threadpool
 from redis.exceptions import RedisError
 
 from app.core.config import settings
 
+logger = logging.getLogger(__name__)
 _redis_client: aioredis.Redis | None = None
 _otp_mem_store: dict[str, tuple[str, float]] = {}
 _OTP_TTL_SECONDS = 15 * 60
@@ -23,24 +28,61 @@ def _get_redis() -> aioredis.Redis:
     return _redis_client
 
 
+def _send_smtp_sync(to_email: str, subject: str, html_body: str) -> None:
+    msg = EmailMessage()
+    msg["From"] = settings.SMTP_FROM or settings.SMTP_USERNAME
+    msg["To"] = to_email
+    msg["Subject"] = subject
+    msg.set_content("This message needs an HTML-capable email client.")
+    msg.add_alternative(html_body, subtype="html")
+    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=settings.SMTP_TIMEOUT_SECONDS) as smtp:
+        if settings.SMTP_STARTTLS:
+            smtp.starttls()
+        if settings.SMTP_USERNAME:
+            smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+        smtp.send_message(msg)
+
+
+async def _send_via_smtp(to_email: str, subject: str, html_body: str) -> None:
+    if not settings.SMTP_USERNAME and not settings.SMTP_FROM:
+        return
+    try:
+        await run_in_threadpool(_send_smtp_sync, to_email, subject, html_body)
+    except Exception as exc:  # never break the request that triggered the email
+        logger.warning("SMTP email failed (%s)", type(exc).__name__)
+
+
+class EmailDeliveryError(RuntimeError):
+    """Raised when an interactive email (such as an OTP) cannot be delivered."""
+
+
 async def send_email(to_email: str, subject: str, html_body: str) -> None:
+    if settings.EMAIL_PROVIDER.strip().lower() == "smtp":
+        await _send_via_smtp(to_email, subject, html_body)
+        return
     if not settings.RESEND_API_KEY:
         return
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.post(
-            "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {settings.RESEND_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "from": settings.RESEND_FROM_EMAIL,
-                "to": [to_email],
-                "subject": subject,
-                "html": html_body,
-            },
-        )
-        resp.raise_for_status()
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {settings.RESEND_API_KEY}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "from": settings.RESEND_FROM_EMAIL,
+                    "to": [to_email],
+                    "subject": subject,
+                    "html": html_body,
+                },
+            )
+            resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        logger.warning("Resend email delivery failed (%s)", type(exc).__name__)
+        raise EmailDeliveryError(
+            "Email delivery is currently unavailable. Please ask your school admin to create your account or try again later."
+        ) from exc
 
 
 async def send_otp_email(email: str) -> str:

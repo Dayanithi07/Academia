@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.database import get_db
 from app.repositories.user_repo import UserRepository
+from app.services import session_store
 
 bearer_scheme = HTTPBearer(auto_error=False)
 _USER_CACHE_TTL_SECONDS = 60.0
@@ -58,6 +59,15 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
         ) from exc
+
+    changed_at = await session_store.get_password_changed_at(user_id)
+    if changed_at is not None:
+        iat = payload.get("iat")
+        if iat is None or float(iat) < changed_at:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session has ended due to password reset",
+            )
 
     if db is not None:
         now = time.monotonic()

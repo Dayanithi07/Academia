@@ -1,8 +1,6 @@
-import { enterFullscreen } from '../../lib/useExamIntegrity';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SkeletonList } from '../../components/common/Loader';
-import { Modal } from '../../components/common/Modal';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import type { StudentAssignedExam } from '../../types/academia';
 
@@ -18,8 +16,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
   const [selectedExamId, setSelectedExamId] = useState<string | null>(
     exams.find((e) => e.status === 'Live Now')?.id ?? null
   );
-  const [instructionsExam, setInstructionsExam] =
-    useState<StudentAssignedExam | null>(null);
+  const openInstructions = (id: string) => navigate(`/student/exams/${id}/instructions`);
 
   const activeExams = exams.filter(
     (e) => e.status === 'Live Now' || e.status === 'Upcoming'
@@ -84,6 +81,20 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
       {loading ? (
         <SkeletonList items={3} variant="row" />
       ) : activeTab === 'active' && (
+        activeExams.length === 0 ? (
+          <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              No active or upcoming examinations assigned right now.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/student/bank')}
+              className="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+            >
+              Browse Question Bank
+            </button>
+          </div>
+        ) : (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md lg:gap-gutter-lg items-stretch">
           {activeExams.map((exam) => {
             const isSelected = resolvedSelectedId === exam.id;
@@ -165,7 +176,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
                       </button>
                       <button
                         type="button"
-                        onClick={() => setInstructionsExam(exam)}
+                        onClick={() => openInstructions(exam.id)}
                         className="px-gutter-sm py-2 sm:py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md cursor-pointer"
                       >
                         View Instructions
@@ -173,7 +184,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
                       <button
                         type="button"
                         disabled={exam.status === 'Submitted' || Boolean(exam.attemptId)}
-                        onClick={() => navigate(`/student/exams/${exam.id}/live`)}
+                        onClick={() => openInstructions(exam.id)}
                         className="col-span-2 sm:ml-auto px-gutter-md py-2.5 sm:py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 font-label text-label-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {exam.status === 'Submitted' || exam.attemptId ? 'Submitted' : 'Start Examination'}
@@ -190,7 +201,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
                       </button>
                       <button
                         type="button"
-                        onClick={() => setInstructionsExam(exam)}
+                        onClick={() => openInstructions(exam.id)}
                         className="hidden sm:inline-flex px-gutter-sm py-gutter-xs rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline hover:bg-light-surface-container-hover dark:hover:bg-dark-surface-container-hover font-label text-label-md cursor-pointer"
                       >
                         View Instructions
@@ -209,10 +220,25 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
             );
           })}
         </section>
+        )
       )}
 
       {/* Completed / Attempt History Panel */}
       {!loading && activeTab === 'completed' && (
+        completedExams.length === 0 ? (
+          <div className="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline rounded-md p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
+            <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              No completed examinations yet. Submitted exams will appear here.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/student/bank')}
+              className="px-gutter-md py-1.5 rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md cursor-pointer"
+            >
+              Browse Question Bank
+            </button>
+          </div>
+        ) : (
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md lg:gap-gutter-lg items-stretch">
           {completedExams.map((exam) => (
             <article
@@ -255,65 +281,8 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loadi
             </article>
           ))}
         </section>
+        )
       )}
-
-      {/* Examination Instructions Modal */}
-      <Modal
-        isOpen={instructionsExam !== null}
-        title="Examination Instructions"
-        subtitle={instructionsExam?.title}
-        onClose={() => setInstructionsExam(null)}
-      >
-        <div className="flex flex-col gap-gutter-md">
-          <ul className="flex flex-col gap-gutter-xs font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant list-disc pl-5">
-            <li>
-              Total duration is{' '}
-              <strong className="text-light-on-surface dark:text-dark-on-surface">
-                {instructionsExam?.durationMinutes ?? 180} minutes
-              </strong>{' '}
-              synchronized with the server clock.
-            </li>
-            <li>
-              Responses autosave every 5 seconds. You may mark questions for review and revisit them anytime before submission.
-            </li>
-            <li>
-              <strong className="text-light-on-surface dark:text-dark-on-surface">
-                Auto-Submit Policy:
-              </strong>{' '}
-              The examination will automatically submit when the server countdown reaches{' '}
-              <span className="font-mono text-mono-sm">00:00:00</span>.
-            </li>
-            <li>
-              Do not refresh or exit full-screen mode during an active session.
-            </li>
-          </ul>
-
-          <div className="flex justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline dark:border-dark-outline">
-            <button
-              type="button"
-              onClick={() => setInstructionsExam(null)}
-              className="px-gutter-md py-gutter-sm rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline font-label text-label-lg cursor-pointer"
-            >
-              Close
-            </button>
-            {instructionsExam?.status === 'Live Now' && !instructionsExam?.attemptId && (
-              <button
-                type="button"
-                onClick={() => {
-                  const targetId = instructionsExam.id;
-                  setInstructionsExam(null);
-                  // Must run inside this click: browsers refuse fullscreen without a user gesture.
-                  void enterFullscreen();
-                  navigate(`/student/exams/${targetId}/live`);
-                }}
-                className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg cursor-pointer"
-              >
-                Start Examination
-              </button>
-            )}
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 };

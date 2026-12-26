@@ -94,6 +94,7 @@ const HodDashboardPage = lazy(() => import('./pages/hod/HodDashboardPage').then(
 const HodReportsPage = lazy(() => import('./pages/hod/HodReportsPage').then((m) => ({ default: m.HodReportsPage })));
 const StudentDashboardPage = lazy(() => import('./pages/student/StudentDashboardPage').then((m) => ({ default: m.StudentDashboardPage })));
 const StudentExamsPage = lazy(() => import('./pages/student/StudentExamsPage').then((m) => ({ default: m.StudentExamsPage })));
+const ExamInstructionsPage = lazy(() => import('./pages/student/ExamInstructionsPage').then((m) => ({ default: m.ExamInstructionsPage })));
 const LiveExamRoute = lazy(() => import('./pages/student/LiveExamRoute').then((m) => ({ default: m.LiveExamRoute })));
 const StudentPerformancePage = lazy(() => import('./pages/student/StudentPerformancePage').then((m) => ({ default: m.StudentPerformancePage })));
 const StudentBankPage = lazy(() => import('./pages/workflow/StudentBankPage').then((m) => ({ default: m.StudentBankPage })));
@@ -746,6 +747,22 @@ function AcademiaRoutes() {
               mobileHeaderBadge: 'Student',
             },
             <StudentExamsPage exams={appState.studentExams} />
+          ))}
+        />
+
+        <Route
+          path="/student/exams/:examId/instructions"
+          element={RequireRole({ allowedRoles: ['Student'] }, withShell(
+            {
+              portal: 'Student',
+              pageTitle: 'Examination Instructions',
+              mobileSubtitle: `Academia · ${studentLabel}`,
+              showSearch: false,
+              showNotifications: false,
+              hideMobileThemeToggle: true,
+              mobileHeaderBadge: 'Student',
+            },
+            <ExamInstructionsPage exams={appState.studentExams} />
           ))}
         />
 

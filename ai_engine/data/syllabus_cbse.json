@@ -1,0 +1,1948 @@
+{
+ "_meta": {
+  "version": 1,
+  "drafted_by": "AI assistant (Claude). DRAFT - not an official CBSE document.",
+  "warning": "Chapter and topic lists were drafted from the assistant's general knowledge of the CBSE curriculum. The owner MUST verify them against the official CBSE syllabus before relying on them for classification.",
+  "schema": "boards -> board -> class -> subject -> chapter -> topic -> {description, keywords}"
+ },
+ "boards": {
+  "CBSE": {
+   "10": {
+    "Mathematics": {
+     "Real Numbers": {
+      "Euclid's Division Lemma and HCF": {
+       "description": "Use Euclid's division algorithm to find the HCF of two positive integers.",
+       "keywords": [
+        "euclid",
+        "division lemma",
+        "division algorithm",
+        "hcf",
+        "highest common factor",
+        "gcd",
+        "remainder",
+        "quotient",
+        "positive integers",
+        "prime factorisation",
+        "lcm"
+       ]
+      },
+      "Irrational Numbers and Decimal Expansions": {
+       "description": "Prove irrationality and decide whether a rational decimal terminates or repeats.",
+       "keywords": [
+        "irrational",
+        "prove irrational",
+        "root 2",
+        "root 3",
+        "rational number",
+        "terminating decimal",
+        "non-terminating repeating",
+        "decimal expansion",
+        "fundamental theorem of arithmetic",
+        "composite number",
+        "coprime"
+       ]
+      }
+     },
+     "Polynomials": {
+      "Zeroes and Graphs of Polynomials": {
+       "description": "Zeroes of a polynomial and their geometric meaning on the graph.",
+       "keywords": [
+        "polynomial",
+        "zero of polynomial",
+        "zeroes",
+        "graph of polynomial",
+        "parabola",
+        "linear polynomial",
+        "quadratic polynomial",
+        "cubic polynomial",
+        "degree",
+        "x-axis intersect",
+        "coefficients"
+       ]
+      },
+      "Relation Between Zeroes and Coefficients": {
+       "description": "Sum and product of zeroes of quadratic polynomials and forming polynomials from zeroes.",
+       "keywords": [
+        "sum of zeroes",
+        "product of zeroes",
+        "alpha beta",
+        "relationship zeroes coefficients",
+        "form quadratic polynomial",
+        "find the zeroes",
+        "factorise",
+        "division algorithm polynomials",
+        "remainder",
+        "divide polynomial"
+       ]
+      }
+     },
+     "Pair of Linear Equations in Two Variables": {
+      "Graphical Solution and Consistency": {
+       "description": "Solve pairs of linear equations graphically and test consistency.",
+       "keywords": [
+        "pair of linear equations",
+        "graphical method",
+        "consistent",
+        "inconsistent",
+        "dependent",
+        "intersecting lines",
+        "parallel lines",
+        "coincident lines",
+        "number of solutions",
+        "plot lines",
+        "unique solution"
+       ]
+      },
+      "Algebraic Methods and Word Problems": {
+       "description": "Substitution, elimination and cross-multiplication with word problems.",
+       "keywords": [
+        "substitution method",
+        "elimination method",
+        "cross multiplication",
+        "two variables",
+        "solve the equations",
+        "age problem",
+        "speed distance",
+        "fraction problem",
+        "cost of articles",
+        "two digit number",
+        "boat stream"
+       ]
+      }
+     },
+     "Quadratic Equations": {
+      "Solving Quadratic Equations": {
+       "description": "Factorisation, completing the square and quadratic formula.",
+       "keywords": [
+        "quadratic equation",
+        "roots",
+        "factorisation",
+        "completing the square",
+        "quadratic formula",
+        "solve for x",
+        "ax2+bx+c",
+        "standard form",
+        "real roots",
+        "find the roots"
+       ]
+      },
+      "Nature of Roots and Applications": {
+       "description": "Discriminant and word problems leading to quadratic equations.",
+       "keywords": [
+        "discriminant",
+        "nature of roots",
+        "equal roots",
+        "real and distinct",
+        "no real roots",
+        "value of k",
+        "word problem",
+        "train speed",
+        "area of rectangle",
+        "consecutive integers",
+        "b2-4ac"
+       ]
+      }
+     },
+     "Arithmetic Progressions": {
+      "nth Term of an AP": {
+       "description": "General term and common difference of an arithmetic progression.",
+       "keywords": [
+        "arithmetic progression",
+        "ap",
+        "common difference",
+        "nth term",
+        "first term",
+        "a+(n-1)d",
+        "which term",
+        "sequence",
+        "general term",
+        "find the term",
+        "last term"
+       ]
+      },
+      "Sum of First n Terms of an AP": {
+       "description": "Sum formula of an AP and its applications.",
+       "keywords": [
+        "sum of n terms",
+        "sum of first n terms",
+        "sn",
+        "sum of ap",
+        "sum of natural numbers",
+        "sum of odd numbers",
+        "installment",
+        "find the sum",
+        "number of terms",
+        "arithmetic series",
+        "total"
+       ]
+      }
+     },
+     "Triangles": {
+      "Similar Triangles and Criteria": {
+       "description": "Similarity criteria AA, SAS, SSS for triangles.",
+       "keywords": [
+        "similar triangles",
+        "similarity criterion",
+        "aa similarity",
+        "sss similarity",
+        "sas similarity",
+        "proportional sides",
+        "corresponding angles",
+        "congruent",
+        "prove similar",
+        "parallel to base",
+        "ratio of sides"
+       ]
+      },
+      "Basic Proportionality and Pythagoras Theorem": {
+       "description": "Thales theorem, area ratios and Pythagoras theorem with proofs.",
+       "keywords": [
+        "basic proportionality theorem",
+        "thales theorem",
+        "bpt",
+        "pythagoras theorem",
+        "hypotenuse",
+        "right triangle",
+        "ratio of areas",
+        "midpoint",
+        "converse",
+        "proof of theorem",
+        "square of hypotenuse"
+       ]
+      }
+     },
+     "Coordinate Geometry": {
+      "Distance and Section Formula": {
+       "description": "Distance between points and the section formula.",
+       "keywords": [
+        "distance formula",
+        "section formula",
+        "internal division",
+        "ratio",
+        "coordinates",
+        "midpoint formula",
+        "collinear points",
+        "find the point",
+        "point divides the line",
+        "x-axis",
+        "y-axis"
+       ]
+      },
+      "Area of a Triangle in the Plane": {
+       "description": "Area of a triangle using coordinates of vertices.",
+       "keywords": [
+        "area of triangle",
+        "vertices",
+        "coordinates of vertices",
+        "area of quadrilateral",
+        "collinear",
+        "plane",
+        "vertices of triangle",
+        "find k",
+        "determinant method",
+        "centroid",
+        "cartesian plane"
+       ]
+      }
+     },
+     "Introduction to Trigonometry": {
+      "Trigonometric Ratios": {
+       "description": "Define sine, cosine, tangent and find ratios of specific angles.",
+       "keywords": [
+        "trigonometric ratios",
+        "sin",
+        "cos",
+        "tan",
+        "sec",
+        "cosec",
+        "cot",
+        "right angled triangle",
+        "ratio of angles",
+        "value of sin 30",
+        "45 degrees",
+        "60 degrees"
+       ]
+      },
+      "Trigonometric Identities": {
+       "description": "Prove identities and simplify expressions using complementary angles.",
+       "keywords": [
+        "trigonometric identity",
+        "sin2 + cos2 = 1",
+        "prove that",
+        "complementary angles",
+        "sec2 - tan2",
+        "simplify",
+        "evaluate",
+        "identity",
+        "1 + tan2",
+        "cosec2",
+        "show that"
+       ]
+      }
+     },
+     "Some Applications of Trigonometry": {
+      "Heights and Distances": {
+       "description": "Angle of elevation and depression problems.",
+       "keywords": [
+        "angle of elevation",
+        "angle of depression",
+        "height of tower",
+        "tower",
+        "building",
+        "line of sight",
+        "shadow",
+        "flagpole",
+        "distance from the foot",
+        "tree",
+        "observer",
+        "kite"
+       ]
+      }
+     },
+     "Circles": {
+      "Tangent to a Circle": {
+       "description": "Properties of tangents drawn from an external point.",
+       "keywords": [
+        "tangent",
+        "tangent to a circle",
+        "point of contact",
+        "external point",
+        "length of tangent",
+        "radius perpendicular tangent",
+        "secant",
+        "pair of tangents",
+        "equal tangents",
+        "touches the circle",
+        "concentric circles"
+       ]
+      }
+     },
+     "Areas Related to Circles": {
+      "Area of Sectors and Segments": {
+       "description": "Perimeter and area of sector, segment and combinations of figures.",
+       "keywords": [
+        "sector",
+        "segment",
+        "minor sector",
+        "major segment",
+        "arc length",
+        "area of sector",
+        "angle of sector",
+        "circumference",
+        "radius",
+        "quadrant",
+        "shaded region",
+        "perimeter of sector"
+       ]
+      }
+     },
+     "Surface Areas and Volumes": {
+      "Combinations of Solids": {
+       "description": "Surface area and volume of combined solids and conversion of solids.",
+       "keywords": [
+        "surface area",
+        "volume",
+        "cone",
+        "cylinder",
+        "sphere",
+        "hemisphere",
+        "frustum",
+        "combination of solids",
+        "melted and recast",
+        "curved surface area",
+        "total surface area",
+        "capacity"
+       ]
+      }
+     },
+     "Statistics": {
+      "Mean, Median and Mode of Grouped Data": {
+       "description": "Compute measures of central tendency for grouped frequency data.",
+       "keywords": [
+        "mean",
+        "median",
+        "mode",
+        "grouped data",
+        "frequency distribution",
+        "class interval",
+        "modal class",
+        "cumulative frequency",
+        "assumed mean",
+        "step deviation",
+        "ogive"
+       ]
+      }
+     },
+     "Probability": {
+      "Classical Probability": {
+       "description": "Probability of simple events with cards, dice and coins.",
+       "keywords": [
+        "probability",
+        "event",
+        "outcome",
+        "sample space",
+        "favourable outcomes",
+        "dice",
+        "deck of cards",
+        "coin tossed",
+        "random",
+        "bag contains balls",
+        "equally likely"
+       ]
+      }
+     }
+    },
+    "Science": {
+     "Chemical Reactions and Equations": {
+      "Balancing and Types of Reactions": {
+       "description": "Balanced equations and combination, decomposition, displacement, redox reactions.",
+       "keywords": [
+        "chemical equation",
+        "balanced equation",
+        "combination reaction",
+        "decomposition reaction",
+        "displacement reaction",
+        "double displacement",
+        "precipitation",
+        "oxidation",
+        "reduction",
+        "redox",
+        "exothermic",
+        "endothermic",
+        "rancidity",
+        "corrosion"
+       ]
+      }
+     },
+     "Acids, Bases and Salts": {
+      "Acids, Bases, pH and Indicators": {
+       "description": "Properties of acids and bases, pH scale and indicators.",
+       "keywords": [
+        "acid",
+        "base",
+        "ph scale",
+        "indicator",
+        "litmus",
+        "phenolphthalein",
+        "neutralisation",
+        "strong acid",
+        "weak acid",
+        "hydrogen ions",
+        "antacid",
+        "tooth decay"
+       ]
+      },
+      "Important Salts and Their Uses": {
+       "description": "Preparation and uses of sodium hydroxide, bleaching powder, baking soda, washing soda, plaster of paris.",
+       "keywords": [
+        "common salt",
+        "baking soda",
+        "washing soda",
+        "bleaching powder",
+        "plaster of paris",
+        "sodium hydroxide",
+        "chlor-alkali",
+        "water of crystallisation",
+        "sodium hydrogencarbonate",
+        "gypsum",
+        "crystalline salt"
+       ]
+      }
+     },
+     "Metals and Non-metals": {
+      "Properties and Reactivity Series": {
+       "description": "Physical and chemical properties of metals and the reactivity series.",
+       "keywords": [
+        "metals",
+        "non-metals",
+        "reactivity series",
+        "malleable",
+        "ductile",
+        "displacement of metals",
+        "sonorous",
+        "amphoteric oxide",
+        "thermal conductor",
+        "react with water",
+        "react with acids"
+       ]
+      },
+      "Ionic Compounds, Extraction and Corrosion": {
+       "description": "Formation of ionic bonds, metallurgy and corrosion prevention.",
+       "keywords": [
+        "ionic bond",
+        "ionic compound",
+        "metallurgy",
+        "ore",
+        "roasting",
+        "calcination",
+        "refining",
+        "electrolytic refining",
+        "corrosion",
+        "rusting",
+        "galvanisation",
+        "alloy",
+        "thermite"
+       ]
+      }
+     },
+     "Carbon and its Compounds": {
+      "Covalent Bonding and Versatile Nature of Carbon": {
+       "description": "Covalent bond, catenation, allotropes, saturated and unsaturated hydrocarbons, nomenclature.",
+       "keywords": [
+        "covalent bond",
+        "catenation",
+        "tetravalency",
+        "allotropes of carbon",
+        "diamond",
+        "graphite",
+        "saturated hydrocarbon",
+        "unsaturated hydrocarbon",
+        "alkane",
+        "alkene",
+        "alkyne",
+        "homologous series",
+        "functional group",
+        "iupac nomenclature"
+       ]
+      },
+      "Chemical Properties of Carbon Compounds": {
+       "description": "Combustion, oxidation, addition, substitution; ethanol, ethanoic acid, soaps and detergents.",
+       "keywords": [
+        "ethanol",
+        "ethanoic acid",
+        "esterification",
+        "saponification",
+        "soap",
+        "detergent",
+        "micelle",
+        "combustion",
+        "addition reaction",
+        "substitution reaction",
+        "hydrogenation",
+        "vinegar",
+        "hard water"
+       ]
+      }
+     },
+     "Life Processes": {
+      "Nutrition and Respiration": {
+       "description": "Autotrophic and heterotrophic nutrition, digestion and respiration.",
+       "keywords": [
+        "photosynthesis",
+        "nutrition",
+        "autotroph",
+        "heterotroph",
+        "digestion",
+        "stomata",
+        "alimentary canal",
+        "enzymes",
+        "aerobic respiration",
+        "anaerobic respiration",
+        "breathing",
+        "alveoli",
+        "atp",
+        "villi"
+       ]
+      },
+      "Transportation and Excretion": {
+       "description": "Circulation in humans and plants, excretion.",
+       "keywords": [
+        "heart",
+        "blood",
+        "blood vessels",
+        "double circulation",
+        "lymph",
+        "xylem",
+        "phloem",
+        "translocation",
+        "transpiration",
+        "nephron",
+        "kidney",
+        "urine formation",
+        "dialysis",
+        "excretion"
+       ]
+      }
+     },
+     "Control and Coordination": {
+      "Nervous System and Plant Hormones": {
+       "description": "Reflex action, brain, neurons and hormone coordination in animals and plants.",
+       "keywords": [
+        "neuron",
+        "reflex arc",
+        "brain",
+        "spinal cord",
+        "synapse",
+        "tropism",
+        "auxin",
+        "gibberellin",
+        "cytokinin",
+        "abscisic acid",
+        "endocrine glands",
+        "insulin",
+        "thyroxine",
+        "adrenaline"
+       ]
+      }
+     },
+     "How do Organisms Reproduce?": {
+      "Asexual and Sexual Reproduction": {
+       "description": "Modes of reproduction in plants and humans.",
+       "keywords": [
+        "fission",
+        "budding",
+        "fragmentation",
+        "regeneration",
+        "vegetative propagation",
+        "spore formation",
+        "pollination",
+        "fertilisation",
+        "human reproductive system",
+        "menstruation",
+        "contraception",
+        "sexually transmitted diseases",
+        "flower"
+       ]
+      }
+     },
+     "Heredity and Evolution": {
+      "Mendel's Laws and Sex Determination": {
+       "description": "Inheritance of traits, dominant and recessive characters.",
+       "keywords": [
+        "heredity",
+        "mendel",
+        "dominant trait",
+        "recessive trait",
+        "monohybrid cross",
+        "dihybrid cross",
+        "genotype",
+        "phenotype",
+        "f1 generation",
+        "f2 generation",
+        "sex determination",
+        "chromosomes",
+        "genes",
+        "variation",
+        "speciation",
+        "evolution"
+       ]
+      }
+     },
+     "Light - Reflection and Refraction": {
+      "Reflection by Mirrors": {
+       "description": "Image formation, mirror formula and magnification for spherical mirrors.",
+       "keywords": [
+        "concave mirror",
+        "convex mirror",
+        "mirror formula",
+        "magnification",
+        "focal length",
+        "radius of curvature",
+        "real image",
+        "virtual image",
+        "ray diagram",
+        "centre of curvature",
+        "pole",
+        "principal axis"
+       ]
+      },
+      "Refraction and Lenses": {
+       "description": "Laws of refraction, refractive index, lens formula and power.",
+       "keywords": [
+        "refraction",
+        "refractive index",
+        "snell's law",
+        "convex lens",
+        "concave lens",
+        "lens formula",
+        "power of lens",
+        "dioptre",
+        "focus",
+        "optical centre",
+        "speed of light in medium",
+        "magnification"
+       ]
+      }
+     },
+     "Human Eye and Colourful World": {
+      "Eye Defects and Atmospheric Refraction": {
+       "description": "Myopia, hypermetropia, presbyopia, dispersion, scattering.",
+       "keywords": [
+        "human eye",
+        "myopia",
+        "hypermetropia",
+        "presbyopia",
+        "cornea",
+        "retina",
+        "accommodation",
+        "dispersion",
+        "prism",
+        "rainbow",
+        "tyndall effect",
+        "scattering of light",
+        "twinkling of stars",
+        "near point"
+       ]
+      }
+     },
+     "Electricity": {
+      "Ohm's Law and Resistance": {
+       "description": "Potential difference, current, Ohm's law and resistivity.",
+       "keywords": [
+        "electric current",
+        "potential difference",
+        "ohm's law",
+        "resistance",
+        "resistivity",
+        "ammeter",
+        "voltmeter",
+        "rheostat",
+        "vi graph",
+        "ampere",
+        "volt",
+        "coulomb",
+        "conductor"
+       ]
+      },
+      "Circuits, Heating Effect and Power": {
+       "description": "Series and parallel combinations, Joule heating, electric power and energy.",
+       "keywords": [
+        "series circuit",
+        "parallel circuit",
+        "equivalent resistance",
+        "joule's law",
+        "heating effect",
+        "electric power",
+        "electric energy",
+        "kilowatt hour",
+        "fuse",
+        "watt",
+        "electric bulb",
+        "heater"
+       ]
+      }
+     },
+     "Magnetic Effects of Electric Current": {
+      "Magnetic Field and Electromagnetic Induction": {
+       "description": "Field lines, force on conductors, motor, generator, domestic circuits.",
+       "keywords": [
+        "magnetic field",
+        "field lines",
+        "solenoid",
+        "right hand thumb rule",
+        "fleming's left hand rule",
+        "electric motor",
+        "electromagnetic induction",
+        "generator",
+        "ac",
+        "dc",
+        "domestic circuit",
+        "earthing",
+        "short circuit",
+        "galvanometer"
+       ]
+      }
+     },
+     "Our Environment": {
+      "Ecosystem and Environmental Issues": {
+       "description": "Food chains, trophic levels, ozone and waste management.",
+       "keywords": [
+        "ecosystem",
+        "food chain",
+        "food web",
+        "trophic level",
+        "producers",
+        "consumers",
+        "decomposers",
+        "ten percent law",
+        "biodegradable",
+        "non-biodegradable",
+        "ozone layer",
+        "cfc",
+        "waste management",
+        "biomagnification"
+       ]
+      }
+     }
+    }
+   },
+   "12": {
+    "Physics": {
+     "Electric Charges and Fields": {
+      "Coulomb's Law and Electric Field": {
+       "description": "Charge, Coulomb force, electric field and dipoles.",
+       "keywords": [
+        "electric charge",
+        "coulomb's law",
+        "electric field",
+        "field lines",
+        "electric dipole",
+        "dipole moment",
+        "superposition",
+        "charge quantisation",
+        "torque on dipole",
+        "point charge",
+        "force between charges"
+       ]
+      },
+      "Gauss's Law": {
+       "description": "Electric flux and applications of Gauss's theorem.",
+       "keywords": [
+        "gauss's law",
+        "electric flux",
+        "gaussian surface",
+        "infinite wire",
+        "infinite plane sheet",
+        "charged shell",
+        "uniformly charged sphere",
+        "flux through surface",
+        "charge density",
+        "enclosed charge"
+       ]
+      }
+     },
+     "Electrostatic Potential and Capacitance": {
+      "Electric Potential and Potential Energy": {
+       "description": "Potential due to charges, equipotential surfaces.",
+       "keywords": [
+        "electric potential",
+        "potential energy",
+        "equipotential surface",
+        "potential difference",
+        "potential due to dipole",
+        "work done in moving charge",
+        "electron volt",
+        "potential of point charge",
+        "potential gradient",
+        "volt",
+        "potential at a point"
+       ]
+      },
+      "Capacitors and Dielectrics": {
+       "description": "Capacitance, combinations and dielectrics.",
+       "keywords": [
+        "capacitor",
+        "capacitance",
+        "parallel plate capacitor",
+        "dielectric",
+        "dielectric constant",
+        "series combination",
+        "parallel combination",
+        "energy stored in capacitor",
+        "polarisation",
+        "farad",
+        "van de graaff"
+       ]
+      }
+     },
+     "Current Electricity": {
+      "Drift Velocity, Ohm's Law and Resistivity": {
+       "description": "Microscopic view of current and conductors.",
+       "keywords": [
+        "drift velocity",
+        "relaxation time",
+        "mobility",
+        "ohm's law",
+        "resistivity",
+        "conductivity",
+        "temperature dependence",
+        "electric current",
+        "colour code of resistors",
+        "current density",
+        "free electrons"
+       ]
+      },
+      "Kirchhoff's Rules and Bridges": {
+       "description": "Cells, internal resistance, Kirchhoff's laws, Wheatstone bridge, potentiometer, meter bridge.",
+       "keywords": [
+        "kirchhoff's rules",
+        "junction rule",
+        "loop rule",
+        "wheatstone bridge",
+        "meter bridge",
+        "potentiometer",
+        "internal resistance",
+        "emf",
+        "terminal voltage",
+        "cells in series",
+        "cells in parallel",
+        "balance point"
+       ]
+      }
+     },
+     "Moving Charges and Magnetism": {
+      "Biot-Savart Law and Ampere's Law": {
+       "description": "Magnetic field due to currents, solenoid and toroid.",
+       "keywords": [
+        "biot-savart law",
+        "ampere's circuital law",
+        "magnetic field due to current",
+        "circular loop",
+        "straight wire",
+        "solenoid",
+        "toroid",
+        "magnetic field at centre",
+        "current carrying conductor",
+        "permeability of free space"
+       ]
+      },
+      "Lorentz Force, Cyclotron and Galvanometer": {
+       "description": "Force on charges and conductors, torque, cyclotron, galvanometer conversion.",
+       "keywords": [
+        "lorentz force",
+        "cyclotron",
+        "force on current carrying wire",
+        "torque on current loop",
+        "moving coil galvanometer",
+        "ammeter conversion",
+        "voltmeter conversion",
+        "magnetic moment",
+        "helical path",
+        "velocity selector",
+        "shunt"
+       ]
+      }
+     },
+     "Magnetism and Matter": {
+      "Magnetic Properties of Materials": {
+       "description": "Bar magnet, earth's magnetism, para, dia, ferromagnetic materials.",
+       "keywords": [
+        "bar magnet",
+        "magnetic dipole",
+        "earth's magnetism",
+        "magnetic declination",
+        "dip angle",
+        "diamagnetic",
+        "paramagnetic",
+        "ferromagnetic",
+        "hysteresis",
+        "susceptibility",
+        "permeability",
+        "magnetic field lines",
+        "curie temperature"
+       ]
+      }
+     },
+     "Electromagnetic Induction": {
+      "Faraday's and Lenz's Laws": {
+       "description": "Induced emf, motional emf, eddy currents.",
+       "keywords": [
+        "faraday's law",
+        "lenz's law",
+        "induced emf",
+        "magnetic flux",
+        "motional emf",
+        "eddy currents",
+        "induced current",
+        "change in flux",
+        "direction of induced current",
+        "weber",
+        "rotating rod"
+       ]
+      },
+      "Inductance and AC Generator": {
+       "description": "Self and mutual inductance and the AC generator.",
+       "keywords": [
+        "self inductance",
+        "mutual inductance",
+        "henry",
+        "inductor",
+        "coil",
+        "solenoid inductance",
+        "ac generator",
+        "energy stored in inductor",
+        "coefficient of coupling",
+        "back emf"
+       ]
+      }
+     },
+     "Alternating Current": {
+      "AC Circuits and Resonance": {
+       "description": "LCR series circuit, impedance, resonance, power factor.",
+       "keywords": [
+        "alternating current",
+        "rms value",
+        "reactance",
+        "impedance",
+        "lcr circuit",
+        "resonance",
+        "quality factor",
+        "power factor",
+        "phasor",
+        "capacitive reactance",
+        "inductive reactance",
+        "average power",
+        "wattless current"
+       ]
+      },
+      "Transformers": {
+       "description": "Principle, working and efficiency of transformers.",
+       "keywords": [
+        "transformer",
+        "step up",
+        "step down",
+        "primary coil",
+        "secondary coil",
+        "turns ratio",
+        "efficiency",
+        "energy losses",
+        "core",
+        "power transmission",
+        "mutual induction principle"
+       ]
+      }
+     },
+     "Electromagnetic Waves": {
+      "Displacement Current and EM Spectrum": {
+       "description": "Maxwell's displacement current and the spectrum.",
+       "keywords": [
+        "displacement current",
+        "electromagnetic waves",
+        "em spectrum",
+        "gamma rays",
+        "x-rays",
+        "ultraviolet",
+        "infrared",
+        "microwaves",
+        "radio waves",
+        "maxwell",
+        "speed of light",
+        "transverse wave",
+        "oscillating fields"
+       ]
+      }
+     },
+     "Ray Optics and Optical Instruments": {
+      "Reflection, Refraction and Lenses": {
+       "description": "Mirror and lens formulae, total internal reflection, prism.",
+       "keywords": [
+        "total internal reflection",
+        "critical angle",
+        "refraction",
+        "lens maker's formula",
+        "thin lens",
+        "mirror formula",
+        "prism",
+        "angle of deviation",
+        "optical fibre",
+        "power of lens",
+        "combination of lenses",
+        "apparent depth"
+       ]
+      },
+      "Optical Instruments": {
+       "description": "Microscopes and telescopes.",
+       "keywords": [
+        "compound microscope",
+        "astronomical telescope",
+        "magnifying power",
+        "resolving power",
+        "objective",
+        "eyepiece",
+        "simple microscope",
+        "normal adjustment",
+        "near point",
+        "reflecting telescope",
+        "angular magnification"
+       ]
+      }
+     },
+     "Wave Optics": {
+      "Interference and Young's Double Slit": {
+       "description": "Huygens principle, coherent sources, fringe width.",
+       "keywords": [
+        "huygens principle",
+        "interference",
+        "young's double slit experiment",
+        "fringe width",
+        "coherent sources",
+        "constructive interference",
+        "destructive interference",
+        "path difference",
+        "wavefront",
+        "intensity",
+        "monochromatic"
+       ]
+      },
+      "Diffraction and Polarisation": {
+       "description": "Single-slit diffraction, polarisation, Brewster's law.",
+       "keywords": [
+        "diffraction",
+        "single slit",
+        "central maximum",
+        "polarisation",
+        "polaroid",
+        "brewster's law",
+        "malus law",
+        "plane polarised",
+        "unpolarised light",
+        "resolving",
+        "width of central maximum"
+       ]
+      }
+     },
+     "Dual Nature of Radiation and Matter": {
+      "Photoelectric Effect": {
+       "description": "Einstein's equation, work function, stopping potential.",
+       "keywords": [
+        "photoelectric effect",
+        "work function",
+        "threshold frequency",
+        "stopping potential",
+        "einstein's photoelectric equation",
+        "photon",
+        "photocurrent",
+        "kinetic energy of photoelectrons",
+        "intensity of light",
+        "photocell"
+       ]
+      },
+      "de Broglie Wavelength": {
+       "description": "Matter waves and Davisson-Germer experiment.",
+       "keywords": [
+        "de broglie wavelength",
+        "matter waves",
+        "davisson germer",
+        "wave nature of matter",
+        "momentum",
+        "electron diffraction",
+        "particle nature",
+        "wave particle duality",
+        "accelerated through potential",
+        "de broglie relation",
+        "kinetic energy"
+       ]
+      }
+     },
+     "Atoms": {
+      "Atomic Models and Hydrogen Spectrum": {
+       "description": "Rutherford, Bohr model and spectral series.",
+       "keywords": [
+        "rutherford scattering",
+        "alpha particle",
+        "bohr model",
+        "hydrogen spectrum",
+        "lyman series",
+        "balmer series",
+        "energy levels",
+        "orbit radius",
+        "ionisation energy",
+        "rydberg constant",
+        "spectral lines",
+        "impact parameter"
+       ]
+      }
+     },
+     "Nuclei": {
+      "Binding Energy and Radioactivity": {
+       "description": "Nuclear size, mass defect, decay law, fission and fusion.",
+       "keywords": [
+        "nucleus",
+        "binding energy",
+        "mass defect",
+        "radioactivity",
+        "half life",
+        "decay constant",
+        "alpha decay",
+        "beta decay",
+        "nuclear fission",
+        "nuclear fusion",
+        "mass number",
+        "isotopes",
+        "activity"
+       ]
+      }
+     },
+     "Semiconductor Electronics: Materials, Devices and Simple Circuits": {
+      "Semiconductors and Diodes": {
+       "description": "Intrinsic and extrinsic semiconductors, p-n junction, rectifiers, LED.",
+       "keywords": [
+        "semiconductor",
+        "intrinsic",
+        "extrinsic",
+        "p-type",
+        "n-type",
+        "p-n junction",
+        "diode",
+        "forward bias",
+        "reverse bias",
+        "rectifier",
+        "zener diode",
+        "led",
+        "photodiode",
+        "energy band",
+        "depletion region"
+       ]
+      },
+      "Logic Gates and Transistors": {
+       "description": "Digital logic and transistor action.",
+       "keywords": [
+        "logic gate",
+        "and gate",
+        "or gate",
+        "not gate",
+        "nand gate",
+        "nor gate",
+        "truth table",
+        "transistor",
+        "amplifier",
+        "common emitter",
+        "boolean",
+        "base",
+        "collector",
+        "emitter"
+       ]
+      }
+     }
+    },
+    "Chemistry": {
+     "Solutions": {
+      "Concentration and Colligative Properties": {
+       "description": "Molarity, molality, Raoult's law, colligative properties.",
+       "keywords": [
+        "molarity",
+        "molality",
+        "mole fraction",
+        "raoult's law",
+        "colligative properties",
+        "elevation of boiling point",
+        "depression of freezing point",
+        "osmotic pressure",
+        "vapour pressure",
+        "van't hoff factor",
+        "ideal solution",
+        "azeotrope",
+        "henry's law"
+       ]
+      }
+     },
+     "Electrochemistry": {
+      "Cells and Nernst Equation": {
+       "description": "Galvanic cells, electrode potentials, Nernst equation, conductance.",
+       "keywords": [
+        "galvanic cell",
+        "electrode potential",
+        "nernst equation",
+        "emf of cell",
+        "standard hydrogen electrode",
+        "conductivity",
+        "molar conductivity",
+        "kohlrausch's law",
+        "electrolytic cell",
+        "faraday's laws",
+        "fuel cell",
+        "corrosion",
+        "gibbs energy"
+       ]
+      }
+     },
+     "Chemical Kinetics": {
+      "Rate of Reaction and Order": {
+       "description": "Rate law, order, molecularity, half-life, Arrhenius equation.",
+       "keywords": [
+        "rate of reaction",
+        "rate law",
+        "order of reaction",
+        "molecularity",
+        "half life",
+        "first order reaction",
+        "zero order",
+        "rate constant",
+        "arrhenius equation",
+        "activation energy",
+        "catalyst",
+        "collision theory",
+        "integrated rate equation"
+       ]
+      }
+     },
+     "The d- and f- Block Elements": {
+      "Transition and Inner Transition Elements": {
+       "description": "Properties of d-block elements and lanthanoids, actinoids.",
+       "keywords": [
+        "transition elements",
+        "d-block",
+        "f-block",
+        "lanthanoids",
+        "actinoids",
+        "lanthanoid contraction",
+        "potassium permanganate",
+        "potassium dichromate",
+        "variable oxidation state",
+        "magnetic properties",
+        "catalytic properties",
+        "coloured ions",
+        "interstitial compounds"
+       ]
+      }
+     },
+     "Coordination Compounds": {
+      "Werner's Theory, Nomenclature and Bonding": {
+       "description": "Ligands, IUPAC naming, isomerism and crystal field theory.",
+       "keywords": [
+        "coordination compound",
+        "ligand",
+        "central metal ion",
+        "coordination number",
+        "werner's theory",
+        "iupac naming of complexes",
+        "isomerism",
+        "crystal field theory",
+        "valence bond theory",
+        "chelate",
+        "edta",
+        "geometrical isomerism",
+        "optical isomerism",
+        "hybridisation"
+       ]
+      }
+     },
+     "Haloalkanes and Haloarenes": {
+      "Nucleophilic Substitution and Elimination": {
+       "description": "SN1, SN2 mechanisms and reactions of alkyl and aryl halides.",
+       "keywords": [
+        "haloalkane",
+        "haloarene",
+        "sn1",
+        "sn2",
+        "nucleophilic substitution",
+        "elimination",
+        "alkyl halide",
+        "chlorobenzene",
+        "walden inversion",
+        "racemisation",
+        "grignard reagent",
+        "optical activity",
+        "finkelstein reaction",
+        "sandmeyer reaction"
+       ]
+      }
+     },
+     "Alcohols, Phenols and Ethers": {
+      "Preparation and Properties": {
+       "description": "Preparation, acidity, reactions of alcohols, phenols and ethers.",
+       "keywords": [
+        "alcohol",
+        "phenol",
+        "ether",
+        "williamson synthesis",
+        "dehydration",
+        "acidity of phenol",
+        "reimer tiemann reaction",
+        "kolbe's reaction",
+        "lucas test",
+        "esterification",
+        "oxidation of alcohols",
+        "hydroboration",
+        "primary alcohol",
+        "secondary alcohol"
+       ]
+      }
+     },
+     "Aldehydes, Ketones and Carboxylic Acids": {
+      "Carbonyl Compounds and Acids": {
+       "description": "Nucleophilic addition, named reactions, carboxylic acid properties.",
+       "keywords": [
+        "aldehyde",
+        "ketone",
+        "carboxylic acid",
+        "nucleophilic addition",
+        "aldol condensation",
+        "cannizzaro reaction",
+        "clemmensen reduction",
+        "wolff-kishner reduction",
+        "tollens' test",
+        "fehling's test",
+        "rosenmund reduction",
+        "hvz reaction",
+        "carbonyl group"
+       ]
+      }
+     },
+     "Amines": {
+      "Basic Strength, Diazonium Salts": {
+       "description": "Classification, basicity, Hinsberg test, diazonium salts.",
+       "keywords": [
+        "amine",
+        "primary amine",
+        "aniline",
+        "diazonium salt",
+        "basic strength",
+        "hinsberg test",
+        "gabriel phthalimide synthesis",
+        "hoffmann bromamide",
+        "carbylamine reaction",
+        "coupling reaction",
+        "azo dye",
+        "nitro compounds",
+        "alkylamine"
+       ]
+      }
+     },
+     "Biomolecules": {
+      "Carbohydrates, Proteins, Vitamins, Nucleic Acids": {
+       "description": "Structure and function of biomolecules.",
+       "keywords": [
+        "carbohydrate",
+        "glucose",
+        "fructose",
+        "sucrose",
+        "starch",
+        "cellulose",
+        "protein",
+        "amino acid",
+        "peptide bond",
+        "enzymes",
+        "vitamins",
+        "nucleic acids",
+        "dna",
+        "rna",
+        "denaturation",
+        "glycosidic linkage",
+        "zwitterion",
+        "hormones"
+       ]
+      }
+     }
+    },
+    "Mathematics": {
+     "Relations and Functions": {
+      "Types of Relations and Functions": {
+       "description": "Equivalence relations, one-one, onto, composition and inverse.",
+       "keywords": [
+        "relation",
+        "function",
+        "equivalence relation",
+        "reflexive",
+        "symmetric",
+        "transitive",
+        "one-one",
+        "onto",
+        "bijective",
+        "composition of functions",
+        "invertible function",
+        "binary operation",
+        "domain and range"
+       ]
+      }
+     },
+     "Inverse Trigonometric Functions": {
+      "Properties and Principal Values": {
+       "description": "Domain, range and identities of inverse trigonometric functions.",
+       "keywords": [
+        "inverse trigonometric",
+        "sin inverse",
+        "cos inverse",
+        "tan inverse",
+        "principal value",
+        "arcsin",
+        "domain and range",
+        "inverse trigonometric identities",
+        "simplify tan inverse",
+        "prove that inverse",
+        "branch"
+       ]
+      }
+     },
+     "Matrices": {
+      "Operations and Types of Matrices": {
+       "description": "Matrix algebra, transpose, symmetric matrices.",
+       "keywords": [
+        "matrix",
+        "matrices",
+        "order of matrix",
+        "transpose",
+        "symmetric matrix",
+        "skew symmetric",
+        "matrix multiplication",
+        "identity matrix",
+        "zero matrix",
+        "elementary operations",
+        "invertible matrix",
+        "scalar matrix",
+        "addition of matrices"
+       ]
+      }
+     },
+     "Determinants": {
+      "Determinants, Adjoint and Inverse": {
+       "description": "Properties, area, adjoint, inverse, linear systems.",
+       "keywords": [
+        "determinant",
+        "minor",
+        "cofactor",
+        "adjoint",
+        "inverse of a matrix",
+        "singular matrix",
+        "system of linear equations",
+        "consistent",
+        "cramer",
+        "area of triangle using determinant",
+        "properties of determinants",
+        "matrix method",
+        "expansion"
+       ]
+      }
+     },
+     "Continuity and Differentiability": {
+      "Continuity and Differentiation Techniques": {
+       "description": "Continuity, chain rule, implicit, logarithmic, parametric differentiation.",
+       "keywords": [
+        "continuity",
+        "differentiability",
+        "chain rule",
+        "implicit differentiation",
+        "logarithmic differentiation",
+        "parametric form",
+        "second order derivative",
+        "rolle's theorem",
+        "mean value theorem",
+        "left hand limit",
+        "right hand limit",
+        "derivative",
+        "exponential"
+       ]
+      }
+     },
+     "Application of Derivatives": {
+      "Rate of Change, Monotonicity and Optimisation": {
+       "description": "Increasing/decreasing functions, maxima/minima, tangents and normals.",
+       "keywords": [
+        "rate of change",
+        "increasing function",
+        "decreasing function",
+        "maxima",
+        "minima",
+        "tangent",
+        "normal",
+        "local maximum",
+        "critical point",
+        "approximation",
+        "optimisation",
+        "maximum area",
+        "maximum volume",
+        "second derivative test"
+       ]
+      }
+     },
+     "Integrals": {
+      "Integration Methods": {
+       "description": "Substitution, by parts, partial fractions, standard forms.",
+       "keywords": [
+        "integration",
+        "indefinite integral",
+        "substitution",
+        "integration by parts",
+        "partial fractions",
+        "standard integrals",
+        "integrate",
+        "evaluate the integral",
+        "trigonometric integral",
+        "antiderivative"
+       ]
+      },
+      "Definite Integrals": {
+       "description": "Properties and evaluation of definite integrals.",
+       "keywords": [
+        "definite integral",
+        "limits of integration",
+        "properties of definite integrals",
+        "fundamental theorem of calculus",
+        "evaluate definite",
+        "summation limit",
+        "even odd function integral",
+        "king property",
+        "upper limit",
+        "lower limit"
+       ]
+      }
+     },
+     "Application of Integrals": {
+      "Area Under Curves": {
+       "description": "Area bounded by curves, lines and axes.",
+       "keywords": [
+        "area under the curve",
+        "area bounded by",
+        "parabola",
+        "ellipse",
+        "circle area",
+        "area between two curves",
+        "region bounded",
+        "x-axis",
+        "y-axis",
+        "using integration",
+        "find the area"
+       ]
+      }
+     },
+     "Differential Equations": {
+      "Order, Degree and Solutions": {
+       "description": "Form and solve first-order differential equations.",
+       "keywords": [
+        "differential equation",
+        "order and degree",
+        "general solution",
+        "particular solution",
+        "variable separable",
+        "homogeneous differential equation",
+        "linear differential equation",
+        "integrating factor",
+        "formation of differential equation",
+        "initial condition",
+        "dy/dx"
+       ]
+      }
+     },
+     "Vector Algebra": {
+      "Vectors, Dot and Cross Product": {
+       "description": "Vector operations and products.",
+       "keywords": [
+        "vector",
+        "unit vector",
+        "position vector",
+        "dot product",
+        "scalar product",
+        "cross product",
+        "vector product",
+        "direction cosines",
+        "direction ratios",
+        "magnitude",
+        "section formula vector",
+        "projection",
+        "scalar triple product"
+       ]
+      }
+     },
+     "Three Dimensional Geometry": {
+      "Lines and Planes in Space": {
+       "description": "Equation of lines, planes, angles and distances.",
+       "keywords": [
+        "three dimensional",
+        "line in space",
+        "direction ratios",
+        "skew lines",
+        "shortest distance",
+        "plane",
+        "angle between two lines",
+        "angle between line and plane",
+        "distance of a point from a plane",
+        "equation of plane",
+        "cartesian equation",
+        "vector equation"
+       ]
+      }
+     },
+     "Linear Programming": {
+      "Graphical Method of LPP": {
+       "description": "Formulate and solve linear programming problems.",
+       "keywords": [
+        "linear programming",
+        "objective function",
+        "constraints",
+        "feasible region",
+        "corner point method",
+        "maximise",
+        "minimise",
+        "optimal solution",
+        "graphical method",
+        "unbounded region",
+        "lpp",
+        "manufacturing problem",
+        "diet problem"
+       ]
+      }
+     },
+     "Probability": {
+      "Conditional Probability and Distributions": {
+       "description": "Bayes' theorem, independence, random variables and binomial distribution.",
+       "keywords": [
+        "conditional probability",
+        "bayes' theorem",
+        "independent events",
+        "multiplication theorem",
+        "random variable",
+        "probability distribution",
+        "binomial distribution",
+        "mean and variance",
+        "total probability",
+        "bernoulli trials",
+        "expectation",
+        "urn problem"
+       ]
+      }
+     }
+    },
+    "Biology": {
+     "Sexual Reproduction in Flowering Plants": {
+      "Flower Structure, Pollination and Fertilisation": {
+       "description": "Pollination, double fertilisation, seed and fruit development.",
+       "keywords": [
+        "flower",
+        "pollination",
+        "double fertilisation",
+        "embryo sac",
+        "microsporangium",
+        "megasporangium",
+        "pollen grain",
+        "endosperm",
+        "apomixis",
+        "polyembryony",
+        "seed",
+        "fruit",
+        "self incompatibility"
+       ]
+      }
+     },
+     "Human Reproduction": {
+      "Gametogenesis, Fertilisation and Development": {
+       "description": "Male and female reproductive systems, gametogenesis, menstrual cycle, pregnancy.",
+       "keywords": [
+        "spermatogenesis",
+        "oogenesis",
+        "menstrual cycle",
+        "fertilisation",
+        "implantation",
+        "placenta",
+        "parturition",
+        "lactation",
+        "testis",
+        "ovary",
+        "uterus",
+        "hormones",
+        "gonadotropin",
+        "embryo"
+       ]
+      }
+     },
+     "Reproductive Health": {
+      "Contraception and Infertility": {
+       "description": "Birth control, STDs, MTP and assisted reproduction.",
+       "keywords": [
+        "contraception",
+        "iud",
+        "sexually transmitted diseases",
+        "infertility",
+        "ivf",
+        "zift",
+        "gift",
+        "mtp",
+        "amniocentesis",
+        "population explosion",
+        "birth control",
+        "reproductive health",
+        "assisted reproductive technology",
+        "lactational amenorrhea"
+       ]
+      }
+     },
+     "Principles of Inheritance and Variation": {
+      "Mendelian Genetics and Chromosomal Theory": {
+       "description": "Laws of inheritance, linkage, sex-linked and chromosomal disorders.",
+       "keywords": [
+        "mendel's laws",
+        "monohybrid cross",
+        "dihybrid",
+        "incomplete dominance",
+        "codominance",
+        "blood groups",
+        "linkage",
+        "crossing over",
+        "sex linked",
+        "haemophilia",
+        "down's syndrome",
+        "turner's syndrome",
+        "pedigree analysis",
+        "test cross"
+       ]
+      }
+     },
+     "Molecular Basis of Inheritance": {
+      "DNA Replication, Transcription and Translation": {
+       "description": "Structure of DNA, central dogma, genetic code, lac operon.",
+       "keywords": [
+        "dna replication",
+        "transcription",
+        "translation",
+        "genetic code",
+        "lac operon",
+        "central dogma",
+        "trna",
+        "mrna",
+        "rna polymerase",
+        "hershey chase",
+        "human genome project",
+        "dna fingerprinting",
+        "nucleotide",
+        "semiconservative"
+       ]
+      }
+     },
+     "Evolution": {
+      "Origin of Life and Mechanisms of Evolution": {
+       "description": "Evidence, Darwin's theory, Hardy-Weinberg principle.",
+       "keywords": [
+        "evolution",
+        "natural selection",
+        "darwin",
+        "hardy-weinberg",
+        "adaptive radiation",
+        "homologous organs",
+        "analogous organs",
+        "fossils",
+        "miller's experiment",
+        "human evolution",
+        "genetic drift",
+        "speciation",
+        "mutation"
+       ]
+      }
+     },
+     "Human Health and Disease": {
+      "Pathogens, Immunity and Cancer": {
+       "description": "Common diseases, immune system, AIDS, cancer, drug abuse.",
+       "keywords": [
+        "pathogen",
+        "immunity",
+        "antibody",
+        "vaccine",
+        "aids",
+        "hiv",
+        "cancer",
+        "malaria",
+        "typhoid",
+        "innate immunity",
+        "acquired immunity",
+        "allergy",
+        "drug abuse",
+        "interferon",
+        "autoimmunity"
+       ]
+      }
+     },
+     "Microbes in Human Welfare": {
+      "Microbes in Food, Industry and Sewage Treatment": {
+       "description": "Fermentation, biogas, biofertilisers.",
+       "keywords": [
+        "microbes",
+        "fermentation",
+        "sewage treatment",
+        "biogas",
+        "biofertiliser",
+        "lactobacillus",
+        "yeast",
+        "antibiotics",
+        "rhizobium",
+        "bio control agents",
+        "penicillin",
+        "curd",
+        "bioactive molecules",
+        "activated sludge"
+       ]
+      }
+     },
+     "Biotechnology: Principles and Processes": {
+      "Recombinant DNA Technology": {
+       "description": "Restriction enzymes, vectors, PCR, bioreactors.",
+       "keywords": [
+        "recombinant dna",
+        "restriction enzyme",
+        "vector",
+        "plasmid",
+        "pcr",
+        "gel electrophoresis",
+        "bioreactor",
+        "cloning vector",
+        "ligase",
+        "competent host",
+        "downstream processing",
+        "palindromic sequence",
+        "selectable marker"
+       ]
+      }
+     },
+     "Biotechnology and its Applications": {
+      "Applications in Agriculture and Medicine": {
+       "description": "Bt crops, gene therapy, transgenic animals, biopiracy.",
+       "keywords": [
+        "bt cotton",
+        "transgenic animals",
+        "gene therapy",
+        "rna interference",
+        "insulin production",
+        "biopiracy",
+        "genetically modified organisms",
+        "golden rice",
+        "molecular diagnosis",
+        "elisa",
+        "biosafety",
+        "patent",
+        "pest resistant"
+       ]
+      }
+     },
+     "Organisms and Populations": {
+      "Population Ecology and Interactions": {
+       "description": "Adaptations, population attributes, species interactions.",
+       "keywords": [
+        "population",
+        "birth rate",
+        "death rate",
+        "logistic growth",
+        "exponential growth",
+        "carrying capacity",
+        "adaptation",
+        "mutualism",
+        "predation",
+        "competition",
+        "parasitism",
+        "commensalism",
+        "age pyramid",
+        "life history"
+       ]
+      }
+     },
+     "Ecosystem": {
+      "Energy Flow and Productivity": {
+       "description": "Productivity, decomposition, energy flow, ecological pyramids, nutrient cycling.",
+       "keywords": [
+        "ecosystem",
+        "primary productivity",
+        "decomposition",
+        "energy flow",
+        "ecological pyramid",
+        "nutrient cycling",
+        "ecological succession",
+        "trophic level",
+        "carbon cycle",
+        "gpp npp",
+        "detritus",
+        "food chain",
+        "standing crop"
+       ]
+      }
+     },
+     "Biodiversity and Conservation": {
+      "Patterns, Loss and Conservation of Biodiversity": {
+       "description": "Biodiversity types, hot spots, in situ and ex situ conservation.",
+       "keywords": [
+        "biodiversity",
+        "species diversity",
+        "hotspots",
+        "endangered species",
+        "in situ conservation",
+        "ex situ conservation",
+        "national park",
+        "sacred groves",
+        "extinction",
+        "species area relationship",
+        "invasive species",
+        "alien species",
+        "genetic diversity"
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

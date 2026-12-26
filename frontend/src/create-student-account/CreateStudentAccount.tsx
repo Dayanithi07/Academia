@@ -143,6 +143,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
 
   const [localOtpSent, setLocalOtpSent] = useState(false);
   const [localOtpVerified, setLocalOtpVerified] = useState(false);
+  const [otpLocalError, setOtpLocalError] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [localSubmitting, setLocalSubmitting] = useState(false);
   const [localSubmitted, setLocalSubmitted] = useState(false);
@@ -151,7 +152,8 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
   const effectiveOtpVerified = controlledOtpVerified ?? localOtpVerified;
   const effectiveSubmitted = isSubmitted || localSubmitted;
   const busy = isLoading || localSubmitting;
-  const activeError = error ?? localError;
+  const otpError = !effectiveOtpVerified ? (otpLocalError ?? error) : null;
+  const activeError = effectiveOtpVerified ? (localError ?? error) : localError;
 
   const filteredTeachers = useMemo(() => {
     if (!schoolId) return teachers;
@@ -186,10 +188,11 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
 
   const handleSendOtpClick = async () => {
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setLocalError('Please enter a valid institutional email address.');
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setOtpLocalError('Please enter a valid email address.');
       return;
     }
+    setOtpLocalError(null);
     setLocalError(null);
     if (controlledOtpVerified === undefined) {
       setLocalOtpVerified(false);
@@ -203,21 +206,26 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
   const handleVerifyOtpClick = async () => {
     const trimmedEmail = email.trim();
     const cleanedOtp = otp.replace(/\D/g, '').slice(0, 6);
-    if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setLocalError('Enter your email address before verifying the OTP.');
+    if (!trimmedEmail) {
+      setOtpLocalError('Enter your email address before verifying the OTP.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setOtpLocalError('Please enter a valid email address before verifying the OTP.');
       return;
     }
     if (cleanedOtp.length !== 6) {
-      setLocalError('Enter the 6-digit verification code sent to your email.');
+      setOtpLocalError('Enter the 6-digit verification code sent to your email.');
       return;
     }
+    setOtpLocalError(null);
     setLocalError(null);
     const result = await onVerifyOtp(trimmedEmail, cleanedOtp);
     if (controlledOtpVerified === undefined) {
       setLocalOtpVerified(result !== false);
     }
     if (result === false) {
-      setLocalError('Invalid OTP code. Please check your inbox and try again.');
+      setOtpLocalError('Invalid OTP code. Please check your inbox and try again.');
     }
   };
 
@@ -434,7 +442,9 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
               </span>
             </div>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Verify your email via OTP, then submit your {role.toLowerCase()} profile for admin approval.
+              {effectiveOtpVerified
+                ? `Complete your ${role.toLowerCase()} profile below for admin approval.`
+                : 'Request an account in two quick steps.'}
             </p>
           </header>
 
@@ -464,6 +474,11 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
             </div>
           ) : (
             <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+              {!effectiveOtpVerified && (
+                <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant px-3 py-2 rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline/60 dark:border-dark-outline/60">
+                  Step 1 of 2: Verify your email above to unlock school, profile, and password fields.
+                </p>
+              )}
               {/* Step 1: Email & OTP */}
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
@@ -478,6 +493,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                       disabled={busy || isSendingOtp || resendCooldown > 0}
                       onChange={(e) => {
                         setEmail(e.target.value);
+                        if (otpLocalError) setOtpLocalError(null);
                         if (localError) setLocalError(null);
                       }}
                       placeholder="name@school.edu.in"
@@ -512,6 +528,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                       disabled={busy || isVerifyingOtp || effectiveOtpVerified}
                       onChange={(e) => {
                         setOtp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                        if (otpLocalError) setOtpLocalError(null);
                         if (localError) setLocalError(null);
                       }}
                       placeholder="000000"
@@ -520,8 +537,14 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                     <button
                       type="button"
                       onClick={() => void handleVerifyOtpClick()}
-                      disabled={busy || isVerifyingOtp || effectiveOtpVerified}
-                      className="px-4 py-2 rounded-lg bg-light-accent dark:bg-dark-accent text-light-on-accent dark:text-dark-on-accent hover:opacity-90 font-label text-label-md whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed transition-opacity cursor-pointer"
+                      disabled={
+                        busy ||
+                        isVerifyingOtp ||
+                        effectiveOtpVerified ||
+                        !effectiveOtpSent ||
+                        otp.replace(/\D/g, '').length !== 6
+                      }
+                      className="px-4 py-2 rounded-lg bg-light-accent dark:bg-dark-accent text-light-on-accent dark:text-dark-on-accent hover:opacity-90 font-label text-label-md whitespace-nowrap shrink-0 inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer"
                     >
                       {isVerifyingOtp && (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -534,9 +557,9 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                       {otpHelperText}
                     </span>
                   )}
-                  {error && !effectiveOtpVerified && (
-                    <p className="font-body text-body-sm text-red-600 dark:text-red-400">
-                      {error}
+                  {otpError && (
+                    <p role="alert" className="font-body text-body-sm text-red-600 dark:text-red-400">
+                      {otpError}
                     </p>
                   )}
                 </div>

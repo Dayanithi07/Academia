@@ -173,10 +173,22 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
         </article>
 
         {/* Card 3: Weak Topic Alert (only when real attempt data exists) */}
-        <article className="bg-light-warning-tint dark:bg-dark-warning-tint border border-light-warning/30 dark:border-dark-warning/30 rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm lg:gap-gutter-md">
+        <article
+          className={`rounded-md p-gutter-md lg:p-gutter-lg flex flex-col justify-between gap-gutter-sm lg:gap-gutter-md border ${
+            topWeakTopic
+              ? 'bg-light-warning-tint dark:bg-dark-warning-tint border-light-warning/30 dark:border-dark-warning/30'
+              : 'bg-light-surface-container dark:bg-dark-surface-container border-light-outline dark:border-dark-outline'
+          }`}
+        >
           <div className="flex flex-col gap-gutter-xs">
             <div className="flex items-center justify-between gap-gutter-sm">
-              <span className="font-label text-label-md text-light-on-warning-tint dark:text-dark-on-warning-tint">
+              <span
+                className={`font-label text-label-md ${
+                  topWeakTopic
+                    ? 'text-light-on-warning-tint dark:text-dark-on-warning-tint'
+                    : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                }`}
+              >
                 Weak Topic Alert
               </span>
               {topWeakTopic && (
@@ -185,10 +197,20 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
                 </span>
               )}
             </div>
-            <h3 className="font-title text-title-md lg:text-title-lg text-light-on-warning-tint dark:text-dark-on-warning-tint">
+            <h3
+              className={`font-title text-title-md lg:text-title-lg ${
+                topWeakTopic ? 'text-light-on-warning-tint dark:text-dark-on-warning-tint' : ''
+              }`}
+            >
               {topWeakTopic ? topWeakTopic.topic : 'No weak topics yet'}
             </h3>
-            <p className="font-body text-body-sm text-light-on-warning-tint dark:text-dark-on-warning-tint">
+            <p
+              className={`font-body text-body-sm ${
+                topWeakTopic
+                  ? 'text-light-on-warning-tint dark:text-dark-on-warning-tint'
+                  : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+              }`}
+            >
               {topWeakTopic
                 ? `Carries ${topWeakTopic.boardWeightagePercent}% board weightage.`
                 : 'Submit an examination and the topics that need practice will appear here.'}
@@ -263,7 +285,7 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({
               Approved Question Bank Quick Access
             </h2>
             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Explore HOD-verified previous year and sample board questions by subject and difficulty.
+              Explore teacher- &amp; school-verified previous year and sample board questions by subject and difficulty.
             </p>
             <button
               type="button"

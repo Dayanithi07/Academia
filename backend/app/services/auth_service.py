@@ -19,8 +19,15 @@ _DUMMY_HASH = hash_password("no-such-account")
 
 
 def _create_refresh_token(user_id: str, session_id: str) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-    payload = {"sub": user_id, "sid": session_id, "type": "refresh", "exp": expire}
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+    payload = {
+        "sub": user_id,
+        "sid": session_id,
+        "type": "refresh",
+        "iat": now.timestamp(),
+        "exp": expire,
+    }
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
@@ -86,6 +93,11 @@ class AuthService:
         payload = _read_refresh_token(refresh_token)
         if await session_store.is_session_revoked(payload["sid"]):
             raise _unauthorized("Session has ended")
+        changed_at = await session_store.get_password_changed_at(payload["sub"])
+        if changed_at is not None:
+            iat = payload.get("iat")
+            if iat is None or float(iat) < changed_at:
+                raise _unauthorized("Session has ended due to password reset")
         # Role, school and status come from the database, never from the old token.
         user = await self.users.get_by_id(UUID(payload["sub"]))
         if not user or user.status != "Active":
@@ -111,5 +123,6 @@ class AuthService:
             raise invalid
         user.password_hash = await asyncio.to_thread(hash_password, password)
         await self.users.save(user)
+        await session_store.set_password_changed_at(str(user.id))
         invalidate_user_cache(str(user.id))
         return user

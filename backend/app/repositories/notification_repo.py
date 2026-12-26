@@ -1,8 +1,12 @@
+import logging
 from uuid import UUID
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.notification import Notification
+
+
+log = logging.getLogger(__name__)
 
 
 class NotificationRepository:
@@ -83,3 +87,15 @@ class NotificationRepository:
         await self.db.commit()
         await self.db.refresh(notif)
         return notif
+
+    async def emit_safe(self, **kwargs) -> Notification | None:
+        """Like emit, but a notification failure never fails the caller's request."""
+        try:
+            return await self.emit(**kwargs)
+        except Exception as exc:  # noqa: BLE001 - log the type only, never the payload
+            log.warning("notification emit failed: %s", type(exc).__name__)
+            try:
+                await self.db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            return None

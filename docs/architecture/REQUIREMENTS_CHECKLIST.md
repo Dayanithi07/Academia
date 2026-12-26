@@ -18,7 +18,7 @@
 - [x] **FR-2.2:** Asynchronous Celery ingestion (`worker/tasks/ingest_paper.py`) via Aiven Valkey: PDF text + OCR fallback (`extractor.py`), question splitting with `gemini-2.5-flash` fallback (`splitter.py`), syllabus classification (`classifier.py`), and `pgvector` cosine duplicate detection (`detector.py`).
 - [x] **FR-2.3:** Teacher review/correction of extracted questions and submission to HOD (`teacher_papers.py`).
 - [x] **FR-2.4:** HOD approval/rejection queue and duplicate review (`Retained` / `Flagged`) (`hod.py`).
-- [x] **FR-2.5:** Approved-only + active-grant Question Bank browser (`question_bank.py`).
+- [x] **FR-2.5:** Approved-only + active-grant Question Bank browser (`question_bank.py`), Sample Papers & Study Materials resource library (`teacher_papers.py`, `ResourceLibrarySection.tsx`), and important-question flagging/PDF export (`exports.py`).
 
 ### 1.3 Board-Pattern Exam Engine & Analytics
 - [x] **FR-3.1:** Teacher exam assembly by marks/chapter weightage, publish, subjective script grading, and result finalization (`teacher_exams.py`).
@@ -41,6 +41,6 @@
 - [ ] **NFR-2.3:** Live integration tests against Aiven PostgreSQL verifying `FORCE ROW LEVEL SECURITY` cross-school isolation and `content_grants`.
 
 ### 2.3 Quality, AI Accuracy & Deployment
-- [x] **NFR-3.1:** Backend unit/API tests (`pytest backend/tests -v` 9/9), AI lightweight workflow (`pytest ai_engine/evaluation/test_lightweight_workflow.py -v` 7/7), frontend `npm run lint` + `npm run build`, and Playwright E2E (`1 passed`) passing.
+- [x] **NFR-3.1:** Backend unit/API tests (`pytest backend/tests`), AI engine tests (`pytest ai_engine`), frontend `npx tsc --noEmit`, `vitest`, `npm run build`, and Playwright E2E passing (see `MASTER_BACKLOG.md` for latest verified run counts).
 - [ ] **NFR-3.2:** AI pipeline benchmarked on `>= 20` labeled papers (`>= 85%` separation, `>= 80%` subject/chapter accuracy).
 - [ ] **NFR-3.3:** Backend deployed to Render Free (512 MB RAM, `sentence-transformers` excluded for now); re-enable `sentence-transformers` (`all-MiniLM-L6-v2`) before hosting the dedicated AI/Celery worker on a higher-RAM server, and deploy Frontend to Cloudflare Pages.

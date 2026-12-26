@@ -23,7 +23,13 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   const { data: liveSchools, isLoading: schoolsLoading } = useApi<School[]>('/admin/schools');
-  const schools = liveSchools ?? propSchools;
+  const { data: liveUsers } = useApi<{ school_id: string; role: string }[]>('/admin/users');
+  const schools = (liveSchools ?? propSchools).map((s) => ({
+    ...s,
+    students: liveUsers
+      ? liveUsers.filter((u) => u.school_id === s.id && u.role === 'Student').length
+      : s.students,
+  }));
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');

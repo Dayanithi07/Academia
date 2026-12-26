@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import func, update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.pagination import Page, page_params, serve_paged, sliced
+from app.api.v1.pagination import Page, page_params, serve_paged
 from app.core import cache, cache_policy as cp
 from app.db.database import get_db
 from app.dependencies.auth import CurrentUser, require_roles
@@ -240,6 +240,23 @@ async def resolve_takedown(
         action="takedown.resolve",
         target_resource=takedown.title,
     )
+    # The request records only the school name, so tell that school's HODs.
+    try:
+        school = await SchoolRepository(db).get_by_name(takedown.source_school)
+        if school:
+            from app.repositories.notification_repo import NotificationRepository
+
+            await NotificationRepository(db).emit_safe(
+                school_id=school.id,
+                target_role="HOD",
+                title="Takedown Request Decided",
+                detail=f"Takedown of '{takedown.title}' was marked {takedown.status}.",
+                path="/hod/submissions",
+            )
+    except Exception as exc:  # noqa: BLE001
+        import logging
+
+        logging.getLogger(__name__).warning("takedown notify failed: %s", type(exc).__name__)
     return takedown
 
 
@@ -261,18 +278,21 @@ async def list_audit_logs(
     page: Page = Depends(page_params),
     db: AsyncSession = Depends(get_db),
 ):
-    async def load_all():
-        return await GovernanceRepository(db).list_audit_logs(
-            school=school, actor_role=actor_role, action=action
-        )
+    repo = GovernanceRepository(db)
+    filters = {"school": school, "actor_role": actor_role, "action": action}
 
     if not export_csv:
-        load, count = sliced(load_all, page)
+        async def load():
+            return await repo.list_audit_logs(**filters, limit=page.limit, offset=page.offset)
+
+        async def count():
+            return await repo.count_audit_logs(**filters)
+
         return await serve_paged(
             request, cp.ADMIN, cp.AUDIT, load, count, page,
             params={"school": school, "role": actor_role, "action": action},
         )
-    logs = await load_all()
+    logs = await repo.list_audit_logs(**filters)
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
@@ -309,12 +329,13 @@ async def list_all_content(
     page: Page = Depends(page_params),
     db: AsyncSession = Depends(get_db),
 ):
-    async def load_all():
-        return await GovernanceRepository(db).list_content_items()
+    repo = GovernanceRepository(db)
 
-    load, count = sliced(load_all, page)
+    async def load():
+        return await repo.list_content_items(limit=page.limit, offset=page.offset)
+
     return await serve_paged(
-        request, cp.ADMIN, cp.CONTENT, load, count, page, response_type=list[SchoolContentItemOut]
+        request, cp.ADMIN, cp.CONTENT, load, repo.count_content_items, page, response_type=list[SchoolContentItemOut]
     )
 
 

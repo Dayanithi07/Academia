@@ -32,6 +32,7 @@ OTP_WINDOW_SECONDS = 15 * 60
 OTP_MAX_PER_EMAIL = 5
 OTP_MAX_PER_IP = 25
 _otp_mem_counters: dict[str, tuple[int, float]] = {}
+_password_changed_mem: dict[str, tuple[float, float]] = {}
 
 
 def _mem_incr(key: str, window_seconds: int) -> int:
@@ -129,3 +130,71 @@ async def clear_login_attempt(email: str, ip: str) -> None:
     except RedisError:
         _redis_down_until = time.monotonic() + _REDIS_COOLDOWN_SECONDS
         log.warning("Login rate limit unavailable", exc_info=True)
+
+
+def _pwd_changed_key(user_id: str) -> str:
+    return f"auth:pwd_changed:{user_id}"
+
+
+def _set_mem_password_changed(user_id: str, changed_at: float, ttl_seconds: int) -> None:
+    _password_changed_mem[user_id] = (changed_at, time.monotonic() + max(1, ttl_seconds))
+
+
+def _get_mem_password_changed(user_id: str) -> float | None:
+    entry = _password_changed_mem.get(user_id)
+    if not entry:
+        return None
+    changed_at, expires_at = entry
+    if time.monotonic() >= expires_at:
+        _password_changed_mem.pop(user_id, None)
+        return None
+    return changed_at
+
+
+async def set_password_changed_at(
+    user_id: str,
+    changed_at: float | None = None,
+    ttl_seconds: int | None = None,
+) -> float:
+    """Record when a user's password was last reset, with in-memory fallback."""
+    global _redis_down_until
+    ts = time.time() if changed_at is None else float(changed_at)
+    ttl = max(
+        1,
+        ttl_seconds if ttl_seconds is not None else settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+    )
+    if time.monotonic() < _redis_down_until or not hasattr(_redis, "set"):
+        _set_mem_password_changed(user_id, ts, ttl)
+        return ts
+    try:
+        await _redis.set(_pwd_changed_key(user_id), str(ts), ex=ttl)
+    except RedisError:
+        _redis_down_until = time.monotonic() + _REDIS_COOLDOWN_SECONDS
+        log.warning(
+            "Password-change timestamp Redis unavailable; using in-memory fallback",
+            exc_info=True,
+        )
+        _set_mem_password_changed(user_id, ts, ttl)
+    return ts
+
+
+async def get_password_changed_at(user_id: str) -> float | None:
+    """Return the Unix timestamp of the user's last password reset, or None."""
+    global _redis_down_until
+    if time.monotonic() < _redis_down_until or not hasattr(_redis, "get"):
+        return _get_mem_password_changed(user_id)
+    try:
+        raw = await _redis.get(_pwd_changed_key(user_id))
+    except RedisError:
+        _redis_down_until = time.monotonic() + _REDIS_COOLDOWN_SECONDS
+        log.warning(
+            "Password-change timestamp check unavailable; using in-memory fallback",
+            exc_info=True,
+        )
+        return _get_mem_password_changed(user_id)
+    if raw is None:
+        return _get_mem_password_changed(user_id)
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None

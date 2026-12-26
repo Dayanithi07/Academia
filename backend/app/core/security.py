@@ -21,8 +21,15 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
 
 def create_access_token(subject: str, role: str, school_id: str) -> str:
     """Create short-lived JWT access token (5-10 minutes)."""
-    expire = datetime.now(timezone.utc) + timedelta(
+    now = datetime.now(timezone.utc)
+    expire = now + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
-    payload = {"sub": subject, "role": role, "school_id": school_id, "exp": expire}
+    payload = {
+        "sub": subject,
+        "role": role,
+        "school_id": school_id,
+        "iat": now.timestamp(),
+        "exp": expire,
+    }
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)

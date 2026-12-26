@@ -19,6 +19,7 @@ from app.models.school import School
 from app.models.user import User
 from app.schemas.admin import normalize_role, validate_password_strength
 from app.services.email_service import (
+    EmailDeliveryError,
     send_email,
     send_otp_email,
     send_registration_notice_email,
@@ -39,12 +40,15 @@ class VerifyOtpIn(BaseModel):
     otp: str = Field(min_length=6, max_length=6)
 
 
+from app.schemas.common import ClassLevel
+
+
 class AccountRequestIn(BaseModel):
     otp_token: str = Field(max_length=512)
     role: str = Field(default="Student", pattern="^(Student|Teacher|HOD)$")
     name: str = Field(min_length=2, max_length=120)
     roll_no: str = Field(default="", max_length=60)
-    class_grade: int = Field(default=10, ge=10, le=12)
+    class_grade: ClassLevel = 10
     school_id: uuid.UUID
     teacher_id: uuid.UUID | None = None
     password: str = Field(min_length=8, max_length=128)
@@ -69,7 +73,7 @@ class RegistrationRequestUpdate(BaseModel):
     role: str | None = Field(default=None, pattern="^(Admin|HOD|Teacher|Student)$")
     name: str | None = Field(default=None, min_length=2, max_length=120)
     roll_no: str | None = Field(default=None, max_length=60)
-    class_grade: int | None = Field(default=None, ge=10, le=12)
+    class_grade: ClassLevel | None = None
     school_id: uuid.UUID | None = None
     teacher_id: uuid.UUID | None = None
 
@@ -166,7 +170,13 @@ async def send_otp(
         )
         return {"status": "otp_sent"}
 
-    await send_otp_email(email)
+    try:
+        await send_otp_email(email)
+    except EmailDeliveryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
     return {"status": "otp_sent"}
 
 
@@ -226,6 +236,24 @@ async def request_account(payload: AccountRequestIn, db: AsyncSession = Depends(
     )
     db.add(req)
     await db.commit()
+    from app.repositories.notification_repo import NotificationRepository
+
+    notes = NotificationRepository(db)
+    detail = f"{req.name} requested a {req.role} account at {school.name}."
+    await notes.emit_safe(
+        school_id=school.id,
+        target_role="Admin",
+        title="New Registration Request",
+        detail=detail,
+        path="/admin/users",
+    )
+    await notes.emit_safe(
+        school_id=school.id,
+        target_role="HOD",
+        title="New Registration Request",
+        detail=detail,
+        path="/hod",
+    )
     return {"status": "pending_admin_approval", "request_id": str(req.id)}
 
 

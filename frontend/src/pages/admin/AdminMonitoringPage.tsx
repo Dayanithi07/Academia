@@ -86,8 +86,20 @@ function parseAuditDateMs(log: AuditLogEntry): number | null {
   return null;
 }
 
+function formatAuditTimestamp(raw: string): string {
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
-  schools,
+  schools: propSchools,
   auditLogs,
   systemHealth,
 }) => {
@@ -123,6 +135,10 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
     };
   }, [customOpen]);
 
+  const { data: liveSchools } = useApi<School[]>('/admin/schools');
+  const schools = liveSchools ?? propSchools;
+  const schoolNameById = new Map(schools.map((s) => [s.id, s.name]));
+
   const { data: liveAuditLogs, isLoading: auditLogsLoading, isFetching } =
     useApi<ApiAuditLogRow[]>('/admin/audit-logs');
   const { data: liveTelemetry, isFetching: telemetryFetching } =
@@ -135,13 +151,14 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
           row.isError ??
           row.is_error ??
           (httpStatus.startsWith('4') || httpStatus.startsWith('5'));
+        const resolvedSchool = schoolNameById.get(row.school) ?? row.school;
         return {
           id: String(row.id),
-          timestamp: row.timestamp,
-          date: row.date ?? '',
+          timestamp: formatAuditTimestamp(row.timestamp),
+          date: row.date ?? row.timestamp,
           actor: row.actor,
           actorRole: row.actorRole ?? row.actor_role ?? 'System',
-          school: row.school,
+          school: resolvedSchool,
           action: row.action,
           targetResource: row.targetResource ?? row.target_resource ?? '—',
           ipAddress: row.ipAddress ?? row.ip_address ?? '—',
@@ -311,10 +328,16 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
           </p>
           <div className="flex items-center gap-2 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${dbHealthy ? 'bg-emerald-500' : 'bg-red-500'}`}
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                !dbHealthy
+                  ? 'bg-red-500'
+                  : postgresRlsStatus.toLowerCase().includes('bypassed')
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500'
+              }`}
               aria-hidden="true"
             />
-            <span>
+            <span className="break-words">
               DB {dbHealthy ? 'healthy' : 'degraded'} · RLS {postgresRlsStatus}
             </span>
           </div>
@@ -443,7 +466,7 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
                   }}
                   className="text-xs font-medium text-neutral-600 hover:text-neutral-900 dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface hover:underline cursor-pointer"
                 >
-                  Reset
+                  Clear dates
                 </button>
                 <button
                   type="button"
@@ -478,7 +501,10 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
             onChange={setSchoolFilter}
             ariaLabel="Filter by school"
             options={[
-              { value: 'All Schools', label: 'All Schools' },
+              {
+                value: 'All Schools',
+                label: schools.length > 0 ? `All Schools (${schools.length})` : 'All Schools',
+              },
               ...schools.map((s) => ({ value: s.name, label: s.name })),
             ]}
           />

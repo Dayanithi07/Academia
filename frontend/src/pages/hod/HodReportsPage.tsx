@@ -101,9 +101,11 @@ export const HodReportsPage: React.FC<HodReportsPageProps> = ({
             className="!w-44"
             options={[
               { value: 'ALL', label: 'All Subjects' },
-              ...classSubjects.map((s) => ({
-                value: s.subject,
-                label: s.subject,
+              ...Array.from(
+                new Set(['Physics', 'Mathematics', 'Chemistry', 'Science', ...classSubjects.map((s) => s.subject)])
+              ).map((sub) => ({
+                value: sub,
+                label: sub,
               })),
             ]}
           />
@@ -119,7 +121,7 @@ export const HodReportsPage: React.FC<HodReportsPageProps> = ({
             }
             className="px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg whitespace-nowrap hover:opacity-90 cursor-pointer"
           >
-            Export Report PDF/CSV
+            Export Report CSV
           </button>
         </div>
       </div>

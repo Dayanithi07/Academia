@@ -4,6 +4,10 @@ import { AlertCircle, CheckCircle2, History, RotateCcw, Trash2, X } from 'lucide
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { Modal } from '../../components/common/Modal';
+import { ImportanceBadge } from '../../components/common/ImportanceBadge';
+import { ImportanceControl } from '../../components/exam/ImportanceControl';
+import { PdfPreviewModal } from '../../components/export/PdfPreviewModal';
+import { useApi } from '../../lib/useApi';
 import { papersApi, type Paper, type Question, type QuestionVersion } from '../../services/papers';
 import { formatMathText, hasMathMarkup } from '../../utils/mathText';
 import { diffWords } from '../../utils/textDiff';
@@ -90,20 +94,38 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
     return () => clearTimeout(id);
   }, [toast]);
 
+  const papersQuery = useApi<Paper[]>('/teacher/papers');
+  const questionsQuery = useApi<Question[]>(`/teacher/papers/${paperId}/questions`);
+  const hydratedFor = useRef('');
+  const [previewOpen, setPreviewOpen] = useState(false);
+
   useEffect(() => {
-    Promise.all([papersApi.list(), papersApi.questions(paperId)])
-      .then(([papers, qs]) => {
+    const failure = papersQuery.error ?? questionsQuery.error;
+    if (failure) showToast('error', (failure as Error).message);
+  }, [papersQuery.error, questionsQuery.error, showToast]);
+
+  // Hydrate the editable copy from the server. Later background refreshes only replace it while the
+  // user has no unsaved edits, so typing is never overwritten.
+  useEffect(() => {
+    const papers = papersQuery.data;
+    const qs = questionsQuery.data;
+    if (!papers || !qs) return;
+    const first = hydratedFor.current !== paperId;
+    if (!first && dirtyIdsRef.current.size > 0) return;
+    hydratedFor.current = paperId;
+    {
+      {
         const foundPaper = papers.find((p) => p.id === paperId) ?? null;
         setPaper(foundPaper);
         const cached =
           mode === 'teacher' && foundPaper && (foundPaper.status === 'Draft' || foundPaper.status === 'Rejected')
             ? readDraftCache(paperId)
             : null;
-        setDraftTitle(cached?.title ?? foundPaper?.title ?? '');
+        if (first) setDraftTitle(cached?.title ?? foundPaper?.title ?? '');
         const baseline: Record<string, Question> = {};
         const hydrated = qs.map((q) => {
           baseline[q.id] = q;
-          const cachedPatch = cached?.questions?.[q.id];
+          const cachedPatch = first ? cached?.questions?.[q.id] : undefined;
           if (cachedPatch) {
             dirtyIdsRef.current.add(q.id);
             return { ...q, ...cachedPatch };
@@ -137,9 +159,9 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
             })
             .catch(() => {});
         }
-      })
-      .catch((e: Error) => showToast('error', e.message));
-  }, [paperId, mode, showToast]);
+      }
+    }
+  }, [papersQuery.data, questionsQuery.data, paperId, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!paper) {
     return (
@@ -438,6 +460,7 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
               <span className="font-mono text-mono-sm px-2 py-0.5 rounded bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline">
                 v{q.version ?? 1}
               </span>
+              <ImportanceBadge q={q} />
               {q.edit_status === 'Pending' && (
                 <span className="text-xs font-medium px-2 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
                   Edited · Pending HOD Approval ({Array.from(pendingChanged).join(', ') || 'modified'})
@@ -450,6 +473,9 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
               )}
             </div>
             <div className="flex items-center gap-3">
+              {(isDraftOrRejected || isSubmittedPaper || isApprovedPaper) && (
+                <ImportanceControl questionId={q.id} isImportant={Boolean(q.is_important)} importance={q.importance} />
+              )}
               {editable && restoreBackup[q.id] && (
                 <button
                   type="button"
@@ -818,6 +844,12 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
               <span>Update Submission for HOD</span>
             </button>
           )}
+          {mode === 'teacher' && (
+            <button type="button" className={`${plain} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await flushDirty(); setPreviewOpen(true); }, 'preview')}>
+              {busyAction === 'preview' && <Spinner size="xs" />}
+              <span>Preview paper</span>
+            </button>
+          )}
           {(paper.status === 'Draft' || paper.status === 'Rejected') && (
             <button type="button" className={`${button} inline-flex items-center gap-gutter-xs`} disabled={busy} onClick={() => run(async () => { await flushDirty(); await papersApi.submit(paper.id); navigate(home); }, 'submit')}>
               {busyAction === 'submit' && <Spinner size="xs" />}
@@ -923,6 +955,13 @@ export const PaperReviewPage: React.FC<{ mode: 'teacher' | 'hod' }> = ({ mode })
           </div>
         )}
       </Modal>
+      <PdfPreviewModal
+        isOpen={previewOpen}
+        path={`/teacher/papers/${paperId}/preview.pdf`}
+        title="Paper preview"
+        filename={`${(paper.title || 'paper').replace(/[^a-z0-9]+/gi, '_').toLowerCase()}_preview.pdf`}
+        onClose={() => setPreviewOpen(false)}
+      />
     </Page>
   );
 };
