@@ -34,6 +34,17 @@ class ExamRepository:
         res = await self.db.execute(stmt)
         return res.scalar_one_or_none()
 
+    async def get_exams_by_ids(
+        self, exam_ids: list[UUID], school_id: UUID | None = None
+    ) -> dict[UUID, Exam]:
+        if not exam_ids:
+            return {}
+        stmt = select(Exam).where(Exam.id.in_(exam_ids))
+        if school_id:
+            stmt = stmt.where(Exam.school_id == school_id)
+        res = await self.db.execute(stmt)
+        return {exam.id: exam for exam in res.scalars().all()}
+
     async def save_exam(self, exam: Exam) -> Exam:
         await self.db.commit()
         await self.db.refresh(exam)

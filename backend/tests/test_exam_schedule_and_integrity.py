@@ -35,6 +35,12 @@ class FakeRepo:
     async def get_exam(self, exam_id, school_id=None):
         return self.exam
 
+    async def get_exams_by_ids(self, exam_ids, school_id=None):
+        if self.exam and self.exam.id in exam_ids:
+            if school_id is None or self.exam.school_id == school_id:
+                return {self.exam.id: self.exam}
+        return {}
+
     async def save_attempt(self, attempt):
         return attempt
 
@@ -263,3 +269,27 @@ def test_exam_out_reports_computed_status():
         opens_at=NOW - timedelta(hours=3), closes_at=NOW - timedelta(hours=1),
     )
     assert o.status == "Completed"
+
+
+def test_close_expired_attempts_batches_exam_lookup(service):
+    ex = exam()
+    a1 = attempt(ex, deadline_at=NOW - timedelta(minutes=5))
+    a2 = attempt(ex, deadline_at=NOW - timedelta(minutes=2))
+    s = service(ex, [a1, a2])
+    batch_calls = []
+
+    async def spy_get_exams_by_ids(exam_ids, school_id=None):
+        batch_calls.append((set(exam_ids), school_id))
+        return {ex.id: ex} if ex.id in exam_ids else {}
+
+    async def fail_get_exam(*_args, **_kwargs):
+        raise AssertionError("close_expired_attempts should not call get_exam in a loop")
+
+    s.exams.get_exams_by_ids = spy_get_exams_by_ids
+    s.exams.get_exam = fail_get_exam
+
+    closed = run(s.close_expired_attempts(school_id=SCHOOL))
+    assert closed == 2
+    assert batch_calls == [({ex.id}, SCHOOL)]
+    assert a1.status == "Submitted" and a1.submit_reason == "timeout"
+    assert a2.status == "Submitted" and a2.submit_reason == "timeout"

@@ -427,11 +427,10 @@ class ExamService:
         expired = await self.exams.list_expired_attempts(
             datetime.now(timezone.utc), school_id=school_id, exam_id=exam_id, limit=limit
         )
-        exams: dict[UUID, Exam | None] = {}
+        exam_ids = list({attempt.exam_id for attempt in expired})
+        exams = await self.exams.get_exams_by_ids(exam_ids, school_id=school_id)
         for attempt in expired:
-            if attempt.exam_id not in exams:
-                exams[attempt.exam_id] = await self.exams.get_exam(attempt.exam_id)
-            await self.finalize_attempt(attempt, exams[attempt.exam_id], "timeout")
+            await self.finalize_attempt(attempt, exams.get(attempt.exam_id), "timeout")
         return len(expired)
 
     async def record_events(
