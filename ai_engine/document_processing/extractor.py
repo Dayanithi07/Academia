@@ -152,16 +152,21 @@ def _gemini_ocr(png: bytes, api_key: str | None = None) -> str | None:
         key = api_key or gemini_api_key()
         if not key:
             return None
-        response = genai.Client(api_key=key).models.generate_content(
-            model=GEMINI_MODEL,
-            contents=[
-                "Transcribe this exam page into plain text. Keep question numbers and marks. "
-                "Do not add commentary.",
-                genai.types.Part.from_bytes(data=png, mime_type="image/png"),
-            ],
+        client = genai.Client(api_key=key)
+        prompt = (
+            "Transcribe this exam page into plain text. Keep question numbers and marks. "
+            "Do not add commentary."
         )
-        text = getattr(response, "text", None)
-        return text if isinstance(text, str) and text.strip() else None
+        part = genai.types.Part.from_bytes(data=png, mime_type="image/png")
+        for model in dict.fromkeys((GEMINI_MODEL, "gemini-2.5-flash-lite")):
+            try:
+                response = client.models.generate_content(model=model, contents=[prompt, part])
+                text = getattr(response, "text", None)
+                if isinstance(text, str) and text.strip():
+                    return text
+            except Exception:
+                continue
+        return None
     except Exception:
         return None
 

@@ -85,7 +85,7 @@ def parse_with_rules(pages: list[str]) -> list[dict]:
             questions.append({
                 "stem": stem, "options": options or None,
                 "correct_option": answer if options else None, "marks": min(max(marks, 1), 20),
-                "source_page": source_page,  # in-memory only: no column to persist it yet
+                "source_page": source_page,  # persisted on Question.source_page (0019)
             })
     return questions
 
