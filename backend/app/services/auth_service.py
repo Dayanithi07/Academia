@@ -53,6 +53,9 @@ def _issue(user: User, session_id: str) -> tuple[TokenResponse, str]:
         school_id=school_id,
         user_id=uid,
         name=user.name,
+        class_level=getattr(user, "class_level", None),
+        section=getattr(user, "section", None),
+        subject=getattr(user, "subject", None),
     )
     return response, _create_refresh_token(uid, session_id)
 

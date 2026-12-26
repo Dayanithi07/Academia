@@ -5,15 +5,17 @@ import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { apiKey, useApi } from '../../lib/useApi';
 import { queryClient } from '../../lib/queryClient';
+import { getUserProfile } from '../../services/apiClient';
 import { papersApi, type Paper } from '../../services/papers';
 import { button, card, Field, input, Page } from './ui';
 
 export const UploadPaperPage: React.FC = () => {
+  const profile = getUserProfile();
   const navigate = useNavigate();
   const papersQuery = useApi<Paper[]>('/teacher/papers');
   const papers = papersQuery.data ?? null;
-  const [subject, setSubject] = useState('Physics');
-  const [classLevel, setClassLevel] = useState('12');
+  const [subject, setSubject] = useState(profile.subject ?? 'Physics');
+  const [classLevel, setClassLevel] = useState(profile.classLevel ? String(profile.classLevel) : '12');
   const [board, setBoard] = useState('CBSE');
   const [resourceType, setResourceType] = useState<'Question Bank' | 'Sample Question Paper' | 'Study Material'>('Question Bank');
   const [busy, setBusy] = useState(false);

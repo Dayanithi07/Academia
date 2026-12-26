@@ -15,6 +15,9 @@ class TokenResponse(BaseModel):
     school_id: str
     user_id: str
     name: str = ""
+    class_level: int | None = None
+    section: str | None = None
+    subject: str | None = None
 
 
 class ForgotPasswordRequest(BaseModel):

@@ -40,6 +40,7 @@ export interface StudentRegistrationPayload {
   fullName: string;
   rollNo: string;
   classValue: string;
+  section?: string;
   subjectHandled?: string;
   teacherId?: string;
   password: string;
@@ -135,6 +136,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
   const [classValue, setClassValue] = useState(
     initialValues?.classValue ?? classOptions[0]?.value ?? ''
   );
+  const [section, setSection] = useState('A');
   const [teacherId, setTeacherId] = useState(initialValues?.teacherId ?? '');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -273,6 +275,7 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
         fullName: fullName.trim(),
         rollNo: rollNo.trim(),
         classValue,
+        section: role === 'Student' ? section : undefined,
         teacherId,
         password,
         confirmPassword,
@@ -667,9 +670,9 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {role === 'Teacher' && (
+                  {(role === 'Teacher' || role === 'HOD') && (
                     <div className="flex flex-col gap-1 min-w-0">
-                      <label className={labelClass}>Subject Handled</label>
+                      <label className={labelClass}>Primary Subject</label>
                       <div className="relative">
                         <select
                           value={subjectHandled}
@@ -680,6 +683,9 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                           <option value="Science">Science</option>
                           <option value="Physics">Physics</option>
                           <option value="Chemistry">Chemistry</option>
+                          <option value="Biology">Biology</option>
+                          <option value="English">English</option>
+                          <option value="Social Science">Social Science</option>
                         </select>
                         <ChevronDown
                           className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
@@ -689,19 +695,39 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
                     </div>
                   )}
                   {role === 'Student' && (
-                    <div className="flex flex-col gap-1 min-w-0">
-                      <label htmlFor={rollNoId} className={labelClass}>
-                        Roll No
-                      </label>
-                      <input
-                        id={rollNoId}
-                        type="text"
-                        value={rollNo}
-                        onChange={(e) => setRollNo(e.target.value)}
-                        placeholder="12A-042"
-                        className={`${inputBaseClass} font-mono tabular-nums`}
-                      />
-                    </div>
+                    <>
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <label htmlFor={rollNoId} className={labelClass}>
+                          Roll No
+                        </label>
+                        <input
+                          id={rollNoId}
+                          type="text"
+                          value={rollNo}
+                          onChange={(e) => setRollNo(e.target.value)}
+                          placeholder="12A-042"
+                          className={`${inputBaseClass} font-mono tabular-nums`}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <label className={labelClass}>Section</label>
+                        <div className="relative">
+                          <select
+                            value={section}
+                            onChange={(e) => setSection(e.target.value)}
+                            className={`${inputBaseClass} appearance-none pr-9`}
+                          >
+                            <option value="A">Section A</option>
+                            <option value="B">Section B</option>
+                            <option value="C">Section C</option>
+                          </select>
+                          <ChevronDown
+                            className="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </div>
+                    </>
                   )}
 
                   <div className="flex flex-col gap-1 min-w-0">

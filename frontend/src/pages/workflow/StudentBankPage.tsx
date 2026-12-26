@@ -13,7 +13,7 @@ import {
 } from '../../lib/questionBankFilters';
 import { useApi } from '../../lib/useApi';
 import { invalidatePath } from '../../services/apiCache';
-import { apiRequest } from '../../services/apiClient';
+import { apiRequest, getUserProfile } from '../../services/apiClient';
 import type { Question } from '../../services/papers';
 import { formatMathText } from '../../utils/mathText';
 import { button, card, Field, plain } from './ui';
@@ -113,8 +113,10 @@ export const StudentBankPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const profile = getUserProfile();
+  const lockedClass = profile.classLevel;
   const [activeTab, setActiveTab] = useState<'questions' | 'sample_papers' | 'study_materials'>('questions');
-  const [classLevel, setClassLevel] = useState(initialTarget.classLevel);
+  const [classLevel, setClassLevel] = useState(lockedClass ?? initialTarget.classLevel);
   const [subject, setSubject] = useState(initialTarget.subject);
   const bank = useApi<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`);
   const questions = bank.data ?? null;

@@ -50,6 +50,7 @@ class AccountRequestIn(BaseModel):
     roll_no: str = Field(default="", max_length=60)
     class_grade: ClassLevel = 10
     section: str | None = Field(default=None, max_length=32)
+    subject: str | None = Field(default=None, max_length=100)
     school_id: uuid.UUID
     teacher_id: uuid.UUID | None = None
     password: str = Field(min_length=8, max_length=128)
@@ -76,6 +77,7 @@ class RegistrationRequestUpdate(BaseModel):
     roll_no: str | None = Field(default=None, max_length=60)
     class_grade: ClassLevel | None = None
     section: str | None = Field(default=None, max_length=32)
+    subject: str | None = Field(default=None, max_length=100)
     school_id: uuid.UUID | None = None
     teacher_id: uuid.UUID | None = None
 
@@ -94,6 +96,7 @@ def _serialize_registration_request(r: RegistrationRequest) -> dict:
         "roll_no": r.roll_no,
         "class_grade": r.class_grade,
         "section": r.section,
+        "subject": r.subject,
         "school_id": str(r.school_id),
         "teacher_id": str(r.teacher_id) if r.teacher_id else None,
         "status": r.status,
@@ -233,6 +236,7 @@ async def request_account(payload: AccountRequestIn, db: AsyncSession = Depends(
         roll_no=payload.roll_no.strip(),
         class_grade=payload.class_grade,
         section=payload.section.strip() if payload.section and payload.section.strip() else None,
+        subject=payload.subject.strip() if payload.subject and payload.subject.strip() else None,
         school_id=payload.school_id,
         teacher_id=payload.teacher_id,
         password_hash=hash_password(payload.password),
@@ -301,6 +305,8 @@ async def update_registration_request(
         req.class_grade = payload.class_grade
     if payload.section is not None:
         req.section = payload.section.strip() or None
+    if payload.subject is not None:
+        req.subject = payload.subject.strip() or None
     if payload.teacher_id is not None:
         req.teacher_id = payload.teacher_id
 
@@ -356,8 +362,9 @@ async def decide_registration_request(
                 school_id=req.school_id,
                 school_name=school.name if school else "",
                 role=req.role,
-                class_level=req.class_grade if req.role == "Student" else None,
+                class_level=req.class_grade if req.role in ("Student", "Teacher", "HOD") else None,
                 section=req.section if req.role == "Student" else None,
+                subject=req.subject if req.role in ("Teacher", "HOD") else None,
                 password_hash=req.password_hash,
                 status="Active",
             )

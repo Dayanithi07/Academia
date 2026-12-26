@@ -11,6 +11,7 @@ import { queryClient } from '../../lib/queryClient';
 import { AutoBalancePanel } from '../../components/exam/AutoBalancePanel';
 import { ExamStructurePanel } from '../../components/exam/ExamStructurePanel';
 import { analyzeStructure, inferQuestionKind, parseLocalInput, toLocalInput, type QuestionKind } from '../../lib/examStructure';
+import { getUserProfile } from '../../services/apiClient';
 import { papersApi, type Question } from '../../services/papers';
 import { formatMathText } from '../../utils/mathText';
 import { button, card, Field, input, Page } from './ui';
@@ -81,12 +82,13 @@ function readExamDraft(): ExamBuilderDraft | null {
 
 export const BuildExamPage: React.FC = () => {
   const [params] = useSearchParams(); // set when arriving from an approved paper
+  const profile = useMemo(() => getUserProfile(), []);
   const savedDraft = useMemo(() => readExamDraft(), []);
-  const initialClass = Number(params.get('class')) || savedDraft?.classLevel || 12;
-  const initialSubject = params.get('subject') || savedDraft?.subject || 'Physics';
+  const initialClass = Number(params.get('class')) || savedDraft?.classLevel || profile.classLevel || 12;
+  const initialSubject = params.get('subject') || savedDraft?.subject || profile.subject || 'Physics';
 
   const [classLevel, setClassLevel] = useState(initialClass);
-  const [section, setSection] = useState(savedDraft?.section || 'All');
+  const [section, setSection] = useState(savedDraft?.section || profile.section || 'All');
   const [subject, setSubject] = useState(initialSubject);
   const [title, setTitle] = useState(savedDraft?.title || `Class ${initialClass} ${initialSubject} Test`);
   const [minutes, setMinutes] = useState(savedDraft?.minutes ?? 30);

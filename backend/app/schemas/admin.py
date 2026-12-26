@@ -61,6 +61,7 @@ class UserCreate(BaseModel):
     role: str = Field(..., pattern="^(Admin|HOD|Teacher|Student)$")
     class_level: ClassLevel | None = None
     section: str | None = Field(default=None, max_length=32)
+    subject: str | None = Field(default=None, max_length=100)
     password: str = Field(..., min_length=8, max_length=128)
 
     @field_validator("password")
@@ -81,6 +82,7 @@ class UserUpdate(BaseModel):
     role: str | None = Field(default=None, pattern="^(Admin|HOD|Teacher|Student)$")
     class_level: ClassLevel | None = None
     section: str | None = Field(default=None, max_length=32)
+    subject: str | None = Field(default=None, max_length=100)
     status: str | None = Field(default=None, pattern="^(Active|Suspended)$")
 
     @field_validator("role", mode="before")
@@ -98,6 +100,7 @@ class UserOut(BaseModel):
     role: str
     class_level: int | None = None
     section: str | None = None
+    subject: str | None = None
     status: str
     last_login_at: datetime | None = Field(default=None, validation_alias="last_login")
 

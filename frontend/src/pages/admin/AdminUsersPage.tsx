@@ -31,6 +31,9 @@ interface ApiUserRow {
   school_id: string;
   school_name: string;
   role: UserRole;
+  class_level?: number | null;
+  section?: string | null;
+  subject?: string | null;
   status: 'Active' | 'Suspended';
   last_login_at?: string | null;
 }
@@ -83,6 +86,9 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
   const [email, setEmail] = useState('');
   const [assignSchoolId, setAssignSchoolId] = useState(schools[0]?.id ?? '');
   const [assignRole, setAssignRole] = useState<UserRole>('Teacher');
+  const [assignClassLevel, setAssignClassLevel] = useState<string>('12');
+  const [assignSection, setAssignSection] = useState<string>('A');
+  const [assignSubject, setAssignSubject] = useState<string>('Physics');
   const [tempPassword, setTempPassword] = useState('TempPass#2026');
   const [formError, setFormError] = useState<string | null>(null);
   const [userModalOpen, setUserModalOpen] = useState(false);
@@ -115,6 +121,9 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
         schoolId: u.school_id,
         schoolName: schoolNameById.get(u.school_id) ?? u.school_name,
         role: u.role,
+        classLevel: u.class_level ?? null,
+        section: u.section ?? null,
+        subject: u.subject ?? null,
         status: u.status,
         lastLogin: formatLastLogin(u.last_login_at),
       }))
@@ -139,6 +148,9 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
     setEmail('');
     setAssignSchoolId(schools[0]?.id ?? '');
     setAssignRole('Teacher');
+    setAssignClassLevel('12');
+    setAssignSection('A');
+    setAssignSubject('Physics');
     setTempPassword('TempPass#2026');
     setFormError(null);
     nameInputRef.current?.focus();
@@ -150,6 +162,9 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
     setEmail(user.email);
     setAssignSchoolId(user.schoolId);
     setAssignRole(user.role);
+    setAssignClassLevel(user.classLevel ? String(user.classLevel) : '12');
+    setAssignSection(user.section ?? 'A');
+    setAssignSubject(user.subject ?? 'Physics');
     setTempPassword('TempPass#2026');
     setFormError(null);
     setUserModalOpen(true);
@@ -170,6 +185,12 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
     setFormError(null);
     setSuccessMessage(null);
     try {
+      const profilePayload =
+        assignRole === 'Student'
+          ? { class_level: Number(assignClassLevel) || 12, section: assignSection || 'A', subject: null }
+          : assignRole === 'Teacher' || assignRole === 'HOD'
+          ? { class_level: Number(assignClassLevel) || 12, section: null, subject: assignSubject || 'Physics' }
+          : { class_level: null, section: null, subject: null };
       if (editingId) {
         const updated = await apiRequest<ApiUserRow>(`/admin/users/${editingId}`, {
           method: 'PATCH',
@@ -178,6 +199,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
             email: email.trim(),
             school_id: assignSchoolId,
             role: assignRole,
+            ...profilePayload,
           }),
         });
         queryClient.setQueryData<ApiUserRow[]>(apiKey('/admin/users'), (prev) =>
@@ -192,6 +214,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
             email: email.trim(),
             school_id: assignSchoolId,
             role: assignRole,
+            ...profilePayload,
             password: tempPassword,
           }),
         });
@@ -709,6 +732,66 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
                 ]}
               />
             </label>
+
+            {assignRole === 'Student' && (
+              <div className="grid grid-cols-2 gap-gutter-sm">
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-md">Class</span>
+                  <CustomSelect
+                    value={assignClassLevel}
+                    onChange={setAssignClassLevel}
+                    options={[
+                      { value: '10', label: 'Class 10' },
+                      { value: '12', label: 'Class 12' },
+                    ]}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-md">Section</span>
+                  <CustomSelect
+                    value={assignSection}
+                    onChange={setAssignSection}
+                    options={[
+                      { value: 'A', label: 'Section A' },
+                      { value: 'B', label: 'Section B' },
+                      { value: 'C', label: 'Section C' },
+                    ]}
+                  />
+                </label>
+              </div>
+            )}
+
+            {(assignRole === 'Teacher' || assignRole === 'HOD') && (
+              <div className="grid grid-cols-2 gap-gutter-sm">
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-md">Primary Subject</span>
+                  <CustomSelect
+                    value={assignSubject}
+                    onChange={setAssignSubject}
+                    options={[
+                      { value: 'Physics', label: 'Physics' },
+                      { value: 'Chemistry', label: 'Chemistry' },
+                      { value: 'Mathematics', label: 'Mathematics' },
+                      { value: 'Biology', label: 'Biology' },
+                      { value: 'Science', label: 'Science' },
+                      { value: 'English', label: 'English' },
+                      { value: 'Social Science', label: 'Social Science' },
+                    ]}
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-md">Primary Class</span>
+                  <CustomSelect
+                    value={assignClassLevel}
+                    onChange={setAssignClassLevel}
+                    options={[
+                      { value: '10', label: 'Class 10' },
+                      { value: '12', label: 'Class 12' },
+                    ]}
+                  />
+                </label>
+              </div>
+            )}
 
             {!editingId && (
               <label className="flex flex-col gap-1">

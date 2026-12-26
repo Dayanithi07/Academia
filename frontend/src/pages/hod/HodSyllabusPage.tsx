@@ -5,6 +5,7 @@ import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { apiKey, useApi } from '../../lib/useApi';
 import { queryClient } from '../../lib/queryClient';
+import { getUserProfile } from '../../services/apiClient';
 import { hodSyllabusApi, type HodSyllabusEntry } from '../../services/papers';
 import { button, card, Field, input, Page } from '../workflow/ui';
 
@@ -18,8 +19,9 @@ const SUBJECTS_BY_CLASS: Record<number, string[]> = {
 };
 
 export const HodSyllabusPage: React.FC<{ onToast?: (msg: string) => void }> = ({ onToast }) => {
-  const [classLevel, setClassLevel] = useState<10 | 12>(12);
-  const [subject, setSubject] = useState('Physics');
+  const profile = getUserProfile();
+  const [classLevel, setClassLevel] = useState<10 | 12>(profile.classLevel ?? 12);
+  const [subject, setSubject] = useState(profile.subject ?? 'Physics');
   const [chapter, setChapter] = useState('');
   const [topic, setTopic] = useState('');
   const [keywordsText, setKeywordsText] = useState('');

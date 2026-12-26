@@ -25,6 +25,9 @@ export interface User {
   schoolId: string;
   schoolName: string;
   role: UserRole;
+  classLevel?: number | null;
+  section?: string | null;
+  subject?: string | null;
   status: UserStatus;
   lastLogin: string;
 }

@@ -18,6 +18,7 @@ class RegistrationRequest(Base):
     roll_no: Mapped[str] = mapped_column(String(60), nullable=False)
     class_grade: Mapped[int] = mapped_column(Integer, nullable=False)
     section: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    subject: Mapped[str | None] = mapped_column(String(100), nullable=True)
     school_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("schools.id", ondelete="CASCADE"), nullable=False
     )

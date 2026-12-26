@@ -105,6 +105,7 @@ class AdminService:
             role=data.role,
             class_level=data.class_level,
             section=data.section.strip() if data.section and data.section.strip() else None,
+            subject=data.subject.strip() if data.subject and data.subject.strip() else None,
             password_hash=hash_password(data.password),
         )
         created = await self.users.create(user)
@@ -139,6 +140,8 @@ class AdminService:
             user.class_level = data.class_level
         if data.section is not None:
             user.section = data.section.strip() or None
+        if data.subject is not None:
+            user.subject = data.subject.strip() or None
         if data.status is not None:
             user.status = data.status
         saved = await self.users.save(user)

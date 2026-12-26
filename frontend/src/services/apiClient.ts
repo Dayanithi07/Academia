@@ -40,7 +40,42 @@ function scheduleSilentRefresh(accessToken: string): void {
 }
 
 const NAME_KEY = 'academia_user_name_v1';
+const PROFILE_KEY = 'academia_user_profile_v1';
 const TAB_ID_KEY = 'academia_tab_id_v1';
+
+export interface UserProfile {
+  classLevel: 10 | 12 | null;
+  section: string | null;
+  subject: string | null;
+}
+
+export function getUserProfile(): UserProfile {
+  try {
+    const raw = sessionStorage.getItem(PROFILE_KEY);
+    if (!raw) return { classLevel: null, section: null, subject: null };
+    const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    return {
+      classLevel: parsed.classLevel === 10 || parsed.classLevel === 12 ? parsed.classLevel : null,
+      section: typeof parsed.section === 'string' && parsed.section ? parsed.section : null,
+      subject: typeof parsed.subject === 'string' && parsed.subject ? parsed.subject : null,
+    };
+  } catch {
+    return { classLevel: null, section: null, subject: null };
+  }
+}
+
+function rememberProfile(data: { class_level?: unknown; section?: unknown; subject?: unknown }): void {
+  const profile: UserProfile = {
+    classLevel: data.class_level === 10 || data.class_level === 12 ? data.class_level : null,
+    section: typeof data.section === 'string' && data.section.trim() ? data.section.trim() : null,
+    subject: typeof data.subject === 'string' && data.subject.trim() ? data.subject.trim() : null,
+  };
+  try {
+    sessionStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 /** Stable per-tab identifier in sessionStorage so each tab keeps its own session (F-12). */
 export function getTabId(): string {
@@ -135,6 +170,7 @@ export function clearAuthTokens(): void {
     localStorage.removeItem(LEGACY_REFRESH_KEY);
     localStorage.removeItem(NAME_KEY);
     sessionStorage.removeItem(NAME_KEY);
+    sessionStorage.removeItem(PROFILE_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -164,6 +200,7 @@ export function renewSession(): Promise<Role | null> {
     const data = await res.json();
     setAccessToken(data.access_token);
     rememberName(data.name);
+    rememberProfile(data);
     return data.role as Role;
   })().finally(() => {
     renewing = null;
@@ -276,6 +313,9 @@ export const backendApi = {
       school_id: string;
       user_id: string;
       name?: string;
+      class_level?: number | null;
+      section?: string | null;
+      subject?: string | null;
     }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
@@ -283,6 +323,7 @@ export const backendApi = {
     clearApiCache(); // a new sign-in never starts from the previous user's data
     setAccessToken(data.access_token);
     rememberName(data.name);
+    rememberProfile(data);
     return data;
   },
 

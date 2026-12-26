@@ -140,6 +140,8 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
           name: payload.fullName,
           roll_no: payload.rollNo || '',
           class_grade: Number(payload.classValue) || 10,
+          section: payload.role === 'Student' ? (payload.section || null) : null,
+          subject: payload.role === 'Teacher' || payload.role === 'HOD' ? (payload.subjectHandled || null) : null,
           school_id: payload.schoolId,
           teacher_id: payload.role === 'Student' && payload.teacherId ? payload.teacherId : null,
           password: payload.password,

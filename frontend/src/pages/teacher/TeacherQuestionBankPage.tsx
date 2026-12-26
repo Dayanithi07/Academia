@@ -8,6 +8,7 @@ import { ImportanceControl } from '../../components/exam/ImportanceControl';
 import { Spinner } from '../../components/common/Loader';
 import { QuestionBankPdfButton } from '../../components/export/QuestionBankPdfButton';
 import { ResourceLibrarySection } from '../../components/export/ResourceLibrarySection';
+import { getUserProfile } from '../../services/apiClient';
 import { formatMathText } from '../../utils/mathText';
 
 interface TeacherQuestionBankPageProps {
@@ -22,10 +23,11 @@ export const TeacherQuestionBankPage: React.FC<TeacherQuestionBankPageProps> = (
   questions,
   onRequestTakedown,
 }) => {
+  const profile = getUserProfile();
   const [activeTab, setActiveTab] = useState<'questions' | 'sample_papers' | 'study_materials'>('questions');
   const [searchQuery, setSearchQuery] = useState('');
-  const [classFilter, setClassFilter] = useState<string>('All');
-  const [subjectFilter, setSubjectFilter] = useState<string>('All');
+  const [classFilter, setClassFilter] = useState<string>(profile.classLevel ? String(profile.classLevel) : 'All');
+  const [subjectFilter, setSubjectFilter] = useState<string>(profile.subject ?? 'All');
   const [chapterFilter, setChapterFilter] = useState<string>('All');
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [difficultyFilter, setDifficultyFilter] = useState<string>('All');

@@ -28,6 +28,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(32), nullable=False)
     class_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     section: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    subject: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     password_hash: Mapped[str] = mapped_column(
         String(255), nullable=False, server_default=""
     )

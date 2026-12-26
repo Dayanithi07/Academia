@@ -6,6 +6,7 @@ import { SectionSpinner, SkeletonList, Spinner } from '../../components/common/L
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { apiKey, useApi } from '../../lib/useApi';
 import { queryClient } from '../../lib/queryClient';
+import { getUserProfile } from '../../services/apiClient';
 import { type Question } from '../../services/papers';
 import {
   workspacesApi,
@@ -56,11 +57,12 @@ const WorkspaceDirectory: React.FC = () => {
   const workspaces = listQuery.data ?? [];
 
   // New workspace form
+  const profile = getUserProfile();
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState('');
-  const [classLevel, setClassLevel] = useState<10 | 12>(12);
-  const [subject, setSubject] = useState('Physics');
-  const [section, setSection] = useState('A');
+  const [classLevel, setClassLevel] = useState<10 | 12>(profile.classLevel ?? 12);
+  const [subject, setSubject] = useState(profile.subject ?? 'Physics');
+  const [section, setSection] = useState(profile.section ?? 'A');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
