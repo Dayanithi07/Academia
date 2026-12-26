@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.db.database import get_db
+from app.db.database import get_admin_db
 from app.repositories.user_repo import UserRepository
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest, ResetPasswordRequest, TokenResponse
 from app.services.audit_service import AuditService
@@ -34,7 +34,7 @@ async def login(
     body: LoginRequest,
     request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ) -> TokenResponse:
     ip = request.client.host if request.client else "unknown"
     token, refresh_token = await AuthService(db).login(body.email, body.password, ip)
@@ -55,7 +55,7 @@ async def login(
 async def refresh(
     request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ) -> TokenResponse:
     refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
     if not refresh_token:
@@ -100,7 +100,7 @@ async def forgot_password(
     body: ForgotPasswordRequest,
     request: Request,
     background: BackgroundTasks,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ) -> dict[str, str]:
     ip = request.client.host if request.client else "unknown"
     if not await session_store.check_otp_rate_limit("reset", body.email, ip):
@@ -119,7 +119,7 @@ async def forgot_password(
 async def reset_password(
     body: ResetPasswordRequest,
     request: Request,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ) -> dict[str, str]:
     user = await AuthService(db).reset_password(body.token, body.password)
     await AuditService(db).record(

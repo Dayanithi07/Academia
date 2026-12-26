@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import cache_policy
 from app.core.config import settings
 from app.core.security import hash_password
-from app.db.database import get_db
+from app.db.database import get_admin_db, get_db
 from app.dependencies.auth import CurrentUser, require_roles
 from app.models.registration import RegistrationRequest
 from app.models.school import School
@@ -264,7 +264,7 @@ async def request_account(payload: AccountRequestIn, db: AsyncSession = Depends(
 @router.get("/admin/registration-requests")
 async def list_registration_requests(
     _admin: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     res = await db.execute(
         select(RegistrationRequest).order_by(RegistrationRequest.created_at.desc())
@@ -277,7 +277,7 @@ async def update_registration_request(
     request_id: uuid.UUID,
     payload: RegistrationRequestUpdate,
     _admin: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     req = await db.get(RegistrationRequest, request_id)
     if not req:
@@ -328,7 +328,7 @@ async def decide_registration_request(
     request_id: uuid.UUID,
     payload: DecisionIn,
     _admin: CurrentUser = Depends(require_roles("Admin")),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_admin_db),
 ):
     req = await db.get(RegistrationRequest, request_id)
     if not req:

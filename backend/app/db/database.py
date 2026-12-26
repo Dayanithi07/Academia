@@ -30,17 +30,18 @@ class Base(DeclarativeBase):
 def _bind_rls_on_first_use(
     session: AsyncSession, school_id: str | None = None, bypass_rls: bool = False
 ) -> None:
-    """Set RLS GUCs on the session's first transaction so cache hits never touch the database."""
+    """Bind RLS GUCs on every transaction in this session so pooled connections stay scoped after commits."""
+    if session.sync_session.info.get("_rls_listener_attached"):
+        return
+    session.sync_session.info["_rls_listener_attached"] = True
 
     @event.listens_for(session.sync_session, "after_begin")
     def _set_tenant(sync_session, _transaction, connection) -> None:
-        if sync_session.info.get("tenant_bound"):
-            return
         if bypass_rls:
-            connection.execute(text("SELECT set_config('app.rls_bypass', 'on', false)"))
+            connection.execute(text("SELECT set_config('app.rls_bypass', 'on', true)"))
         if school_id:
             connection.execute(
-                text("SELECT set_config('app.current_school_id', :sid, false)"), {"sid": school_id}
+                text("SELECT set_config('app.current_school_id', :sid, true)"), {"sid": school_id}
             )
         sync_session.info["tenant_bound"] = True
 
@@ -66,8 +67,9 @@ async def get_db(school_id: str | None = None, bypass_rls: bool = False):
 
 
 async def get_admin_db(db: AsyncSession = Depends(get_db)):
-    """Bind transaction-local Platform Admin RLS bypass on top of `get_db` (preserves test overrides)."""
+    """Bind Platform Admin RLS bypass on top of `get_db` (preserves test overrides)."""
     bind = getattr(db, "bind", None)
     if bind is not None and bind.dialect.name == "postgresql":
+        _bind_rls_on_first_use(db, bypass_rls=True)
         await db.execute(text("SELECT set_config('app.rls_bypass', 'on', true)"))
     yield db
