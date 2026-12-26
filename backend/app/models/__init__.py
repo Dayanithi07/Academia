@@ -4,6 +4,12 @@ from app.models.notification import Notification
 from app.models.question_bank import DuplicateFlag, Paper, Question, QuestionVersion
 from app.models.school import School
 from app.models.user import User
+from app.models.workspace import (
+    TeacherWorkspace,
+    WorkspaceComment,
+    WorkspaceItem,
+    WorkspaceMember,
+)
 
 __all__ = [
     "AttemptEvent",
@@ -19,4 +25,8 @@ __all__ = [
     "ExamAttempt",
     "AuditLog",
     "Notification",
+    "TeacherWorkspace",
+    "WorkspaceMember",
+    "WorkspaceItem",
+    "WorkspaceComment",
 ]

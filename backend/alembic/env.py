@@ -18,7 +18,7 @@ from app.db.database import Base
 
 # Import every model module so that Base.metadata is fully populated before
 # migrations are generated or run.
-from app.models import exam, governance, question_bank, school, user  # noqa: F401
+from app.models import exam, governance, question_bank, school, user, workspace  # noqa: F401
 
 config = context.config
 

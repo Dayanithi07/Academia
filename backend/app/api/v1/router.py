@@ -15,6 +15,7 @@ from app.api.v1.endpoints import (
     sync,
     teacher_exams,
     teacher_papers,
+    teacher_workspaces,
 )
 
 api_router = APIRouter()
@@ -27,6 +28,7 @@ api_router.include_router(hod_reports.router)
 api_router.include_router(exports.router)
 api_router.include_router(question_bank.router)
 api_router.include_router(teacher_exams.router)
+api_router.include_router(teacher_workspaces.router)
 api_router.include_router(student_exams.router)
 api_router.include_router(student_analytics.router)
 api_router.include_router(notifications.router)
