@@ -161,7 +161,7 @@ class StudentAnalyticsService:
         }
         target_chapters = focus_chapters or sorted({q.chapter for q in questions})
         self.recommender.syllabus_db = syllabus_db
-        cold_ranked, _ = self.recommender.cold_start_rank(
+        cold_ranked, cold_results = self.recommender.cold_start_rank(
             question_ids, target_chapters
         )
 
@@ -171,9 +171,12 @@ class StudentAnalyticsService:
         practice_data = await self.get_practice_interactions(student_id)
         _merge_stats(interaction_data, practice_data)
 
-        warm_ranked, results = self.recommender.warm_start_rank(
-            question_ids, interaction_data, syllabus_db, cold_ranked
-        )
+        if not interaction_data:
+            warm_ranked, results = cold_ranked, cold_results
+        else:
+            warm_ranked, results = self.recommender.warm_start_rank(
+                question_ids, interaction_data, syllabus_db, cold_ranked
+            )
         by_result = {r.question_id: r for r in results}
 
         # Apply eligibility/mastery/importance ordering:

@@ -13,6 +13,7 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     role: str
     school_id: str
+    school_name: str = ""
     user_id: str
     name: str = ""
     class_level: int | None = None

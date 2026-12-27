@@ -44,6 +44,7 @@ const PROFILE_KEY = 'academia_user_profile_v1';
 const TAB_ID_KEY = 'academia_tab_id_v1';
 
 export interface UserProfile {
+  schoolName: string | null;
   classLevel: 10 | 12 | null;
   section: string | null;
   subject: string | null;
@@ -52,20 +53,22 @@ export interface UserProfile {
 export function getUserProfile(): UserProfile {
   try {
     const raw = sessionStorage.getItem(PROFILE_KEY);
-    if (!raw) return { classLevel: null, section: null, subject: null };
+    if (!raw) return { schoolName: null, classLevel: null, section: null, subject: null };
     const parsed = JSON.parse(raw) as Partial<UserProfile>;
     return {
+      schoolName: typeof parsed.schoolName === 'string' && parsed.schoolName ? parsed.schoolName : null,
       classLevel: parsed.classLevel === 10 || parsed.classLevel === 12 ? parsed.classLevel : null,
       section: typeof parsed.section === 'string' && parsed.section ? parsed.section : null,
       subject: typeof parsed.subject === 'string' && parsed.subject ? parsed.subject : null,
     };
   } catch {
-    return { classLevel: null, section: null, subject: null };
+    return { schoolName: null, classLevel: null, section: null, subject: null };
   }
 }
 
-function rememberProfile(data: { class_level?: unknown; section?: unknown; subject?: unknown }): void {
+function rememberProfile(data: { school_name?: unknown; class_level?: unknown; section?: unknown; subject?: unknown }): void {
   const profile: UserProfile = {
+    schoolName: typeof data.school_name === 'string' && data.school_name.trim() ? data.school_name.trim() : null,
     classLevel: data.class_level === 10 || data.class_level === 12 ? data.class_level : null,
     section: typeof data.section === 'string' && data.section.trim() ? data.section.trim() : null,
     subject: typeof data.subject === 'string' && data.subject.trim() ? data.subject.trim() : null,
@@ -311,6 +314,7 @@ export const backendApi = {
       access_token: string;
       role: 'Admin' | 'HOD' | 'Teacher' | 'Student';
       school_id: string;
+      school_name?: string;
       user_id: string;
       name?: string;
       class_level?: number | null;

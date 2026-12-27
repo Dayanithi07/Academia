@@ -11,7 +11,7 @@ import type { PortalType } from './components/layout/AppShell';
 import { LoginPage } from './pages/auth/LoginPage';
 import { queryClient } from './lib/queryClient';
 import { clearApiCache } from './services/apiCache';
-import { backendApi, downloadFile, getAccessToken, resumeSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
+import { backendApi, downloadFile, getAccessToken, getUserProfile, resumeSession, SESSION_EXPIRED_EVENT } from './services/apiClient';
 import { loadStudentData } from './services/liveExam';
 import { useBackgroundSync } from './lib/useBackgroundSync';
 import { useNotifications } from './lib/useNotifications';
@@ -353,14 +353,15 @@ function AcademiaRoutes() {
   };
 
   // Build student context label (School · Board · Class) from user/exam context, falling back cleanly.
+  const userProfile = getUserProfile();
   const studentUser = appState.users.find(
     (u: { email?: string }) => u.email?.toLowerCase() === userEmail.toLowerCase()
   );
   const studentSchool: string | undefined =
-    studentUser?.schoolName || appState.schools[0]?.name || undefined;
+    userProfile.schoolName || studentUser?.schoolName || appState.schools[0]?.name || undefined;
   const studentBoard: string | undefined =
     appState.studentExams[0]?.board || appState.schools[0]?.board || undefined;
-  const studentClass = appState.studentExams[0]?.classLevel;
+  const studentClass = userProfile.classLevel || appState.studentExams[0]?.classLevel;
   const studentLabel = [
     studentSchool,
     studentBoard,

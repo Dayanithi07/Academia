@@ -51,6 +51,7 @@ def _issue(user: User, session_id: str) -> tuple[TokenResponse, str]:
         access_token=create_access_token(uid, user.role, school_id),
         role=user.role,
         school_id=school_id,
+        school_name=getattr(user, "school_name", None) or "",
         user_id=uid,
         name=user.name,
         class_level=getattr(user, "class_level", None),
