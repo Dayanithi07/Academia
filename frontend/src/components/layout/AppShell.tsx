@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { prefetchRoute } from '../../lib/prefetch';
 import { useApi } from '../../lib/useApi';
-import { getUserName } from '../../services/apiClient';
+import { getUserName, getUserProfile } from '../../services/apiClient';
 import { type ApiDuplicate, type ApiPaper, toDuplicatePair } from '../../services/schoolApi';
 import {
   Activity,
@@ -190,26 +190,25 @@ export const AppShell: React.FC<AppShellProps> = ({
       : isHod
         ? '/hod'
         : '/admin';
+  const profileSchool = getUserProfile().schoolName;
   const schoolSubtitle =
     isHod || isTeacher
-      ? "St. Xavier's High School · CBSE"
+      ? `${profileSchool || "St. Xavier's High School"} · CBSE`
       : isStudent
         ? studentLabel
-        : 'Delhi Public Academy · CBSE';
+        : '';
   const mobileSchoolLabel = isStudent
     ? (studentLabel || 'Academia')
     : isHod || isTeacher
-      ? "St. Xavier's High School"
-      : 'Delhi Public Academy';
+      ? (profileSchool || "St. Xavier's High School")
+      : 'Academia';
   const resolvedMobileSubtitle =
     mobileSubtitle ??
     (isStudent
       ? (studentLabel ? `Academia · ${studentLabel}` : 'Academia')
-      : isTeacher
-        ? "Academia · St. Xavier's"
-        : isHod
-          ? "Academia · St. Xavier's"
-          : 'Academia · Admin');
+      : isTeacher || isHod
+        ? `Academia · ${profileSchool || "St. Xavier's"}`
+        : 'Academia · Admin');
   const resolvedSearchPlaceholder =
     searchPlaceholder ??
     (isTeacher
