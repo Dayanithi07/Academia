@@ -1,14 +1,51 @@
 import logging
+import re
+from functools import lru_cache
 import uuid
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from fastapi import HTTPException, status
 
 from app.core.config import settings
 from app.core.metrics import record_failure
 
 log = logging.getLogger(__name__)
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
+MAX_UPLOAD_MB = 50
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024  # keep in sync with frontend/src/lib/uploadLimits.ts
+_B2_REGION_RE = re.compile(r"s3\.([a-z0-9-]+)\.backblazeb2\.com", re.IGNORECASE)
+
+
+def _strip_expect_header(request, **_kwargs) -> None:
+    # Backblaze B2 drops/misparses `Expect: 100-continue` on PutObject in urllib3.
+    request.headers.pop("Expect", None)
+
+
+@lru_cache(maxsize=1)
+def _build_s3_client():
+    """One shared client: building it per call costs a TLS handshake and credential setup."""
+    endpoint = settings.R2_ENDPOINT_URL or ""
+    match = _B2_REGION_RE.search(endpoint)
+    region = match.group(1) if match else "auto"
+    client = boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=settings.R2_ACCESS_KEY_ID,
+        aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+        region_name=region,
+        config=Config(
+            connect_timeout=10,
+            read_timeout=120,
+            max_pool_connections=20,
+            retries={"max_attempts": 2},
+            signature_version="s3v4",
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
+    if hasattr(client, "meta") and hasattr(client.meta, "events"):
+        client.meta.events.register("before-send.s3.PutObject", _strip_expect_header)
+    return client
 
 ALLOWED_MAGIC_PREFIXES: dict[bytes, str] = {
     b"%PDF": "application/pdf",
@@ -18,7 +55,7 @@ ALLOWED_MAGIC_PREFIXES: dict[bytes, str] = {
 
 
 def validate_file_signature_and_size(content: bytes) -> str:
-    """Validate file size (<= 25 MB) and magic-byte signature (PDF, PNG, JPG)."""
+    """Validate file size (<= MAX_UPLOAD_MB) and magic-byte signature (PDF, PNG, JPG)."""
     if len(content) == 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -27,7 +64,7 @@ def validate_file_signature_and_size(content: bytes) -> str:
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="File exceeds 25 MB maximum upload limit",
+            detail=f"File exceeds {MAX_UPLOAD_MB} MB maximum upload limit",
         )
     for prefix, mime in ALLOWED_MAGIC_PREFIXES.items():
         if content.startswith(prefix):
@@ -53,19 +90,21 @@ def upload_to_r2(content: bytes, filename: str, school_id: str) -> str:
         )
 
     try:
-        client = boto3.client(
-            "s3",
-            endpoint_url=settings.R2_ENDPOINT_URL,
-            aws_access_key_id=settings.R2_ACCESS_KEY_ID,
-            aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
-            config=Config(connect_timeout=10, read_timeout=30, retries={"max_attempts": 2}),
-        )
+        client = _build_s3_client()
         client.put_object(
             Bucket=settings.R2_BUCKET_NAME,
             Key=object_key,
             Body=content,
             ContentType=mime,
         )
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", type(exc).__name__)
+        log.error("R2/B2 upload failed (%s)", code)
+        record_failure("storage_failure", f"R2 upload failed ({code})")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The file could not be stored. Please try again later.",
+        ) from exc
     except Exception as exc:
         log.error("R2 upload failed (%s)", type(exc).__name__)
         record_failure("storage_failure", f"R2 upload failed ({type(exc).__name__})")
@@ -85,13 +124,7 @@ def download_from_r2(object_key: str) -> bytes:
             detail="File storage is not available right now. Please try again later.",
         )
     try:
-        client = boto3.client(
-            "s3",
-            endpoint_url=settings.R2_ENDPOINT_URL,
-            aws_access_key_id=settings.R2_ACCESS_KEY_ID,
-            aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
-            config=Config(connect_timeout=10, read_timeout=30, retries={"max_attempts": 2}),
-        )
+        client = _build_s3_client()
         resp = client.get_object(Bucket=settings.R2_BUCKET_NAME, Key=object_key)
         return resp["Body"].read()
     except Exception as exc:
@@ -101,3 +134,13 @@ def download_from_r2(object_key: str) -> bytes:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Stored PDF file could not be retrieved.",
         ) from exc
+
+
+def delete_from_r2(object_key: str) -> None:
+    """Best-effort cleanup of an orphaned R2/B2 object if post-upload validation fails."""
+    if not settings.R2_ENDPOINT_URL or not settings.R2_ACCESS_KEY_ID or not object_key:
+        return
+    try:
+        _build_s3_client().delete_object(Bucket=settings.R2_BUCKET_NAME, Key=object_key)
+    except Exception as exc:
+        log.warning("R2 cleanup delete failed (%s)", type(exc).__name__)

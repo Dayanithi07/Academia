@@ -6,11 +6,11 @@ import re
 
 from app.core.config import settings
 from app.core.metrics import record_failure
+from app.services.gemini_client import FALLBACK_MODELS, gemini_available, generate_with_fallback  # noqa: F401
 
 log = logging.getLogger(__name__)
 
 # Tried in turn when the configured model is missing, busy or out of quota.
-FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-2.5-flash-lite")
 
 OPTION = re.compile(r"(?:^|\s)\(?([A-Da-d])[\).]\s+")
 START = re.compile(r"^\s*(?:Q\.?\s*)?(\d{1,3})\s*[\).:]\s+(.*)")
@@ -91,13 +91,8 @@ def parse_with_rules(pages: list[str]) -> list[dict]:
 
 
 def parse_with_gemini(content: bytes, mime: str = "application/pdf") -> list[dict]:
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(
-        api_key=settings.GEMINI_API_KEY,
-        http_options=types.HttpOptions(timeout=60_000),  # milliseconds
-    )
     prompt = (
         "Extract every question from this exam paper. Return a JSON array of objects with: "
         "stem (string, without the question number or marks), options (array of option texts "
@@ -105,21 +100,9 @@ def parse_with_gemini(content: bytes, mime: str = "application/pdf") -> list[dic
         "the paper states the answer, else null), marks (integer 1-20), chapter (string), "
         "difficulty (Easy, Medium or Hard), page (1-based page number the question is on). Do not invent questions or answers."
     )
-    models = list(dict.fromkeys([settings.GEMINI_MODEL, *FALLBACK_MODELS]))
-    for model in models:
-        try:
-            response = client.models.generate_content(
-                model=model,
-                contents=[types.Part.from_bytes(data=content, mime_type=mime), prompt],
-                config=types.GenerateContentConfig(response_mime_type="application/json"),
-            )
-            break
-        except Exception as exc:
-            if model == models[-1]:
-                raise
-            log.warning("Gemini model %s failed (%s); trying the next one", model, type(exc).__name__)
+    response_text = generate_with_fallback([types.Part.from_bytes(data=content, mime_type=mime), prompt])
     questions = []
-    for item in json.loads(response.text):
+    for item in json.loads(response_text):
         stem = str(item.get("stem") or "").strip()
         if len(stem) < 5:
             continue
@@ -137,16 +120,27 @@ def parse_with_gemini(content: bytes, mime: str = "application/pdf") -> list[dic
 
 
 def extract_questions(content: bytes, mime: str = "application/pdf") -> list[dict]:
-    """Questions from a PDF or image. Raises ExtractionError when nothing can be read."""
-    if len(settings.GEMINI_API_KEY) > 30:
+    """Questions from a PDF or image: fast regex/PyMuPDF first, Gemini LLM fallback."""
+    questions: list[dict] = []
+    page_error: ExtractionError | None = None
+    try:
+        questions = parse_with_rules(read_pages(content, mime))
+    except ExtractionError as exc:
+        page_error = exc
+
+    if questions:
+        return [{**q, "confidence": 0.7} for q in questions]
+
+    if gemini_available():
         try:
             found = parse_with_gemini(content, mime)
             if found:
                 return [{**q, "confidence": 0.9} for q in found]
-        except Exception as exc:  # quota, network, bad key: fall back to rules
-            log.warning("Gemini extraction failed (%s); using rule-based parser", type(exc).__name__)
+        except Exception as exc:  # quota, network, bad key: fall back to rules/error
+            log.warning("Gemini extraction failed (%s)", type(exc).__name__)
             record_failure("extraction_failure", f"Gemini extraction failed ({type(exc).__name__})")
-    questions = parse_with_rules(read_pages(content, mime))
-    if not questions:
-        record_failure("extraction_failure", "Rule parser returned no questions")
-    return [{**q, "confidence": 0.7} for q in questions]
+
+    if page_error is not None:
+        raise page_error
+    record_failure("extraction_failure", "Rule parser and Gemini fallback returned no questions")
+    return []

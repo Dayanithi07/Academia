@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import HTTPException, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,12 +50,16 @@ class PaperService:
         existing_flags = (
             await self.repo.db.execute(select(DuplicateFlag).where(DuplicateFlag.school_id == school_id))
         ).scalars().all()
-        pairs = find_duplicate_pairs(
-            [(q.id, q.stem) for q in paper_qs],
-            [(q.id, q.stem) for q in other_qs],
+        paper_pairs = [(q.id, q.stem) for q in paper_qs]
+        other_pairs = [(q.id, q.stem) for q in other_qs]
+        skip_pairs = [(f.source_question_id, f.candidate_question_id) for f in existing_flags]
+        pairs = await run_in_threadpool(
+            find_duplicate_pairs,
+            paper_pairs,
+            other_pairs,
             text_similarity,
             TEXT_DUPLICATE_THRESHOLD,
-            skip_pairs=[(f.source_question_id, f.candidate_question_id) for f in existing_flags],
+            skip_pairs=skip_pairs,
         )
         for pair in pairs:
             self.repo.db.add(

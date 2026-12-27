@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     R2_BUCKET_NAME: str = "academia-papers"
 
     GEMINI_API_KEY: str = ""
+    GEMINI_API_KEY_FALLBACK: str = ""  # optional second key, tried when the first is rate-limited or failing
     GEMINI_MODEL: str = "gemini-2.5-flash"
     SENTRY_DSN: str = ""
     RESEND_API_KEY: str = ""

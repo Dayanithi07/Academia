@@ -6,7 +6,7 @@ teacher's own form values, so classification can never fail an upload.
 
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.core.metrics import record_confidence
 
@@ -22,6 +22,7 @@ class Placement:
     topic: str
     confidence: float  # min(extraction, classifier) when a prediction exists
     predicted: bool  # True when the model's chapter/topic replaced the form values
+    method: str = "form"  # model | keyword | gemini | hint (nothing could place it) | error
 
 
 def get_classifier():
@@ -60,11 +61,57 @@ def place_question(
         )
     except Exception as exc:
         log.warning("Classification skipped (%s)", type(exc).__name__)
-        return fallback
+        return replace(fallback, method="error")
     if result.method == "hint":
-        return fallback
+        return replace(fallback, method="hint")
     confidence = min(extraction_confidence, result.confidence)
     record_confidence(confidence)
     if result.accepted:
-        return Placement(result.chapter, result.topic, confidence, True)
-    return Placement(fallback.chapter, fallback.topic, confidence, False)
+        return Placement(result.chapter, result.topic, confidence, True, result.method)
+    return Placement(fallback.chapter, fallback.topic, confidence, False, result.method)
+
+
+def place_questions(
+    items: list[dict],
+    *,
+    board: str,
+    class_level: int,
+    subject: str,
+    form_chapter: str,
+    form_topic: str,
+    syllabus=None,
+) -> list[Placement]:
+    """Place every extracted question; those the local classifier did not place confidently go to Gemini in batches."""
+    placements = [
+        place_question(
+            item["stem"],
+            board=board,
+            class_level=class_level,
+            subject=subject,
+            form_chapter=form_chapter,
+            form_topic=form_topic,
+            extracted_chapter=item.get("chapter"),
+            extraction_confidence=item["confidence"],
+            syllabus=syllabus,
+        )
+        for item in items
+    ]
+    # Low-confidence predictions are included: otherwise they silently keep the form's chapter (e.g. "Sample").
+    unplaced = [(i, items[i]["stem"]) for i, p in enumerate(placements) if not p.predicted]
+    if not unplaced:
+        return placements
+    from app.services.gemini_classification import classify_batch_with_gemini
+
+    try:
+        found = classify_batch_with_gemini(
+            unplaced, board=board, class_level=class_level, subject=subject,
+            syllabus=syllabus or get_classifier().syllabus,
+        )
+    except Exception as exc:
+        log.warning("Gemini classification fallback skipped (%s)", type(exc).__name__)
+        return placements
+    for i, (chapter, topic, conf) in found.items():
+        confidence = min(items[i]["confidence"], conf)
+        record_confidence(confidence)
+        placements[i] = Placement(chapter, topic, confidence, True, "gemini")
+    return placements

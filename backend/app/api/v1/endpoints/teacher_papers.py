@@ -1,11 +1,16 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+import time
+from typing import Any, Callable
+from uuid import UUID, uuid4
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.pagination import Page, page_params, serve_paged
 from app.core import cache_policy as cp
+from app.db.database import get_db
 from app.dependencies.auth import CurrentUser, get_tenant_db, require_roles
 from app.models.question_bank import Paper, Question
 from app.repositories.notification_repo import NotificationRepository
@@ -22,10 +27,10 @@ from app.schemas.paper import (
     TeacherDuplicateResponseRequest,
 )
 from app.services.audit_service import AuditService, resolve_actor_name
-from app.services.classification import place_question
+from app.services.classification import place_questions
 from app.services.extraction import ExtractionError, extract_questions
 from app.services.paper_service import PaperService
-from app.services.storage_r2 import MAX_UPLOAD_BYTES, upload_to_r2, validate_file_signature_and_size
+from app.services.storage_r2 import MAX_UPLOAD_BYTES, delete_from_r2, upload_to_r2, validate_file_signature_and_size
 from app.services.syllabus_service import get_school_syllabus
 
 router = APIRouter(
@@ -35,69 +40,113 @@ router = APIRouter(
 )
 
 
-@router.post("/papers/upload", response_model=PaperOut)
-async def upload_paper(
-    file: UploadFile = File(...),
-    title: str = Form(...),
-    board: str = Form(...),
-    class_level: int = Form(...),
-    subject: str = Form(...),
-    chapter: str = Form(...),
-    topic: str | None = Form(default=None),
-    resource_type: str = Form(default="Previous Year Paper"),
-    year: str = Form(default="2025"),
-    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
-    db: AsyncSession = Depends(get_tenant_db),
-):
-    if board not in ("CBSE", "ICSE") or class_level not in (10, 12):
-        raise HTTPException(status_code=422, detail="Board must be CBSE or ICSE and class 10 or 12")
-    content = await file.read(MAX_UPLOAD_BYTES + 1)
-    mime = validate_file_signature_and_size(content)  # PDF, PNG or JPG (scans are OCR'd)
+_UPLOAD_JOB_TTL_SECONDS = 900.0
+_upload_jobs: dict[str, dict[str, Any]] = {}
+
+
+def _prune_old_upload_jobs() -> None:
+    cutoff = time.monotonic() - _UPLOAD_JOB_TTL_SECONDS
+    stale = [k for k, v in _upload_jobs.items() if v.get("updated_at", 0) < cutoff]
+    for k in stale:
+        _upload_jobs.pop(k, None)
+
+
+def _set_job(job_id: str, **updates: Any) -> None:
+    job = _upload_jobs.get(job_id)
+    if job is not None:
+        job.update(updates)
+        job["updated_at"] = time.monotonic()
+
+
+async def _process_paper_upload(
+    *,
+    content: bytes,
+    mime: str,
+    filename: str,
+    title: str,
+    board: str,
+    class_level: int,
+    subject: str,
+    chapter: str,
+    topic: str | None,
+    resource_type: str,
+    year: str,
+    current_user: CurrentUser,
+    db: AsyncSession,
+    progress_cb: Callable[[int, str], None] | None = None,
+) -> Paper:
     rt_lower = resource_type.strip().lower()
     is_study_material = rt_lower in ("study material", "study_material")
     is_sample_paper = rt_lower in ("sample question paper", "sample paper", "sample_paper")
 
     found: list[dict] = []
-    if not is_study_material:
+    if is_study_material:
+        if progress_cb:
+            progress_cb(55, "Uploading resource to Backblaze B2 storage...")
+        r2_key = await run_in_threadpool(
+            upload_to_r2, content, filename, current_user.school_id
+        )
+    else:
+        if progress_cb:
+            progress_cb(35, "Uploading to Backblaze B2 & extracting questions in parallel...")
+        r2_task = asyncio.create_task(
+            run_in_threadpool(upload_to_r2, content, filename, current_user.school_id)
+        )
+        extract_task = asyncio.create_task(
+            run_in_threadpool(extract_questions, content, mime)
+        )
         try:
-            found = await run_in_threadpool(extract_questions, content, mime)
-        except ExtractionError as exc:
-            if not is_sample_paper:
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
-        except Exception as exc:
-            if not is_sample_paper:
-                raise HTTPException(status_code=422, detail="Could not read this file") from exc
-        if not found and not is_sample_paper:
-            raise HTTPException(
-                status_code=422,
-                detail="No numbered questions were found in this file. Check that the questions are numbered (1., 2., ...).",
-            )
+            r2_key, extracted = await asyncio.gather(r2_task, extract_task, return_exceptions=True)
+            if isinstance(r2_key, BaseException):
+                raise r2_key
+            if isinstance(extracted, BaseException):
+                if isinstance(extracted, ExtractionError):
+                    if not is_sample_paper:
+                        await run_in_threadpool(delete_from_r2, r2_key)
+                        raise HTTPException(status_code=422, detail=str(extracted)) from extracted
+                    found = []
+                else:
+                    if not is_sample_paper:
+                        await run_in_threadpool(delete_from_r2, r2_key)
+                        raise HTTPException(status_code=422, detail="Could not read this file") from extracted
+                    found = []
+            else:
+                found = extracted
+                if not found and not is_sample_paper:
+                    await run_in_threadpool(delete_from_r2, r2_key)
+                    raise HTTPException(
+                        status_code=422,
+                        detail="No numbered questions were found in this file. Check that the questions are numbered (1., 2., ...).",
+                    )
+        except BaseException:
+            if not r2_task.done():
+                r2_task.cancel()
+            if not extract_task.done():
+                extract_task.cancel()
+            raise
+
+    if progress_cb:
+        progress_cb(65, "Classifying questions against school syllabus...")
     # Predict chapter/topic inside the teacher's board/class/subject; weak predictions keep the form values.
     school_syllabus = await get_school_syllabus(db, UUID(current_user.school_id))
     placements = (
         await run_in_threadpool(
-            lambda: [
-                place_question(
-                    item["stem"],
-                    board=board,
-                    class_level=class_level,
-                    subject=subject,
-                    form_chapter=chapter,
-                    form_topic=topic or chapter,
-                    extracted_chapter=item.get("chapter"),
-                    extraction_confidence=item["confidence"],
-                    syllabus=school_syllabus,
-                )
-                for item in found
-            ]
+            lambda: place_questions(
+                found,
+                board=board,
+                class_level=class_level,
+                subject=subject,
+                form_chapter=chapter,
+                form_topic=topic or chapter,
+                syllabus=school_syllabus,
+            )
         )
         if found
         else []
     )
 
-    r2_key = await run_in_threadpool(
-        upload_to_r2, content, file.filename or "paper.pdf", current_user.school_id
-    )
+    if progress_cb:
+        progress_cb(85, "Saving paper & checking duplicates...")
     paper = Paper(
         school_id=UUID(current_user.school_id),
         uploaded_by_id=UUID(current_user.user_id),
@@ -138,13 +187,161 @@ async def upload_paper(
             correct_option=item["correct_option"],
             source_page=source_page,
         ))
-    await db.commit()
-    await db.refresh(created)
-    # Pre-compute duplicate flags silently at upload time (hidden from teacher until HOD sends for review).
+    if hasattr(db, "flush"):
+        await db.flush()
+    # Pre-compute duplicate flags silently in the same transaction so the Draft appears only after completion.
     await PaperService(db)._flag_text_duplicates(created.id, created.school_id)
     await db.commit()
+    await db.refresh(created)
     await cp.papers_changed(created.school_id)
+    if progress_cb:
+        progress_cb(100, "Upload complete.")
     return created
+
+
+async def _run_upload_job(
+    job_id: str,
+    *,
+    content: bytes,
+    mime: str,
+    filename: str,
+    title: str,
+    board: str,
+    class_level: int,
+    subject: str,
+    chapter: str,
+    topic: str | None,
+    resource_type: str,
+    year: str,
+    current_user: CurrentUser,
+) -> None:
+    try:
+        async for job_db in get_db(school_id=current_user.school_id):
+            created = await _process_paper_upload(
+                content=content,
+                mime=mime,
+                filename=filename,
+                title=title,
+                board=board,
+                class_level=class_level,
+                subject=subject,
+                chapter=chapter,
+                topic=topic,
+                resource_type=resource_type,
+                year=year,
+                current_user=current_user,
+                db=job_db,
+                progress_cb=lambda pct, stage: _set_job(job_id, percent=pct, stage=stage),
+            )
+            paper_payload = PaperOut.model_validate(created).model_dump(mode="json")
+            _set_job(
+                job_id,
+                status="done",
+                percent=100,
+                stage="Upload complete.",
+                paper=paper_payload,
+            )
+            break
+    except HTTPException as exc:
+        _set_job(job_id, status="failed", detail=str(exc.detail))
+    except Exception:
+        _set_job(job_id, status="failed", detail="Paper upload failed unexpectedly. Please try again.")
+
+
+@router.get("/papers/upload-jobs/{job_id}")
+async def get_upload_job_status(
+    job_id: str,
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+):
+    job = _upload_jobs.get(job_id)
+    if not job or job.get("school_id") != current_user.school_id or job.get("user_id") != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Upload job not found")
+    return {
+        "job_id": job_id,
+        "status": job["status"],
+        "percent": job["percent"],
+        "stage": job["stage"],
+        "detail": job.get("detail"),
+        "paper": job.get("paper"),
+    }
+
+
+@router.post("/papers/upload", response_model=PaperOut)
+async def upload_paper(
+    file: UploadFile = File(...),
+    title: str = Form(...),
+    board: str = Form(...),
+    class_level: int = Form(...),
+    subject: str = Form(...),
+    chapter: str = Form(...),
+    topic: str | None = Form(default=None),
+    resource_type: str = Form(default="Previous Year Paper"),
+    year: str = Form(default="2025"),
+    async_job: bool = Query(default=False),
+    current_user: CurrentUser = Depends(require_roles("Teacher", "HOD")),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    if board not in ("CBSE", "ICSE") or class_level not in (10, 12):
+        raise HTTPException(status_code=422, detail="Board must be CBSE or ICSE and class 10 or 12")
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    mime = validate_file_signature_and_size(content)  # PDF, PNG or JPG (scans are OCR'd)
+    filename = file.filename or "paper.pdf"
+
+    if async_job:
+        _prune_old_upload_jobs()
+        job_id = str(uuid4())
+        _upload_jobs[job_id] = {
+            "school_id": current_user.school_id,
+            "user_id": current_user.user_id,
+            "status": "running",
+            "percent": 25,
+            "stage": "File received. Starting processing...",
+            "detail": None,
+            "paper": None,
+            "updated_at": time.monotonic(),
+        }
+        asyncio.create_task(
+            _run_upload_job(
+                job_id,
+                content=content,
+                mime=mime,
+                filename=filename,
+                title=title,
+                board=board,
+                class_level=class_level,
+                subject=subject,
+                chapter=chapter,
+                topic=topic,
+                resource_type=resource_type,
+                year=year,
+                current_user=current_user,
+            )
+        )
+        return JSONResponse(
+            status_code=202,
+            content={
+                "job_id": job_id,
+                "status": "running",
+                "percent": 25,
+                "stage": "File received. Starting processing...",
+            },
+        )
+
+    return await _process_paper_upload(
+        content=content,
+        mime=mime,
+        filename=filename,
+        title=title,
+        board=board,
+        class_level=class_level,
+        subject=subject,
+        chapter=chapter,
+        topic=topic,
+        resource_type=resource_type,
+        year=year,
+        current_user=current_user,
+        db=db,
+    )
 
 
 async def own_paper(paper_id: UUID, user: CurrentUser, db: AsyncSession, editing: bool = False) -> Paper:

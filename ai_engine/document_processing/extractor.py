@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import os
+import time
 from typing import List
 
 _MIN_PAGE_CHARS = 40
@@ -80,6 +81,8 @@ class PDFExtractor:
                 text, method = self._ocr_page(page, text)
             pages.append(text)
             methods.append(method)
+            # Release the Python GIL briefly between pages so concurrent API requests stay responsive.
+            time.sleep(0.005)
         empty = [i for i, p in enumerate(pages) if not p.strip()]
         used = sorted({m for m in methods if m in ("ocr", "gemini")})
         reason = "digital extraction" if not used else "per-page fallback: " + ", ".join(used)
