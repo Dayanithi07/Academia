@@ -124,10 +124,12 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
     }
   };
 
-  const handleSubmit = async (payload: StudentRegistrationPayload) => {
+  const handleSubmit = async (payload: StudentRegistrationPayload): Promise<boolean> => {
     if (!otpToken) {
-      setError('Please verify your email OTP first.');
-      return;
+      setIsOtpVerified(false);
+      setIsOtpSent(false);
+      setError('Your OTP verification is missing or expired. Please verify your email with a new OTP above.');
+      return false;
     }
     setError(null);
     setIsLoading(true);
@@ -148,8 +150,23 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
         }),
       });
       setIsSubmitted(true);
+      return true;
     } catch (err) {
-      setError((err as Error).message);
+      const msg = err instanceof Error ? err.message : 'Could not submit registration request.';
+      if (/invalid or expired otp/i.test(msg)) {
+        // Require re-verification in Step 1 while keeping Step 2 profile inputs intact.
+        setIsOtpVerified(false);
+        setOtpToken(null);
+        setIsOtpSent(false);
+        setOtpHelperText(null);
+        setResendCooldown(0);
+        setError(
+          'Your OTP verification expired (valid for 15 minutes). Please click "Send OTP" above to re-verify your email, then submit again — your profile details are preserved.'
+        );
+      } else {
+        setError(msg);
+      }
+      return false;
     } finally {
       setIsLoading(false);
     }

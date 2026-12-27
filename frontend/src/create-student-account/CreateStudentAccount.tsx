@@ -60,8 +60,8 @@ export interface CreateStudentAccountProps {
   onSendOtp: (email: string) => void | Promise<void>;
   /** Called when the user clicks "Verify OTP". Return false to reject the code. */
   onVerifyOtp: (email: string, otp: string) => void | boolean | Promise<void | boolean>;
-  /** Called when the user submits the full Step 2 registration request. */
-  onSubmitRequest: (payload: StudentRegistrationPayload) => void | Promise<void>;
+  /** Called when the user submits the full Step 2 registration request. Return false to keep the form open on failure. */
+  onSubmitRequest: (payload: StudentRegistrationPayload) => void | boolean | Promise<void | boolean>;
   /** Called when the user clicks "Back to Login". */
   onBackToLogin: () => void;
   /** Optional theme state & toggle handler for Light / Dark mode button. */
@@ -268,8 +268,9 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
     }
 
     setLocalSubmitting(true);
+    setLocalError(null);
     try {
-      await onSubmitRequest({ role, subjectHandled, email: email.trim(),
+      const ok = await onSubmitRequest({ role, subjectHandled, email: email.trim(),
         otp: otp.replace(/\D/g, '').slice(0, 6),
         schoolId,
         fullName: fullName.trim(),
@@ -280,9 +281,11 @@ export function CreateStudentAccount(props: CreateStudentAccountProps) {
         password,
         confirmPassword,
       });
-      if (!isSubmitted) {
+      if (ok !== false && !isSubmitted) {
         setLocalSubmitted(true);
       }
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Unable to submit registration request.');
     } finally {
       setLocalSubmitting(false);
     }
