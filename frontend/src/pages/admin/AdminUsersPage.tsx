@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApi, apiKey } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import { apiRequest, getAccessToken } from '../../services/apiClient';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ChevronDown, Upload, UserCheck, UserPlus } from 'lucide-react';
@@ -75,31 +76,31 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({
   const schools = liveSchools ?? propSchools;
 
   // Filters
-  const [searchQuery, setSearchQuery] = useState('');
-  const [schoolFilter, setSchoolFilter] = useState('All Schools');
-  const [roleFilter, setRoleFilter] = useState('All Roles');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [searchQuery, setSearchQuery] = useSessionState('admin_users.search', '');
+  const [schoolFilter, setSchoolFilter] = useSessionState('admin_users.schoolFilter', 'All Schools');
+  const [roleFilter, setRoleFilter] = useSessionState('admin_users.roleFilter', 'All Roles');
+  const [statusFilter, setStatusFilter] = useSessionState('admin_users.statusFilter', 'All');
 
   // Create / Edit User Form
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [assignSchoolId, setAssignSchoolId] = useState(schools[0]?.id ?? '');
-  const [assignRole, setAssignRole] = useState<UserRole>('Teacher');
-  const [assignClassLevel, setAssignClassLevel] = useState<string>('12');
-  const [assignSection, setAssignSection] = useState<string>('A');
-  const [assignSubject, setAssignSubject] = useState<string>('Physics');
+  const [editingId, setEditingId] = useSessionState<string | null>('admin_users.editingId', null);
+  const [fullName, setFullName] = useSessionState('admin_users.fullName', '');
+  const [email, setEmail] = useSessionState('admin_users.email', '');
+  const [assignSchoolId, setAssignSchoolId] = useSessionState('admin_users.assignSchoolId', schools[0]?.id ?? '');
+  const [assignRole, setAssignRole] = useSessionState<UserRole>('admin_users.assignRole', 'Teacher');
+  const [assignClassLevel, setAssignClassLevel] = useSessionState<string>('admin_users.assignClassLevel', '12');
+  const [assignSection, setAssignSection] = useSessionState<string>('admin_users.assignSection', 'A');
+  const [assignSubject, setAssignSubject] = useSessionState<string>('admin_users.assignSubject', 'Physics');
   const [tempPassword, setTempPassword] = useState('TempPass#2026');
   const [formError, setFormError] = useState<string | null>(null);
-  const [userModalOpen, setUserModalOpen] = useState(false);
+  const [userModalOpen, setUserModalOpen] = useSessionState('admin_users.modalOpen', false);
   const [saving, setSaving] = useState(false);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [approvalsError, setApprovalsError] = useState<string | null>(null);
 
   // Bulk CSV Modal
-  const [csvModalOpen, setCsvModalOpen] = useState(false);
-  const [csvText, setCsvText] = useState('');
+  const [csvModalOpen, setCsvModalOpen] = useSessionState('admin_users.csvModalOpen', false);
+  const [csvText, setCsvText] = useSessionState('admin_users.csvText', '');
   const [csvError, setCsvError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 

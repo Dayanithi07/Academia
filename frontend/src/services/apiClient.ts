@@ -1,4 +1,6 @@
 import { clearApiCache, invalidateForWrite, readRule, readThrough } from './apiCache';
+import { clearDraftFiles } from '../lib/draftFileStore';
+import { clearSessionDrafts } from '../lib/useSessionState';
 
 const API_BASE =
   typeof window !== 'undefined' &&
@@ -11,6 +13,33 @@ const ACCESS_KEY = 'academia_access_token_v1';
 // Older builds kept the refresh token here; it now lives only in an HttpOnly cookie.
 const LEGACY_REFRESH_KEY = 'academia_refresh_token_v1';
 export const SESSION_EXPIRED_EVENT = 'academia:session-expired';
+const AUTH_NOTICE_KEY = 'academia_auth_notice_v1';
+
+export function consumeAuthNotice(): string | null {
+  try {
+    const msg = sessionStorage.getItem(AUTH_NOTICE_KEY);
+    if (msg) sessionStorage.removeItem(AUTH_NOTICE_KEY);
+    return msg;
+  } catch {
+    return null;
+  }
+}
+
+function handleSuspendedIfNeeded(status: number, body: unknown): void {
+  const detail =
+    body && typeof body === 'object' && 'detail' in body
+      ? (body as { detail?: unknown }).detail
+      : undefined;
+  if (status === 403 && typeof detail === 'string' && /suspended/i.test(detail)) {
+    try {
+      sessionStorage.setItem(AUTH_NOTICE_KEY, detail);
+    } catch {
+      // Ignore storage errors
+    }
+    clearAuthTokens();
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+}
 
 // P0-7: Access token lives strictly in memory (never localStorage/sessionStorage);
 // page reloads restore it via the HttpOnly refresh cookie (`resumeSession()`).
@@ -178,6 +207,8 @@ export function clearAuthTokens(): void {
     // Ignore storage errors
   }
   clearApiCache();
+  clearSessionDrafts();
+  void clearDraftFiles();
 }
 
 type Role = 'Admin' | 'HOD' | 'Teacher' | 'Student';
@@ -199,7 +230,11 @@ export function renewSession(): Promise<Role | null> {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
       return null;
     }
-    if (!res.ok) throw new Error(describeApiError(res.status, await res.json().catch(() => null)));
+    if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    handleSuspendedIfNeeded(res.status, body);
+    throw new Error(describeApiError(res.status, body));
+  }
     const data = await res.json();
     setAccessToken(data.access_token);
     rememberName(data.name);
@@ -234,7 +269,9 @@ async function fetchJson<T>(path: string, options: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
-    throw new Error(describeApiError(res.status, await res.json().catch(() => null)));
+    const body = await res.json().catch(() => null);
+    handleSuspendedIfNeeded(res.status, body);
+    throw new Error(describeApiError(res.status, body));
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -278,6 +315,57 @@ export async function apiRequest<T>(
   return result;
 }
 
+/** Uploads FormData via XHR so the UI can display real-time upload progress (0-100%). */
+export async function uploadWithProgress<T>(
+  path: string,
+  formData: FormData,
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  if (!getAccessToken() && !path.startsWith('/auth/')) {
+    await renewSession().catch(() => null);
+  }
+
+  const sendOnce = () =>
+    new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}${path}`);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('X-Academia-Tab-Id', getTabId());
+      const token = getAccessToken();
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && evt.total > 0 && onProgress) {
+          onProgress(Math.min(100, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        let parsed: unknown = null;
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+        } catch {
+          parsed = null;
+        }
+        resolve({ status: xhr.status, body: parsed });
+      };
+      xhr.onerror = () => reject(new Error(NETWORK_ERROR));
+      xhr.ontimeout = () => reject(new Error(NETWORK_ERROR));
+      xhr.send(formData);
+    });
+
+  let { status, body } = await sendOnce();
+  if (status === 401 && !path.startsWith('/auth/') && (await renewSession())) {
+    if (onProgress) onProgress(0);
+    ({ status, body } = await sendOnce());
+  }
+  if (status < 200 || status >= 300) {
+    handleSuspendedIfNeeded(status, body);
+    throw new Error(describeApiError(status, body));
+  }
+  invalidateForWrite(path);
+  return body as T;
+}
+
 /** Fetches a file the API generates (a PDF, a CSV) as a Blob, sending the access token. */
 export async function fetchBlob(path: string): Promise<Blob> {
   const send = () => {
@@ -289,7 +377,11 @@ export async function fetchBlob(path: string): Promise<Blob> {
   };
   let res = await send();
   if (res.status === 401 && (await renewSession())) res = await send();
-  if (!res.ok) throw new Error(describeApiError(res.status, await res.json().catch(() => null)));
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    handleSuspendedIfNeeded(res.status, body);
+    throw new Error(describeApiError(res.status, body));
+  }
   return res.blob();
 }
 

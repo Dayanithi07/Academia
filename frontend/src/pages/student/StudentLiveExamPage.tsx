@@ -7,6 +7,7 @@ import { formatMathText } from '../../utils/mathText';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { IntegrityGuard } from '../../components/exam/IntegrityGuard';
 import { getUserName } from '../../services/apiClient';
+import { useSessionState } from '../../lib/useSessionState';
 import type { StudentAssignedExam } from '../../types/academia';
 
 interface StudentLiveExamPageProps {
@@ -60,10 +61,13 @@ export const StudentLiveExamPage: React.FC<StudentLiveExamPageProps> = ({
 
   const questions = useMemo(() => exam?.questions ?? [], [exam]);
 
-  const [currentIndex, setCurrentIndex] = useState<number>(() => {
-    const q14Idx = questions.findIndex((q) => q.number === 14);
-    return q14Idx >= 0 ? q14Idx : 0;
-  });
+  const [currentIndex, setCurrentIndex] = useSessionState<number>(
+    `student_live_exam:${exam?.id ?? 'default'}.currentIndex`,
+    () => {
+      const q14Idx = questions.findIndex((q) => q.number === 14);
+      return q14Idx >= 0 ? q14Idx : 0;
+    }
+  );
 
   const [answers, setAnswers] = useState<Record<string, string>>(
     () => (exam ? savedAnswersByExam[exam.id] ?? {} : {})

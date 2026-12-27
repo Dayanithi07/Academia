@@ -4,6 +4,7 @@ import { RefreshCw, Sparkles } from 'lucide-react';
 import { SkeletonCard, SkeletonList } from '../../components/common/Loader';
 import { queryClient } from '../../lib/queryClient';
 import { useApi } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import { invalidatePath } from '../../services/apiCache';
 import {
   mapApiRecommendations,
@@ -30,8 +31,8 @@ export const StudentPerformancePage: React.FC<StudentPerformancePageProps> = ({
   loading = false,
 }) => {
   const navigate = useNavigate();
-  const [whyOpenMap, setWhyOpenMap] = useState<Record<string, boolean>>({});
-  const [selectedSubject, setSelectedSubject] = useState<string>('All');
+  const [whyOpenMap, setWhyOpenMap] = useSessionState<Record<string, boolean>>('student_perf.whyOpenMap', {});
+  const [selectedSubject, setSelectedSubject] = useSessionState<string>('student_perf.selectedSubject', 'All');
   const [refreshing, setRefreshing] = useState(false);
 
   const recPath =

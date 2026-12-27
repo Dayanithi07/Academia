@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { SYLLABUS_HIERARCHY } from '../../constants/academia';
 import { useApi, apiKey } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import { apiRequest } from '../../services/apiClient';
 import type {
   BoardType,
@@ -156,17 +157,17 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
     },
   });
 
-  const [activeTab, setActiveTab] = useState<ContentTab>('takedowns');
+  const [activeTab, setActiveTab] = useSessionState<ContentTab>('admin_content.activeTab', 'takedowns');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Compact search & school filter state per tab
-  const [takedownSearch, setTakedownSearch] = useState('');
-  const [takedownSchoolFilter, setTakedownSchoolFilter] = useState('ALL');
-  const [grantSearch, setGrantSearch] = useState('');
-  const [grantSchoolFilter, setGrantSchoolFilter] = useState('ALL');
-  const [contentSearch, setContentSearch] = useState('');
-  const [contentSchoolFilter, setContentSchoolFilter] = useState('ALL');
+  const [takedownSearch, setTakedownSearch] = useSessionState('admin_content.takedownSearch', '');
+  const [takedownSchoolFilter, setTakedownSchoolFilter] = useSessionState('admin_content.takedownSchoolFilter', 'ALL');
+  const [grantSearch, setGrantSearch] = useSessionState('admin_content.grantSearch', '');
+  const [grantSchoolFilter, setGrantSchoolFilter] = useSessionState('admin_content.grantSchoolFilter', 'ALL');
+  const [contentSearch, setContentSearch] = useSessionState('admin_content.contentSearch', '');
+  const [contentSchoolFilter, setContentSchoolFilter] = useSessionState('admin_content.contentSchoolFilter', 'ALL');
 
   // Slide-over inspect drawer state
   const [inspectedTakedown, setInspectedTakedown] =
@@ -175,27 +176,29 @@ export const AdminContentPage: React.FC<AdminContentPageProps> = ({
   const [revokingId, setRevokingId] = useState<string | null>(null);
 
   // Grant Modal State
-  const [grantModalOpen, setGrantModalOpen] = useState(false);
-  const [sourceSchool, setSourceSchool] = useState(
+  const [grantModalOpen, setGrantModalOpen] = useSessionState('admin_content.grantModalOpen', false);
+  const [sourceSchool, setSourceSchool] = useSessionState(
+    'admin_content.sourceSchool',
     schools[0]?.name ?? 'Delhi Public Academy'
   );
-  const [targetSchool, setTargetSchool] = useState(
+  const [targetSchool, setTargetSchool] = useSessionState(
+    'admin_content.targetSchool',
     schools[1]?.name ?? "St. Xavier's High School"
   );
-  const [grantScopeMode, setGrantScopeMode] = useState<'syllabus' | 'content'>('syllabus');
-  const [grantClass, setGrantClass] = useState<'10' | '12'>('12');
-  const [grantSubject, setGrantSubject] = useState('Physics');
-  const [grantContentId, setGrantContentId] = useState('');
-  const [expiresAt, setExpiresAt] = useState('2027-06-30');
+  const [grantScopeMode, setGrantScopeMode] = useSessionState<'syllabus' | 'content'>('admin_content.grantScopeMode', 'syllabus');
+  const [grantClass, setGrantClass] = useSessionState<'10' | '12'>('admin_content.grantClass', '12');
+  const [grantSubject, setGrantSubject] = useSessionState('admin_content.grantSubject', 'Physics');
+  const [grantContentId, setGrantContentId] = useSessionState('admin_content.grantContentId', '');
+  const [expiresAt, setExpiresAt] = useSessionState('admin_content.expiresAt', '2027-06-30');
   const [grantError, setGrantError] = useState<string | null>(null);
   const [creatingGrant, setCreatingGrant] = useState(false);
 
   // Cascading Syllabus Filters for Tab 3 (Board -> Class -> Subject -> Chapter -> Topic)
-  const [boardFilter, setBoardFilter] = useState<'ALL' | BoardType>('ALL');
-  const [classFilter, setClassFilter] = useState<'ALL' | '10' | '12'>('ALL');
-  const [subjectFilter, setSubjectFilter] = useState('ALL');
-  const [chapterFilter, setChapterFilter] = useState('ALL');
-  const [topicFilter, setTopicFilter] = useState('ALL');
+  const [boardFilter, setBoardFilter] = useSessionState<'ALL' | BoardType>('admin_content.boardFilter', 'ALL');
+  const [classFilter, setClassFilter] = useSessionState<'ALL' | '10' | '12'>('admin_content.classFilter', 'ALL');
+  const [subjectFilter, setSubjectFilter] = useSessionState('admin_content.subjectFilter', 'ALL');
+  const [chapterFilter, setChapterFilter] = useSessionState('admin_content.chapterFilter', 'ALL');
+  const [topicFilter, setTopicFilter] = useSessionState('admin_content.topicFilter', 'ALL');
 
   // Sync default source/target schools when async schools arrive
   useEffect(() => {

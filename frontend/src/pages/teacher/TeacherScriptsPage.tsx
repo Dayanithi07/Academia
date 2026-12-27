@@ -14,6 +14,7 @@ import {
 import { SectionSpinner, Spinner } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useApi } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import {
   schoolApi,
   type ApiExam,
@@ -213,11 +214,11 @@ export const TeacherScriptsPage: React.FC = () => {
   const { examId } = useParams();
   const navigate = useNavigate();
   const exams = useApi<ApiExam[]>('/teacher/exams');
-  const [examSearch, setExamSearch] = useState('');
-  const [examStatusFilter, setExamStatusFilter] = useState<'all' | 'Live' | 'Scheduled' | 'Completed'>('all');
+  const [examSearch, setExamSearch] = useSessionState('teacher_scripts.examSearch', '');
+  const [examStatusFilter, setExamStatusFilter] = useSessionState<'all' | 'Live' | 'Scheduled' | 'Completed'>('teacher_scripts.examStatusFilter', 'all');
 
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<ScriptFilter>('all');
+  const [search, setSearch] = useSessionState(`teacher_scripts:${examId ?? 'dir'}.search`, '');
+  const [filter, setFilter] = useSessionState<ScriptFilter>(`teacher_scripts:${examId ?? 'dir'}.filter`, 'all');
 
   const selectedExam = exams.data?.find((e) => e.id === examId);
   const closesAtMs = selectedExam?.closes_at ? new Date(selectedExam.closes_at).getTime() : null;

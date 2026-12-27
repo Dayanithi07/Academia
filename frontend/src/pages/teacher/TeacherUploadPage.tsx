@@ -4,6 +4,7 @@ import { AlertCircle, FileText, UploadCloud } from 'lucide-react';
 import type { BoardType } from '../../types/academia';
 import { CustomSelect } from '../../components/common/CustomSelect';
 import { Spinner } from '../../components/common/Loader';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from '../../lib/uploadLimits';
 
 interface TeacherUploadPageProps {
   onCreateUpload: (input: {
@@ -23,7 +24,7 @@ interface TeacherUploadPageProps {
   }) => Promise<{ ok: boolean; paperId: string; error?: string }>;
 }
 
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_FILE_BYTES = MAX_UPLOAD_BYTES;
 const ALLOWED_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg'];
 
 export const TeacherUploadPage: React.FC<TeacherUploadPageProps> = ({
@@ -62,7 +63,7 @@ export const TeacherUploadPage: React.FC<TeacherUploadPageProps> = ({
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setErrorMsg('File exceeds the 25 MB maximum upload limit.');
+      setErrorMsg(`File exceeds the ${MAX_UPLOAD_MB} MB maximum upload limit.`);
       return;
     }
     const mb = Math.max(0.1, file.size / (1024 * 1024)).toFixed(1);
@@ -121,9 +122,9 @@ export const TeacherUploadPage: React.FC<TeacherUploadPageProps> = ({
             aria-hidden="true"
           />
           <p className="font-title text-title-md lg:text-title-lg">
-            <span className="lg:hidden">PDF, PNG, or JPG (max 25 MB)</span>
+            <span className="lg:hidden">PDF, PNG, or JPG (max {MAX_UPLOAD_MB} MB)</span>
             <span className="hidden lg:inline">
-              Drag and drop examination PDF, PNG, or JPG (max 25 MB)
+              Drag and drop examination PDF, PNG, or JPG (max {MAX_UPLOAD_MB} MB)
             </span>
           </p>
           <span className="px-gutter-sm py-0.5 rounded-full bg-light-success-tint dark:bg-dark-success-tint text-light-on-success-tint dark:text-dark-on-success-tint font-label text-label-md">

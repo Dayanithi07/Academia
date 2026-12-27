@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SkeletonList } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useApi } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import type { Paper, Question } from '../../services/papers';
 import { card, Page } from './ui';
 
 export const HodQueuePage: React.FC = () => {
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'pending' | 'approved' | 'reapproval'>('pending');
+  const [tab, setTab] = useSessionState<'pending' | 'approved' | 'reapproval'>('hod_queue.tab', 'pending');
   const papersQuery = useApi<Paper[]>('/teacher/papers');
   const editsQuery = useApi<Question[]>('/hod/question-edits');
   const papers = papersQuery.data ?? null;

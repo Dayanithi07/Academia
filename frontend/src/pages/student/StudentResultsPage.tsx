@@ -5,6 +5,7 @@ import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonCard, SkeletonTable, Spinner } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { appealStudentResult, confirmStudentResult } from '../../services/liveExam';
+import { useSessionState } from '../../lib/useSessionState';
 import type { StudentAttemptRecord } from '../../types/academia';
 import { formatMathText } from '../../utils/mathText';
 
@@ -23,9 +24,9 @@ export const StudentResultsPage: React.FC<StudentResultsPageProps> = ({
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedId = searchParams.get('attemptId');
 
-  const [tab, setTab] = useState<'unconfirmed' | 'confirmed'>('unconfirmed');
-  const [search, setSearch] = useState('');
-  const [subjectFilter, setSubjectFilter] = useState('All');
+  const [tab, setTab] = useSessionState<'unconfirmed' | 'confirmed'>('student_results.tab', 'unconfirmed');
+  const [search, setSearch] = useSessionState('student_results.search', '');
+  const [subjectFilter, setSubjectFilter] = useSessionState('student_results.subjectFilter', 'All');
 
   // Sort most recent date on top
   const sortedAttempts = useMemo(
@@ -71,21 +72,18 @@ export const StudentResultsPage: React.FC<StudentResultsPageProps> = ({
     ? sortedAttempts.find((a) => a.id === requestedId)
     : undefined;
 
-  const [expandedSolutions, setExpandedSolutions] = useState<Record<string, boolean>>({});
+  const attemptScopeKey = requestedId || activeAttempt?.id || 'none';
+  const [expandedSolutions, setExpandedSolutions] = useSessionState<Record<string, boolean>>(`student_results:${attemptScopeKey}.solutions`, {});
   const [confirmBusy, setConfirmBusy] = useState(false);
-  const [showAppealBox, setShowAppealBox] = useState(false);
-  const [appealScope, setAppealScope] = useState<'common' | 'specific'>('specific');
-  const [appealQids, setAppealQids] = useState<string[]>([]);
-  const [appealReason, setAppealReason] = useState('');
+  const [showAppealBox, setShowAppealBox] = useSessionState(`student_results:${attemptScopeKey}.showAppeal`, false);
+  const [appealScope, setAppealScope] = useSessionState<'common' | 'specific'>(`student_results:${attemptScopeKey}.appealScope`, 'specific');
+  const [appealQids, setAppealQids] = useSessionState<string[]>(`student_results:${attemptScopeKey}.appealQids`, []);
+  const [appealReason, setAppealReason] = useSessionState(`student_results:${attemptScopeKey}.appealReason`, '');
   const [appealBusy, setAppealBusy] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
-    setShowAppealBox(false);
-    setAppealQids([]);
-    setAppealReason('');
     setActionMsg(null);
-    setExpandedSolutions({});
   }, [activeAttempt?.id]);
 
   if (loading) {

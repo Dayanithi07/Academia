@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Plus } from 'lucide-react';
 import { MAX_SCHOOLS_CAP } from '../../constants/academia';
 import { useApi, apiKey } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import { apiRequest } from '../../services/apiClient';
 import type { BoardType, School } from '../../types/academia';
 import { CustomSelect } from '../../components/common/CustomSelect';
@@ -38,18 +39,18 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
     };
   });
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [board, setBoard] = useState<BoardType>('CBSE');
-  const [status, setStatus] = useState<'Active' | 'Inactive'>('Active');
-  const [class10, setClass10] = useState(true);
-  const [class12, setClass12] = useState(true);
+  const [editingId, setEditingId] = useSessionState<string | null>('admin_schools.editingId', null);
+  const [name, setName] = useSessionState('admin_schools.name', '');
+  const [code, setCode] = useSessionState('admin_schools.code', '');
+  const [board, setBoard] = useSessionState<BoardType>('admin_schools.board', 'CBSE');
+  const [status, setStatus] = useSessionState<'Active' | 'Inactive'>('admin_schools.status', 'Active');
+  const [class10, setClass10] = useSessionState('admin_schools.class10', true);
+  const [class12, setClass12] = useSessionState('admin_schools.class12', true);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [schoolModalOpen, setSchoolModalOpen] = useState(false);
+  const [schoolModalOpen, setSchoolModalOpen] = useSessionState('admin_schools.modalOpen', false);
 
   const remainingSlots = Math.max(0, MAX_SCHOOLS_CAP - schools.length);
   const editingIndex = editingId

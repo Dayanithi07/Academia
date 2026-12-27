@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SkeletonList } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
+import { useSessionState } from '../../lib/useSessionState';
 import type { StudentAssignedExam } from '../../types/academia';
 
 interface StudentExamsPageProps {
@@ -12,8 +13,9 @@ interface StudentExamsPageProps {
 export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ exams, loading = false }) => {
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
-  const [selectedExamId, setSelectedExamId] = useState<string | null>(
+  const [activeTab, setActiveTab] = useSessionState<'active' | 'completed'>('student_exams.activeTab', 'active');
+  const [selectedExamId, setSelectedExamId] = useSessionState<string | null>(
+    'student_exams.selectedExamId',
     exams.find((e) => e.status === 'Live Now')?.id ?? null
   );
   const openInstructions = (id: string) => navigate(`/student/exams/${id}/instructions`);

@@ -13,6 +13,7 @@ import {
 import { SectionSpinner, Spinner } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useApi } from '../../lib/useApi';
+import { readSessionDraft, removeSessionDraft, writeSessionDraft } from '../../lib/useSessionState';
 import {
   schoolApi,
   type ApiExam,
@@ -89,6 +90,8 @@ export const TeacherScriptCorrectPage: React.FC = () => {
 
   const detail: ApiScriptDetail | undefined = detailQuery.data;
 
+  const draftKey = `teacher_script_correct:${attemptId}`;
+
   useEffect(() => {
     if (!detail) return;
     const initMarks: Record<string, string> = {};
@@ -98,16 +101,21 @@ export const TeacherScriptCorrectPage: React.FC = () => {
       initMarks[q.question_id] = String(m);
       initRemarks[q.question_id] = q.question_remark ?? '';
     }
-    setQuestionMarks(initMarks);
-    setQuestionRemarks(initRemarks);
-    setOverallRemarks(detail.remarks ?? '');
+    const saved = readSessionDraft<{
+      marks?: Record<string, string>;
+      remarks?: Record<string, string>;
+      overallRemarks?: string;
+    } | null>(draftKey, null);
+    setQuestionMarks(saved?.marks ? { ...initMarks, ...saved.marks } : initMarks);
+    setQuestionRemarks(saved?.remarks ? { ...initRemarks, ...saved.remarks } : initRemarks);
+    setOverallRemarks(saved?.overallRemarks ?? detail.remarks ?? '');
     setInitialSnapshot({
       marks: initMarks,
       remarks: initRemarks,
       overallRemarks: detail.remarks ?? '',
     });
     setStatusMsg(null);
-  }, [detail]);
+  }, [detail, draftKey]);
 
   const hasChanges = useMemo(() => {
     if (!initialSnapshot) return false;
@@ -118,6 +126,19 @@ export const TeacherScriptCorrectPage: React.FC = () => {
     }
     return false;
   }, [initialSnapshot, questionMarks, questionRemarks, overallRemarks]);
+
+  useEffect(() => {
+    if (!initialSnapshot || !attemptId) return;
+    if (hasChanges) {
+      writeSessionDraft(draftKey, {
+        marks: questionMarks,
+        remarks: questionRemarks,
+        overallRemarks,
+      });
+    } else {
+      removeSessionDraft(draftKey);
+    }
+  }, [attemptId, draftKey, hasChanges, initialSnapshot, overallRemarks, questionMarks, questionRemarks]);
 
   const exam = exams.data?.find((e) => e.id === examId);
   const allScripts = scriptsQuery.data ?? [];
@@ -198,6 +219,7 @@ export const TeacherScriptCorrectPage: React.FC = () => {
         remarks: { ...questionRemarks },
         overallRemarks,
       });
+      removeSessionDraft(draftKey);
       await queryClient.invalidateQueries({ queryKey: ['teacher'] });
       setStatusMsg({ ok: true, text: 'Correction saved and marked Evaluated.' });
       if (goNextUnchecked && nextUnchecked) {

@@ -4,6 +4,7 @@ import { CustomSelect } from '../../components/common/CustomSelect';
 import { SkeletonList, Spinner } from '../../components/common/Loader';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { apiKey, useApi } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import { queryClient } from '../../lib/queryClient';
 import { getUserProfile } from '../../services/apiClient';
 import { hodSyllabusApi, type HodSyllabusEntry } from '../../services/papers';
@@ -20,12 +21,12 @@ const SUBJECTS_BY_CLASS: Record<number, string[]> = {
 
 export const HodSyllabusPage: React.FC<{ onToast?: (msg: string) => void }> = ({ onToast }) => {
   const profile = getUserProfile();
-  const [classLevel, setClassLevel] = useState<10 | 12>(profile.classLevel ?? 12);
-  const [subject, setSubject] = useState(profile.subject ?? 'Physics');
-  const [chapter, setChapter] = useState('');
-  const [topic, setTopic] = useState('');
-  const [keywordsText, setKeywordsText] = useState('');
-  const [description, setDescription] = useState('');
+  const [classLevel, setClassLevel] = useSessionState<10 | 12>('hod_syllabus.classLevel', profile.classLevel ?? 12);
+  const [subject, setSubject] = useSessionState('hod_syllabus.subject', profile.subject ?? 'Physics');
+  const [chapter, setChapter] = useSessionState('hod_syllabus.chapter', '');
+  const [topic, setTopic] = useSessionState('hod_syllabus.topic', '');
+  const [keywordsText, setKeywordsText] = useSessionState('hod_syllabus.keywordsText', '');
+  const [description, setDescription] = useSessionState('hod_syllabus.description', '');
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');

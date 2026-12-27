@@ -9,7 +9,7 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
-import { apiRequest, backendApi } from '../../services/apiClient';
+import { apiRequest, backendApi, consumeAuthNotice } from '../../services/apiClient';
 import { Modal } from '../../components/common/Modal';
 
 import type { UserRole } from '../../types/academia';
@@ -37,7 +37,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(() => consumeAuthNotice());
   const [verifiedBanner, setVerifiedBanner] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 

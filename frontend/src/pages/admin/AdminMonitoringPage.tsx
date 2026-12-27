@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Calendar, Download, ExternalLink, FileSearch, RefreshCw, RotateCcw } from 'lucide-react';
 import { useApi } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import { invalidatePath } from '../../services/apiCache';
 import type {
   AdminTelemetryResponse,
@@ -105,15 +106,15 @@ export const AdminMonitoringPage: React.FC<AdminMonitoringPageProps> = ({
 }) => {
   const todayIso = new Date().toISOString().slice(0, 10);
   const weekAgoIso = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
-  const [datePreset, setDatePreset] = useState<'24h' | '7d' | '30d' | 'All' | 'Custom'>('7d');
+  const [datePreset, setDatePreset] = useSessionState<'24h' | '7d' | '30d' | 'All' | 'Custom'>('admin_monitoring.datePreset', '7d');
   const [customOpen, setCustomOpen] = useState(false);
-  const [customFrom, setCustomFrom] = useState(weekAgoIso);
-  const [customTo, setCustomTo] = useState(todayIso);
+  const [customFrom, setCustomFrom] = useSessionState('admin_monitoring.customFrom', weekAgoIso);
+  const [customTo, setCustomTo] = useSessionState('admin_monitoring.customTo', todayIso);
   const [customError, setCustomError] = useState<string | null>(null);
-  const [customLabel, setCustomLabel] = useState<string | null>(null);
-  const [schoolFilter, setSchoolFilter] = useState('All Schools');
-  const [roleFilter, setRoleFilter] = useState('All Roles');
-  const [actionFilter, setActionFilter] = useState('ALL');
+  const [customLabel, setCustomLabel] = useSessionState<string | null>('admin_monitoring.customLabel', null);
+  const [schoolFilter, setSchoolFilter] = useSessionState('admin_monitoring.schoolFilter', 'All Schools');
+  const [roleFilter, setRoleFilter] = useSessionState('admin_monitoring.roleFilter', 'All Roles');
+  const [actionFilter, setActionFilter] = useSessionState('admin_monitoring.actionFilter', 'ALL');
   const [telemetryOpen, setTelemetryOpen] = useState(false);
   const customPopoverRef = useRef<HTMLDivElement>(null);
 

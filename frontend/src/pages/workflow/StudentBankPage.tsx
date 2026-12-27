@@ -12,6 +12,7 @@ import {
   toggleTopic, topicsOfChapter, yearOf, type SortMode,
 } from '../../lib/questionBankFilters';
 import { useApi } from '../../lib/useApi';
+import { readSessionDraft, useSessionState, writeSessionDraft } from '../../lib/useSessionState';
 import { invalidatePath } from '../../services/apiCache';
 import { apiRequest, getUserProfile } from '../../services/apiClient';
 import type { Question } from '../../services/papers';
@@ -115,23 +116,41 @@ export const StudentBankPage: React.FC = () => {
 
   const profile = getUserProfile();
   const lockedClass = profile.classLevel;
-  const [activeTab, setActiveTab] = useState<'questions' | 'sample_papers' | 'study_materials'>('questions');
-  const [classLevel, setClassLevel] = useState(lockedClass ?? initialTarget.classLevel);
-  const [subject, setSubject] = useState(initialTarget.subject);
+  const hasUrlTarget = Boolean(
+    searchParams.get('subject') ||
+    searchParams.get('classLevel') ||
+    searchParams.get('chapter') ||
+    searchParams.get('topic') ||
+    searchParams.get('questionId') ||
+    searchParams.get('mode')
+  );
+  const [activeTab, setActiveTab] = useSessionState<'questions' | 'sample_papers' | 'study_materials'>('student_bank.activeTab', 'questions');
+  const [classLevel, setClassLevel] = useState<number>(() =>
+    lockedClass ?? (hasUrlTarget ? initialTarget.classLevel : readSessionDraft('student_bank.classLevel', initialTarget.classLevel))
+  );
+  const [subject, setSubject] = useState<string>(() =>
+    hasUrlTarget ? initialTarget.subject : readSessionDraft('student_bank.subject', initialTarget.subject)
+  );
   const bank = useApi<Question[]>(`/question-bank?class_level=${classLevel}&subject=${encodeURIComponent(subject)}`);
   const questions = bank.data ?? null;
   const error = bank.error ? (bank.error as Error).message : '';
 
-  const [filters, setFilters] = useState(() => ({
-    ...emptyFilters,
-    chapter: initialTarget.chapter,
-    topics: initialTarget.topic ? [initialTarget.topic] : [],
-  }));
-  const [sort, setSort] = useState<SortMode>('default');
-  const [practicing, setPracticing] = useState(false);
-  const [step, setStep] = useState(0);
-  const [picked, setPicked] = useState<Record<string, number>>({});
-  const [checkResults, setCheckResults] = useState<Record<string, PracticeCheckResult>>({});
+  const [filters, setFilters] = useState(() =>
+    hasUrlTarget
+      ? { ...emptyFilters, chapter: initialTarget.chapter, topics: initialTarget.topic ? [initialTarget.topic] : [] }
+      : readSessionDraft('student_bank.filters', { ...emptyFilters, chapter: initialTarget.chapter, topics: initialTarget.topic ? [initialTarget.topic] : [] })
+  );
+  const [sort, setSort] = useSessionState<SortMode>('student_bank.sort', 'default');
+  const [practicing, setPracticing] = useSessionState('student_bank.practicing', false);
+  const [step, setStep] = useSessionState('student_bank.step', 0);
+  const [picked, setPicked] = useSessionState<Record<string, number>>('student_bank.picked', {});
+  const [checkResults, setCheckResults] = useSessionState<Record<string, PracticeCheckResult>>('student_bank.checkResults', {});
+
+  useEffect(() => {
+    writeSessionDraft('student_bank.classLevel', classLevel);
+    writeSessionDraft('student_bank.subject', subject);
+    writeSessionDraft('student_bank.filters', filters);
+  }, [classLevel, subject, filters]);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [checkError, setCheckError] = useState('');
 

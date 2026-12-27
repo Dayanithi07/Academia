@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import { useSessionState } from '../../lib/useSessionState';
 import type { DuplicatePair } from '../../types/academia';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
@@ -20,9 +21,9 @@ export const HodDuplicatesPage: React.FC<HodDuplicatesPageProps> = ({
   onResolvePair,
 }) => {
   const pendingPairs = pairs.filter((p) => p.status === 'Pending' || p.status === 'TeacherKept');
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useSessionState('hod_duplicates.activeIndex', 0);
   const [inspectOpen, setInspectOpen] = useState(false);
-  const [hodNote, setHodNote] = useState('');
+  const [hodNote, setHodNote] = useSessionState('hod_duplicates.hodNote', '');
   const [submitting, setSubmitting] = useState(false);
 
   const safeIndex =

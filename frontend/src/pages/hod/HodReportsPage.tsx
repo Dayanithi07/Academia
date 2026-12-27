@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../../lib/useApi';
+import { useSessionState } from '../../lib/useSessionState';
 import type {
   SubjectPerformanceMetric,
   TopicGapRecord,
@@ -26,8 +27,8 @@ export const HodReportsPage: React.FC<HodReportsPageProps> = ({
 }) => {
   const navigate = useNavigate();
 
-  const [selectedClass, setSelectedClass] = useState<'12' | '10'>('12');
-  const [selectedSubject, setSelectedSubject] = useState<string>('ALL');
+  const [selectedClass, setSelectedClass] = useSessionState<'12' | '10'>('hod_reports.selectedClass', '12');
+  const [selectedSubject, setSelectedSubject] = useSessionState<string>('hod_reports.selectedSubject', 'ALL');
 
   const { data: liveReport, isLoading: isLoadingReport } = useApi<{
     subject_summary: { subject: string; approved_questions: number }[];

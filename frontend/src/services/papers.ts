@@ -1,5 +1,5 @@
 // Upload -> review -> HOD approval -> exam building, backed by the real API.
-import { apiRequest } from './apiClient';
+import { apiRequest, uploadWithProgress } from './apiClient';
 
 export interface Paper {
   id: string; title: string; board: 'CBSE' | 'ICSE'; class_level: 10 | 12; subject: string; chapter: string;
@@ -68,10 +68,59 @@ export interface AutoAssembleResult {
 const post = <T,>(path: string, body?: unknown) =>
   apiRequest<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 
+export interface UploadProgressInfo {
+  percent: number;
+  stage: string;
+  jobId?: string;
+}
+
+interface UploadJobResponse {
+  job_id: string;
+  status: 'running' | 'done' | 'failed';
+  percent: number;
+  stage: string;
+  detail?: string | null;
+  paper?: Paper | null;
+}
+
 export const papersApi = {
   list: () => apiRequest<Paper[]>('/teacher/papers'),
   questions: (paperId: string) => apiRequest<Question[]>(`/teacher/papers/${paperId}/questions`),
-  upload: (form: FormData) => apiRequest<Paper>('/teacher/papers/upload', { method: 'POST', body: form }),
+  pollUploadJob: async (
+    jobId: string,
+    onProgress?: (info: UploadProgressInfo) => void,
+  ): Promise<Paper> => {
+    for (;;) {
+      const job = await apiRequest<UploadJobResponse>(`/teacher/papers/upload-jobs/${jobId}`);
+      onProgress?.({ percent: job.percent, stage: job.stage, jobId });
+      if (job.status === 'done' && job.paper) {
+        return job.paper;
+      }
+      if (job.status === 'failed') {
+        throw new Error(job.detail || 'Paper upload failed. Please try again.');
+      }
+      await new Promise((r) => window.setTimeout(r, 2000));
+    }
+  },
+  upload: async (form: FormData, onProgress?: (info: UploadProgressInfo) => void): Promise<Paper> => {
+    const initial = await uploadWithProgress<UploadJobResponse | Paper>(
+      '/teacher/papers/upload?async_job=true',
+      form,
+      (pct) => {
+        const mapped = Math.min(25, Math.round(pct * 0.25));
+        onProgress?.({
+          percent: mapped,
+          stage: pct < 100 ? `Uploading file to server (${pct}%)...` : 'File received. Starting processing...',
+        });
+      },
+    );
+    if ('job_id' in initial) {
+      onProgress?.({ percent: initial.percent, stage: initial.stage, jobId: initial.job_id });
+      return papersApi.pollUploadJob(initial.job_id, onProgress);
+    }
+    onProgress?.({ percent: 100, stage: 'Upload complete.' });
+    return initial;
+  },
   save: (q: Question) =>
     apiRequest<Question>(`/teacher/questions/${q.id}`, {
       method: 'PATCH',

@@ -6,6 +6,7 @@ import { SectionSpinner, SkeletonList, Spinner } from '../../components/common/L
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { apiKey, useApi } from '../../lib/useApi';
 import { queryClient } from '../../lib/queryClient';
+import { useSessionState } from '../../lib/useSessionState';
 import { getUserProfile } from '../../services/apiClient';
 import { type Question } from '../../services/papers';
 import {
@@ -40,9 +41,9 @@ export const TeacherWorkspacePage: React.FC = () => {
 
 const WorkspaceDirectory: React.FC = () => {
   const navigate = useNavigate();
-  const [subjectFilter, setSubjectFilter] = useState('All');
-  const [sectionFilter, setSectionFilter] = useState('All');
-  const [classFilter, setClassFilter] = useState('All');
+  const [subjectFilter, setSubjectFilter] = useSessionState('teacher_ws.subjectFilter', 'All');
+  const [sectionFilter, setSectionFilter] = useSessionState('teacher_ws.sectionFilter', 'All');
+  const [classFilter, setClassFilter] = useSessionState('teacher_ws.classFilter', 'All');
 
   const queryPath = useMemo(() => {
     const p = new URLSearchParams();
@@ -58,11 +59,11 @@ const WorkspaceDirectory: React.FC = () => {
 
   // New workspace form
   const profile = getUserProfile();
-  const [showCreate, setShowCreate] = useState(false);
-  const [title, setTitle] = useState('');
-  const [classLevel, setClassLevel] = useState<10 | 12>(profile.classLevel ?? 12);
-  const [subject, setSubject] = useState(profile.subject ?? 'Physics');
-  const [section, setSection] = useState(profile.section ?? 'A');
+  const [showCreate, setShowCreate] = useSessionState('teacher_ws.showCreate', false);
+  const [title, setTitle] = useSessionState('teacher_ws.createTitle', '');
+  const [classLevel, setClassLevel] = useSessionState<10 | 12>('teacher_ws.createClass', profile.classLevel ?? 12);
+  const [subject, setSubject] = useSessionState('teacher_ws.createSubject', profile.subject ?? 'Physics');
+  const [section, setSection] = useSessionState('teacher_ws.createSection', profile.section ?? 'A');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -245,22 +246,22 @@ const WorkspaceEditor: React.FC<{ workspaceId: string }> = ({ workspaceId }) => 
   const bankQuery = useApi<Question[]>(bankPath ?? '/question-bank', undefined, { enabled: Boolean(bankPath) });
   const bank: Question[] = bankQuery.data ?? [];
 
-  const [tab, setTab] = useState<'paper' | 'bank' | 'author'>('paper');
-  const [bankSearch, setBankSearch] = useState('');
-  const [commentBody, setCommentBody] = useState('');
+  const [tab, setTab] = useSessionState<'paper' | 'bank' | 'author'>(`teacher_ws_ed:${workspaceId}.tab`, 'paper');
+  const [bankSearch, setBankSearch] = useSessionState(`teacher_ws_ed:${workspaceId}.bankSearch`, '');
+  const [commentBody, setCommentBody] = useSessionState(`teacher_ws_ed:${workspaceId}.comment`, '');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   // Custom question state
-  const [qType, setQType] = useState<WorkspaceQuestionType>('mcq');
-  const [stem, setStem] = useState('');
-  const [optionsText, setOptionsText] = useState('');
-  const [correctOpt, setCorrectOpt] = useState(0);
-  const [marks, setMarks] = useState(1);
-  const [chapter, setChapter] = useState('General');
-  const [topic, setTopic] = useState('General');
-  const [difficulty, setDifficulty] = useState<WorkspaceDifficulty>('Medium');
+  const [qType, setQType] = useSessionState<WorkspaceQuestionType>(`teacher_ws_ed:${workspaceId}.qType`, 'mcq');
+  const [stem, setStem] = useSessionState(`teacher_ws_ed:${workspaceId}.stem`, '');
+  const [optionsText, setOptionsText] = useSessionState(`teacher_ws_ed:${workspaceId}.options`, '');
+  const [correctOpt, setCorrectOpt] = useSessionState(`teacher_ws_ed:${workspaceId}.correctOpt`, 0);
+  const [marks, setMarks] = useSessionState(`teacher_ws_ed:${workspaceId}.marks`, 1);
+  const [chapter, setChapter] = useSessionState(`teacher_ws_ed:${workspaceId}.chapter`, 'General');
+  const [topic, setTopic] = useSessionState(`teacher_ws_ed:${workspaceId}.topic`, 'General');
+  const [difficulty, setDifficulty] = useSessionState<WorkspaceDifficulty>(`teacher_ws_ed:${workspaceId}.difficulty`, 'Medium');
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: apiKey(`/teacher/workspaces/${workspaceId}`) });
