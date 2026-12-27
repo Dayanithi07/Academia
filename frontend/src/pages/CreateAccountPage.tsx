@@ -160,9 +160,7 @@ export const CreateAccountPage: React.FC<CreateAccountPageProps> = ({
         setIsOtpSent(false);
         setOtpHelperText(null);
         setResendCooldown(0);
-        setError(
-          'Your OTP verification expired (valid for 15 minutes). Please click "Send OTP" above to re-verify your email, then submit again — your profile details are preserved.'
-        );
+        setError('OTP verification is expired, verify again to proceed.');
       } else {
         setError(msg);
       }
