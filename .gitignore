@@ -21,3 +21,6 @@ venv/
 Thumbs.db
 *.log
 .vscode/
+# Local experiments and database dumps (large / may hold data)
+experiments/
+*.dump
